@@ -9,7 +9,7 @@ import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {Lang, Storyboard, StoryboardScene, TimelineScene} from '../types';
 import {C, OUTLINE, R} from '../theme';
-import {BADGE_AREA, FICTION_CARD, LAYOUTS, LOWER_THIRD, LOWER_THIRD_PAD, lowerThirdX, SAFE, type Box, type Format, type TextSpec} from '../layout/specs';
+import {BADGE_AREA, FICTION_CARD, LAYOUTS, LOWER_THIRD, LOWER_THIRD_PAD, lowerThirdX, type Box, type Format, type TextSpec} from '../layout/specs';
 import {Lines, useFit} from '../text/FitText';
 import type {FitResult} from '../text/fit';
 import {fontFor} from '../i18n/fonts';
@@ -20,7 +20,7 @@ import {wordIndexAtOffset} from '../cues';
 import {msToFrame, track, EASE} from '../motion';
 import {showsSources} from '../validate';
 import {domainOf} from './Quote';
-import {SOURCE_PAD_X, sourceSpanAt, sourceSpans, sourcesCardBox, sourcesFitWidth} from './sources';
+import {SOURCE_PAD_X, sourceSpanAt, sourceSpans, sourcesCardBox, sourcesFitWidth, sourcesSafeSpan} from './sources';
 
 /** In-and-out envelope for overlays: decelerate in over 10 f, ease out over 8 f. */
 const inOut = (f: number, from: number, to: number) => (f < from || f >= to ? 0 : Math.min(entry(f, from, 10), track(f, [[to - 8, 1], [to, 0]], EASE.inOut)));
@@ -66,6 +66,16 @@ export const LowerThird: React.FC<{format: Format; lang: Lang; sc: StoryboardSce
 /** Frames (from the start of the episode or Short) during which the fiction card is on screen. */
 export const FICTION_SHOW = {from: 4, to: 4 + 150} as const;
 const FICTION_PAD_Y = 12;
+const FICTION_PAD_X = 18;
+const FICTION_MARK = 26; // the teal mark and its gap, left of the text
+
+/** The fiction card's plate for a fitted disclaimer (added 2026-11-28: the corner clock keeps clear of it). */
+export const fictionPlate = (spec: TextSpec, fit: Pick<FitResult, 'width' | 'height'>): Box => ({
+	x: spec.box.x,
+	y: spec.box.y,
+	w: Math.ceil(fit.width) + 2 * FICTION_PAD_X + FICTION_MARK,
+	h: Math.ceil(fit.height) + 2 * FICTION_PAD_Y,
+});
 
 export const FictionCard: React.FC<{format: Format; sb: Storyboard}> = ({format, sb}) => {
 	const frame = useCurrentFrame();
@@ -75,16 +85,15 @@ export const FictionCard: React.FC<{format: Format; sb: Storyboard}> = ({format,
 	if (!text) return null;
 	const p = inOut(frame, FICTION_SHOW.from, FICTION_SHOW.to);
 	if (p <= 0) return null;
-	const padX = 18;
+	const padX = FICTION_PAD_X;
 	const padY = FICTION_PAD_Y;
-	const w = Math.ceil(fit.width) + 2 * padX + 26;
-	const h = Math.ceil(fit.height) + 2 * padY;
+	const {w, h} = fictionPlate(spec, fit);
 	const firstLine = fit.fontSize * fit.lineHeight;
 	return (
 		<div style={{position: 'absolute', left: spec.box.x, top: spec.box.y, width: w, height: h, clipPath: `inset(0 ${(1 - p) * 100}% 0 0)`}}>
 			<div style={{position: 'absolute', inset: 0, boxSizing: 'border-box', backgroundColor: C.card, border: `${OUTLINE}px solid ${C.ink}`, borderRadius: R.m}} />
 			<div style={{position: 'absolute', left: padX, top: Math.round(padY + firstLine / 2 - 6), width: 12, height: 12, backgroundColor: C.teal, borderRadius: R.s}} />
-			<Lines fit={fit} spec={spec} lang={sb.lang} color={C.ink} box={{x: padX + 26, y: padY, w: spec.box.w, h: Math.ceil(fit.height)}} />
+			<Lines fit={fit} spec={spec} lang={sb.lang} color={C.ink} box={{x: padX + FICTION_MARK, y: padY, w: spec.box.w, h: Math.ceil(fit.height)}} />
 		</div>
 	);
 };
@@ -138,8 +147,10 @@ export const SourcesCard: React.FC<{format: Format; sb: Storyboard; sc: Storyboa
 	const src = cur ? sb.sources.find((x) => x.id === cur.id) : undefined;
 	const label = uiLabel(sb, 'sources') ?? '';
 	const text = src ? `${label ? `${label}: ` : ''}${src.title} · ${domainOf(src.url)}` : '';
-	// fitted to at most the safe width less the card's padding (scenes/sources.ts: the card never leaves the safe area)
-	const fit = useFit(text || ' ', spec ?? FICTION_CARD[format], sb.lang, spec ? {...spec.box, w: sourcesFitWidth(spec.box, SAFE[format])} : undefined);
+	// fitted to at most the safe width less the card's padding (scenes/sources.ts: the card never leaves the safe area);
+	// in a vertical scene with a corner clock the span ends before the clock tile (added 2026-11-28)
+	const safe = sourcesSafeSpan(format, sc.type, !!sc.clock);
+	const fit = useFit(text || ' ', spec ?? FICTION_CARD[format], sb.lang, spec ? {...spec.box, w: sourcesFitWidth(spec.box, safe)} : undefined);
 	const fiction = FICTION_CARD[format];
 	const fictionText = sb.fiction ? (uiLabel(sb, 'fictionDisclaimer') ?? '') : '';
 	const fictionFit = useFit(fictionText || ' ', fiction, sb.lang);
@@ -147,12 +158,12 @@ export const SourcesCard: React.FC<{format: Format; sb: Storyboard; sc: Storyboa
 	const p = Math.min(cur.enter ? entry(frame, cur.from, 10) : 1, cur.exit ? track(frame, [[cur.to - 8, 1], [cur.to, 0]], EASE.inOut) : 1);
 	if (p <= 0) return null;
 	const padX = SOURCE_PAD_X;
-	const {x, w} = sourcesCardBox(spec.box, spec.align, fit.width, SAFE[format]);
+	const {x, w} = sourcesCardBox(spec.box, spec.align, fit.width, safe);
 	const h = spec.box.h + 12;
 	const fictionBottom = fiction.box.y + Math.ceil(fictionFit.height) + 2 * FICTION_PAD_Y;
 	// the fiction plate's real width (FictionCard: text + 2 x 18 padding + 26 for the teal mark): a line beside it, not
 	// under it (landscape talk/CTA lines sit in the text column, right of a short disclaimer), keeps its own place
-	const fictionRight = fiction.box.x + Math.ceil(fictionFit.width) + 2 * 18 + 26;
+	const fictionRight = fiction.box.x + fictionPlate(fiction, fictionFit).w;
 	const sharesBand = !!fictionText && spec.box.y - 6 < fictionBottom && spec.box.y + spec.box.h + 6 > fiction.box.y && x < fictionRight + 10 && x + w > fiction.box.x - 10;
 	const cueStart = startFrame + cur.from;
 	const top = sharesBand && cueStart < FICTION_SHOW.to ? fictionBottom + 10 : spec.box.y - 6;

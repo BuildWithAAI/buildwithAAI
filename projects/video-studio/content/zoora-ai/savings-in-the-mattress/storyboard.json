@@ -1,0 +1,1326 @@
+{
+  "version": 1,
+  "channel": "zoora-ai",
+  "slug": "savings-in-the-mattress",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "POV: Your Savings Are in the Mattress. The Mattress Is a Meme Coin.",
+  "fiction": true,
+  "ui": {"fictionDisclaimer": "FICTION. Inspired by real events. The people, the coin and the numbers are invented. Not financial advice.", "watchNext": "More from Zoora AI"},
+  "scenes": [
+    {
+      "id": "b01a",
+      "type": "hook",
+      "narration": "In one minute, your meme coin goes from {$3,000|three thousand dollars} to {$34|thirty-four}. You'll spend that minute watching rice.",
+      "onScreen": {
+        "kicker": "POV",
+        "title": "Your savings are in the Mattress",
+        "subtitle": "YOU $3,000 to $34 in one minute"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 60}},
+      "bed": "curious",
+      "claimWaivers": [
+        {"match": "In one minute, your meme coin goes from $3,000 to $34", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "YOU $3,000 to $34 in one minute", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b01b",
+      "type": "talk",
+      "narration": "Tuesday night, {9:47|nine forty-seven}. Last night's rice. {60|Sixty} seconds on high.",
+      "onScreen": {
+        "title": "TUESDAY · 9:47 p.m.",
+        "bullets": ["Last night's rice", "60 seconds on high"],
+        "cues": ["rice", "60"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 59}},
+      "claimWaivers": [
+        {"match": "Tuesday night, 9:47", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "60 seconds on high", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "TUESDAY · 9:47 p.m.", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b01c",
+      "type": "talk",
+      "narration": "While the plate turns, a notice. This story is fiction, inspired by real events. The people, the coin and the numbers are invented. None of it is financial advice. Badger has signed on your behalf.",
+      "onScreen": {
+        "title": "A NOTICE",
+        "bullets": ["Fiction, inspired by real events", "People, coin, numbers: invented", "Not financial advice", "Signed: Badger"],
+        "cues": ["fiction", "people", "None", "signed"],
+        "badgerCue": "signed"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50, "countdown": {"from": 59, "to": 57}},
+      "minDurationSec": 13.4
+    },
+    {
+      "id": "b01d",
+      "type": "chart",
+      "narration": "The coin, on Pump.fun, is called Mattress, so your savings are in the Mattress. So were your grandmother's. Hers didn't have a chart.",
+      "onScreen": {
+        "label": "Invented for this story. No coin called Mattress is ours.",
+        "cues": ["chart"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/fifty-days.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 57, "to": 56}},
+      "minDurationSec": 9.0,
+      "claimWaivers": [
+        {"match": "The coin, on Pump.fun, is called Mattress, so your savings are in the Mattress", "rule": "factual", "reason": "story action: where the invented coin trades, not a claim about the platform"}
+      ]
+    },
+    {
+      "id": "b01e",
+      "type": "talk",
+      "narration": "One wallet holds half the coin: {412|four hundred and twelve} buys in {50|fifty} days, zero sells. Your alert on that wallet has one word: bought.",
+      "onScreen": {
+        "title": "YOUR ALERT",
+        "bullets": ["ONE WALLET · 50%", "412 BUYS · 0 SELLS", "BOUGHT"],
+        "cues": ["half", "412", "bought"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 50, "countdown": {"from": 56, "to": 55}},
+      "claimWaivers": [
+        {"match": "One wallet holds half the coin: 412 buys in 50 days, zero sells", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "ONE WALLET · 50%", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "412 BUYS · 0 SELLS", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b01f",
+      "type": "talk",
+      "narration": "{0:55|Fifty-five seconds} left. Your phone buzzes. New word.",
+      "onScreen": {
+        "title": "YOUR ALERT",
+        "bullets": ["BOUGHT", "SOLD"],
+        "cues": ["left", "New"],
+        "badgerCue": "buzzes"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "worried"},
+      "clock": {"day": 50, "countdown": {"from": 55, "to": 55}},
+      "minDurationSec": 4.9,
+      "claimWaivers": [
+        {"match": "0:55 left", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b02a",
+      "type": "talk",
+      "narration": "Hold that minute. You'll get it back, all {60|sixty} seconds. First, how you got here. Back to day {9|nine}.",
+      "onScreen": {
+        "bullets": ["PAUSED · 0:55", "DAY 50 back to DAY 9", "41 DAYS EARLIER"],
+        "cues": ["Hold", "day", "9"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50, "countdown": {"from": 55, "to": 55}, "paused": true},
+      "minDurationSec": 6.5,
+      "claimWaivers": [
+        {"match": "You'll get it back, all 60 seconds", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Back to day 9", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "PAUSED · 0:55", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "41 DAYS EARLIER", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b03a",
+      "type": "talk",
+      "narration": "You teach math, and on every test you write the same words: show your work.",
+      "onScreen": {
+        "title": "SHOW YOUR WORK",
+        "bullets": ["Written on every test"],
+        "cues": ["test"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 9},
+      "transitionIn": "fade"
+    },
+    {
+      "id": "b03b",
+      "type": "steps",
+      "narration": "Your mattress has a dip. So you have a bedroom fund, with three lines. Pillows. Frame. Mattress.",
+      "onScreen": {
+        "title": "BEDROOM FUND",
+        "steps": ["PILLOWS · $200", "FRAME · $600", "MATTRESS · $1,600"],
+        "cues": ["Pillows", "Frame", "Mattress"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 9},
+      "claimWaivers": [
+        {"match": "PILLOWS · $200", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "FRAME · $600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "MATTRESS · $1,600", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b03c",
+      "type": "talk",
+      "narration": "Then Geography posts a coin in the teachers' chat, and a caller you follow has posted it too.",
+      "onScreen": {
+        "title": "TEACHERS' LOUNGE",
+        "bullets": ["GEOGRAPHY: found one", "caller = someone who publicly names coins to buy"],
+        "cues": ["Geography", "caller"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 9}
+    },
+    {
+      "id": "b03d",
+      "type": "steps",
+      "narration": "The coin is called Mattress, so you spend the pillows. {$200|Two hundred dollars}. It's only pillows. You own pillows.",
+      "onScreen": {
+        "title": "BEDROOM FUND",
+        "steps": ["Mattress (was PILLOWS · $200)", "FRAME · $600", "MATTRESS · $1,600"],
+        "cues": ["spend", "only", "own"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 9},
+      "minDurationSec": 8.6,
+      "claimWaivers": [
+        {"match": "$200", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "FRAME · $600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "MATTRESS · $1,600", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b04a",
+      "type": "talk",
+      "narration": "Day {11|eleven}. The Mattress pays you. It's the first money a coin has ever paid you. It's {$0.11|eleven cents}. You tell four people.",
+      "onScreen": {
+        "title": "THE MATTRESS PAYS YOU",
+        "bullets": ["+$0.11", "Told: four people"],
+        "cues": ["$0.11", "four"],
+        "badgerCue": "tell"
+      },
+      "zoo": {"expression": "happy", "pose": "stand"},
+      "badger": {"present": true, "reaction": "happy"},
+      "clock": {"day": 11},
+      "minDurationSec": 8.5,
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "Day 11", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "It's $0.11", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "+$0.11", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b04b",
+      "type": "talk",
+      "narration": "That's the coin's own design: {1%|one percent} of every trade, shared out among holders by size, which the chat calls loose change. The biggest holder gets the biggest share. You find this reassuring.",
+      "onScreen": {
+        "title": "LOOSE CHANGE",
+        "bullets": ["The coin's own design", "1% of every trade", "Biggest holder, biggest share"],
+        "cues": ["design", "trade", "biggest"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 11},
+      "claimWaivers": [
+        {"match": "That's the coin's own design: 1% of every trade, shared out among holders by size, which the chat calls loose change", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "The biggest holder gets the biggest share", "rule": "factual", "reason": "story action: the invented coin's own rule, not a claim about any real coin"},
+        {"match": "1% of every trade", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Biggest holder, biggest share", "rule": "factual", "reason": "story action: the invented coin's own rule, not a claim about any real coin"}
+      ]
+    },
+    {
+      "id": "b04c",
+      "type": "chart",
+      "narration": "By day {15|fifteen} the price has tripled, so you spend the frame. {$600|Six hundred dollars}. It's only the frame. A mattress works on the floor.",
+      "onScreen": {
+        "label": "PRICE ×3 · FRAME $600: now Mattress",
+        "cues": ["tripled"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/rise.json", "illustrative": true},
+      "clock": {"day": 15},
+      "claimWaivers": [
+        {"match": "By day 15 the price has tripled, so you spend the frame", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "$600", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b05a",
+      "type": "talk",
+      "narration": "But that night, Econ posts the holders list. The top row is one wallet holding almost half the coin, above about {4,000|four thousand} others. You're a dot.",
+      "onScreen": {
+        "title": "THE HOLDERS LIST",
+        "bullets": ["TOP ROW · 47%", "POOL · 4%", "ABOUT 4,000 WALLETS · 49%", "YOU · one dot"],
+        "cues": ["top", "above", "4,000", "dot"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 15},
+      "claimWaivers": [
+        {"match": "The top row is one wallet holding almost half the coin, above about 4,000 others", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "TOP ROW · 47%", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "POOL · 4%", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "ABOUT 4,000 WALLETS · 49%", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b05b",
+      "type": "quote",
+      "narration": "\"He has never sold,\" says your chat, as if that were a promise.",
+      "onScreen": {
+        "quote": "He has never sold.",
+        "attribution": "YOUR CHAT",
+        "source": "Fictional chat, invented for this story"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 15}
+    },
+    {
+      "id": "b05c",
+      "type": "talk",
+      "narration": "Econ's spreadsheet has one scenario. You check the arithmetic. It's correct.",
+      "onScreen": {
+        "title": "ECON'S SPREADSHEET",
+        "bullets": ["SCENARIO 1", "MATH: correct"],
+        "cues": ["scenario", "correct"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 15},
+      "claimWaivers": [
+        {"match": "SCENARIO 1", "rule": "factual", "reason": "a label in the story (the spreadsheet's one row), not a figure"}
+      ]
+    },
+    {
+      "id": "b05d",
+      "type": "quote",
+      "narration": "Then Gym asks one question: if the top row sells, who buys?",
+      "onScreen": {
+        "quote": "If the top row sells, who buys?",
+        "attribution": "GYM",
+        "source": "Fictional chat, invented for this story"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 15},
+      "minDurationSec": 5.0
+    },
+    {
+      "id": "b05e",
+      "type": "talk",
+      "narration": "Nobody answers. Janitor sends a thumbs-up.",
+      "onScreen": {
+        "title": "If the top row sells, who buys?",
+        "bullets": ["No answer", "JANITOR: thumbs-up"],
+        "cues": ["Nobody", "Janitor"],
+        "badgerCue": "answers"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 15},
+      "minDurationSec": 4.0
+    },
+    {
+      "id": "b05f",
+      "type": "talk",
+      "narration": "You have something better than an answer: an alert on the top row. The second it sells, you'll know, and you'll sell too. That's the plan. It feels like one. Gym doesn't buy.",
+      "onScreen": {
+        "title": "THE PLAN",
+        "bullets": ["ALERT ON · TOP ROW", "It sells: you know", "You sell too", "GYM: doesn't buy"],
+        "cues": ["alert", "know", "too", "Gym"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 15},
+      "minDurationSec": 10.6
+    },
+    {
+      "id": "b06a",
+      "type": "chart",
+      "narration": "But the price falls anyway: five days, and two thirds of it goes. Your {$800|eight hundred dollars} says {$400|four hundred}.",
+      "onScreen": {
+        "label": "$6 million to $2 million · YOU $800 to $400",
+        "cues": ["goes"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/slide.json", "illustrative": true},
+      "clock": {"day": 16},
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "But the price falls anyway: five days, and two thirds of it goes", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Your $800 says $400", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b06b",
+      "type": "talk",
+      "narration": "The alert keeps saying bought, and you call this research. You teach percentages. To you, two thirds off is a bargain.",
+      "onScreen": {
+        "title": "YOUR RESEARCH",
+        "bullets": ["BOUGHT", "BOUGHT", "BOUGHT", "2/3 OFF"],
+        "cues": ["bought", "research", "percentages", "thirds"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 21},
+      "claimWaivers": [
+        {"match": "To you, two thirds off is a bargain", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "2/3 OFF", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b06c",
+      "type": "talk",
+      "narration": "A fund isn't a mattress until you buy one. Until then it's only money. You find this argument persuasive. You wrote it.",
+      "onScreen": {
+        "title": "YOUR ARGUMENT",
+        "bullets": ["Not a mattress until you buy one", "Until then: only money", "Author: you"],
+        "cues": ["mattress", "money", "wrote"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 21}
+    },
+    {
+      "id": "b06d",
+      "type": "steps",
+      "narration": "So you spend the mattress: {$1,600|sixteen hundred dollars}. It's only the mattress. You have a mattress. It has a dip.",
+      "onScreen": {
+        "title": "BEDROOM FUND",
+        "steps": ["Mattress (was PILLOWS · $200)", "Mattress (was FRAME · $600)", "Mattress (was MATTRESS · $1,600)"],
+        "cues": ["So", "spend", "$1,600"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "worried"},
+      "clock": {"day": 21},
+      "minDurationSec": 8.3,
+      "claimWaivers": [
+        {"match": "So you spend the mattress: $1,600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was PILLOWS · $200)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was FRAME · $600)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was MATTRESS · $1,600)", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b06e",
+      "type": "talk",
+      "narration": "You now own a thousandth of the coin. Take the market value. Cross off three zeros.",
+      "onScreen": {
+        "title": "YOUR SHARE",
+        "bullets": ["YOU · 1,000,000 coins", "1/1,000 of the coin", "Market value, minus three zeros"],
+        "cues": ["own", "thousandth", "Cross"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 21},
+      "minDurationSec": 5.9,
+      "claimWaivers": [
+        {"match": "YOU · 1,000,000 coins", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "1/1,000 of the coin", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b07a",
+      "type": "chart",
+      "narration": "Day {31|thirty-one}, and the bargain has quadrupled. Market value: {$8 million|eight million dollars}. {$8,000|Eight thousand}.",
+      "onScreen": {
+        "label": "$8,000,000 · minus three zeros: YOU $8,000",
+        "cues": ["million"]
+      },
+      "zoo": {"expression": "happy", "pose": "stand"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/peak.json", "illustrative": true},
+      "clock": {"day": 31},
+      "minDurationSec": 7.4,
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "Day 31, and the bargain has quadrupled", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Market value: $8 million", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "$8,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b07b",
+      "type": "talk",
+      "narration": "Real. Market value is the last price, multiplied by every coin. It's a multiplication. It's not a balance.",
+      "onScreen": {
+        "title": "REAL · MARKET VALUE",
+        "bullets": ["market cap = price × number of coins", "A multiplication", "Not a balance"],
+        "cues": ["price", "multiplication", "balance"],
+        "lowerThird": ["REAL", "Definition of market capitalisation"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 31},
+      "claimWaivers": [
+        {"match": "market cap = price × number of coins", "rule": "factual", "reason": "general market mechanics, no figure"}
+      ]
+    },
+    {
+      "id": "b07c",
+      "type": "talk",
+      "narration": "The mattress you wanted costs {$1,600|sixteen hundred dollars}. The screen says you can afford five. To buy even one, you'd have to sell. So you look at better mattresses. Then at mattresses you can't afford.",
+      "onScreen": {
+        "title": "THE MATTRESS YOU WANTED",
+        "bullets": ["1 mattress · $1,600", "The screen says: × 5", "Better mattresses", "Mattresses you can't afford"],
+        "cues": ["$1,600", "five", "better", "afford"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 31},
+      "claimWaivers": [
+        {"match": "The mattress you wanted costs $1,600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "1 mattress · $1,600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "The screen says: × 5", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b07d",
+      "type": "talk",
+      "narration": "You don't sell at {$8,000|eight thousand}, because the top row hasn't sold. That was your research. It was accurate.",
+      "onScreen": {
+        "title": "YOUR RESEARCH",
+        "bullets": ["YOU $8,000 · not sold", "ALERT · BOUGHT"],
+        "cues": ["$8,000", "top"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "clock": {"day": 31},
+      "minDurationSec": 7.7,
+      "claimWaivers": [
+        {"match": "You don't sell at $8,000, because the top row hasn't sold", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "YOU $8,000 · not sold", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b08a",
+      "type": "talk",
+      "narration": "Instead, you diversify. Your loose change buys a coin called Shoebox, priced in Mattress. You now hold two assets. One is under the other.",
+      "onScreen": {
+        "title": "YOU DIVERSIFY",
+        "bullets": ["SHOEBOX · priced in Mattress", "Two assets", "One is under the other"],
+        "cues": ["Shoebox", "two", "under"],
+        "badgerCue": "under"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 31},
+      "minDurationSec": 9.7
+    },
+    {
+      "id": "b08b",
+      "type": "chart",
+      "narration": "But {19|nineteen} days take {$5,000|five thousand dollars} off the screen. Every day the alert says bought, so every day you hold.",
+      "onScreen": {
+        "label": "YOU $8,000 to $3,000 · ALERT: BOUGHT",
+        "cues": ["screen"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/drift.json", "illustrative": true},
+      "clock": {"day": 31},
+      "claimWaivers": [
+        {"match": "But 19 days take $5,000 off the screen", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b08c",
+      "type": "talk",
+      "narration": "Day {50|fifty}. Market value: {$3 million|three million dollars}. {$3,000|Three thousand}. You're up {$600|six hundred dollars}. It feels like losing {$5,000|five thousand}. You teach math. This isn't math.",
+      "onScreen": {
+        "title": "ON THE SCREEN",
+        "bullets": ["Market value: $3,000,000", "YOU $3,000", "+$600", "−$5,000"],
+        "cues": ["million", "$3,000", "$600", "$5,000"]
+      },
+      "zoo": {"expression": "worried", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "Day 50", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Market value: $3 million", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "$3,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "You're up $600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "It feels like losing $5,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "+$600", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "−$5,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b08d",
+      "type": "talk",
+      "narration": "The math is next. You skipped it.",
+      "onScreen": {
+        "title": "THE MATH YOU SKIPPED"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 50},
+      "minDurationSec": 3.3
+    },
+    {
+      "id": "b09a",
+      "type": "steps",
+      "narration": "Every sale of Mattress goes through a pool: two tubs, one of coins, one of dollars. You've used it every time you bought. You never looked in.",
+      "onScreen": {
+        "title": "THE POOL · TWO TUBS",
+        "steps": ["COINS · 6% of all coins", "DOLLARS"],
+        "cues": ["coins", "dollars"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "transitionIn": "fade",
+      "bed": "tension",
+      "claimWaivers": [
+        {"match": "Every sale of Mattress goes through a pool: two tubs, one of coins, one of dollars", "rule": "factual", "reason": "story action: how the invented coin trades; no figure"},
+        {"match": "COINS · 6% of all coins", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "DOLLARS", "rule": "factual", "reason": "a label for the pool's dollar side; no figure"}
+      ]
+    },
+    {
+      "id": "b09b",
+      "type": "talk",
+      "narration": "Real. The price is a formula over those two levels. Pour coins in, and each one pays less than the one before. A big sale moves the price against the seller.",
+      "onScreen": {
+        "title": "REAL · HOW A POOL SETS THE PRICE",
+        "bullets": ["Price = a formula over the two levels", "Each coin poured in pays less", "A big sale moves the price against the seller"],
+        "cues": ["formula", "less", "against"],
+        "lowerThird": ["REAL", "How automated pools set prices"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "Price = a formula over the two levels", "rule": "factual", "reason": "general market mechanics, no figure"},
+        {"match": "A big sale moves the price against the seller", "rule": "factual", "reason": "general market mechanics, no figure"}
+      ]
+    },
+    {
+      "id": "b09c",
+      "type": "talk",
+      "narration": "The screen says {$3 million|three million dollars}. The pool holds {$180,000|a hundred and eighty thousand}.",
+      "onScreen": {
+        "title": "THE SCREEN AND THE POOL",
+        "bullets": ["THE SCREEN · $3,000,000", "THE POOL · $180,000"],
+        "cues": ["screen", "pool"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "minDurationSec": 5.8,
+      "claimWaivers": [
+        {"match": "The screen says $3 million", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "The pool holds $180,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "THE SCREEN · $3,000,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "THE POOL · $180,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b09d",
+      "type": "talk",
+      "narration": "That's the door. It's in front of everyone.",
+      "onScreen": {
+        "title": "THE DOOR",
+        "bullets": ["As wide as the pool: $180,000"],
+        "cues": ["front"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "worried"},
+      "clock": {"day": 50},
+      "minDurationSec": 4.8,
+      "claimWaivers": [
+        {"match": "As wide as the pool: $180,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b10a",
+      "type": "talk",
+      "narration": "Tuesday night, nobody is looking at the door. The price hasn't moved in {20|twenty} minutes. The alert has been quiet since morning. The chat says good night.",
+      "onScreen": {
+        "title": "TUESDAY NIGHT",
+        "bullets": ["The door: nobody looking", "Price: flat since 9:27 p.m.", "Alert: quiet since morning", "Chat: gn = good night"],
+        "cues": ["door", "moved", "quiet", "chat"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "The price hasn't moved in 20 minutes", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Price: flat since 9:27 p.m.", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b10b",
+      "type": "talk",
+      "narration": "Since day {15|fifteen}, that alert has said one word {286|two hundred and eighty-six} times. You stopped reading it.",
+      "onScreen": {
+        "title": "YOUR ALERT",
+        "bullets": ["BOUGHT · 286 times", "Last: BOUGHT · this morning"],
+        "cues": ["286", "stopped"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "Since day 15, that alert has said one word 286 times", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "BOUGHT · 286 times", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b10c",
+      "type": "chart",
+      "narration": "You've waited {41|forty-one} days for stability. This is it.",
+      "onScreen": {
+        "label": "41 days of waiting",
+        "cues": ["stability"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/fifty-days.json", "illustrative": true, "candles": {"from": 8}},
+      "clock": {"day": 50},
+      "minDurationSec": 4.4,
+      "claimWaivers": [
+        {"match": "You've waited 41 days for stability", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b10d",
+      "type": "quote",
+      "narration": "Nobody answered Gym.",
+      "onScreen": {
+        "quote": "If the top row sells, who buys?",
+        "attribution": "GYM · Day 15 · still unanswered",
+        "source": "Fictional chat, invented for this story"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "minDurationSec": 3.4,
+      "claimWaivers": [
+        {"match": "GYM · Day 15 · still unanswered", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b10e",
+      "type": "talk",
+      "narration": "Back to {9:47|nine forty-seven}. {60|Sixty} seconds. I'll mostly keep quiet.",
+      "onScreen": {
+        "title": "TUESDAY · 9:47 p.m.",
+        "bullets": ["Last night's rice", "60 seconds on high"],
+        "cues": ["Back", "60"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 60}},
+      "minDurationSec": 5.3,
+      "claimWaivers": [
+        {"match": "Back to 9:47", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "60 seconds", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "TUESDAY · 9:47 p.m.", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b11a",
+      "type": "chart",
+      "narration": "",
+      "onScreen": {
+        "label": "YOU $3,000"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 55}},
+      "minDurationSec": 5,
+      "transitionIn": "cut"
+    },
+    {
+      "id": "b11b",
+      "type": "chart",
+      "narration": "The top row sells. {2%|Two percent} of the coin. Your {$3,000|three thousand}: {$1,690|sixteen ninety}.",
+      "onScreen": {
+        "label": "SALE 1 SOLD AT 25% OFF · YOU $1,690"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 55, "to": 46}},
+      "minDurationSec": 9,
+      "transitionIn": "cut",
+      "claimWaivers": [
+        {"match": "2% of the coin", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Your $3,000: $1,690", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b11c",
+      "type": "chart",
+      "narration": "{$890|Eight ninety}.",
+      "onScreen": {
+        "label": "SALE 2 SOLD AT 59% OFF · YOU $890"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 46, "to": 42}},
+      "minDurationSec": 4,
+      "transitionIn": "cut",
+      "claimWaivers": [
+        {"match": "$890", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b11d",
+      "type": "chart",
+      "narration": "{$420|Four twenty}. You assume the chat is saying good night.",
+      "onScreen": {
+        "label": "SALE 3 SOLD AT 80% OFF · YOU $420",
+        "badgerCue": "$420"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "shocked"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 42, "to": 33}},
+      "minDurationSec": 9,
+      "transitionIn": "cut",
+      "claimWaivers": [
+        {"match": "$420", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b11e",
+      "type": "chart",
+      "narration": "It stops. On a chart, this looks like the bottom.",
+      "onScreen": {
+        "label": "YOU $420",
+        "badgerCue": "It"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 33, "to": 24}},
+      "minDurationSec": 9,
+      "transitionIn": "cut"
+    },
+    {
+      "id": "b11f",
+      "type": "chart",
+      "narration": "It isn't. {$160|A hundred and sixty}.",
+      "onScreen": {
+        "label": "SALE 4 SOLD AT 91% OFF · YOU $160"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 24, "to": 18}},
+      "minDurationSec": 6,
+      "transitionIn": "cut",
+      "claimWaivers": [
+        {"match": "It isn't. $160", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b11g",
+      "type": "chart",
+      "narration": "Anyone watching would call it the floor. Nobody in this kitchen is watching. Except the dog.",
+      "onScreen": {
+        "label": "YOU $160"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 18, "to": 5}},
+      "minDurationSec": 13,
+      "transitionIn": "cut"
+    },
+    {
+      "id": "b11h",
+      "type": "chart",
+      "narration": "{$34|Thirty-four dollars}.",
+      "onScreen": {
+        "label": "SALE 5 SOLD AT 98% OFF · YOU $34"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 5, "to": 0}},
+      "minDurationSec": 5,
+      "transitionIn": "cut",
+      "claimWaivers": [
+        {"match": "$34", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12a",
+      "type": "hook",
+      "narration": "The rice is perfect.",
+      "onScreen": {
+        "kicker": "9:48 p.m.",
+        "title": "The rice is perfect"
+      },
+      "zoo": {"expression": "happy", "pose": "stand"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "clock": {"day": 50, "countdown": {"from": 0, "to": 0}},
+      "minDurationSec": 3.7,
+      "transitionIn": "cut",
+      "bed": "none",
+      "claimWaivers": [
+        {"match": "9:48 p.m.", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12b",
+      "type": "talk",
+      "narration": "You turn your phone over. Five alerts, and not one says good night. New word, five times: sold. Your research is complete.",
+      "onScreen": {
+        "title": "YOUR ALERT",
+        "bullets": ["5 new alerts", "SOLD × 5", "YOU $34"],
+        "cues": ["Five", "sold", "complete"]
+      },
+      "zoo": {"expression": "worried", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "5 new alerts", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "SOLD × 5", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "YOU $34", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12c",
+      "type": "talk",
+      "narration": "The plan: when he sells, you sell. The alert did its job: its first buzz said {$1,690|sixteen ninety}. He took {50|fifty} seconds. The rice took {60|sixty}.",
+      "onScreen": {
+        "title": "THE PLAN",
+        "bullets": ["He sells: you sell", "First buzz: YOU $1,690", "He took 50 seconds", "The rice took 60"],
+        "cues": ["sells", "$1,690", "50", "60"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "The alert did its job: its first buzz said $1,690", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "He took 50 seconds", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "The rice took 60", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "First buzz: YOU $1,690", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12d",
+      "type": "chart",
+      "narration": "Someone is buying. You hold, and call it a sign.",
+      "onScreen": {
+        "label": "9:48 p.m. · one green candle",
+        "cues": ["buying"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/after.json", "illustrative": true, "candles": {"from": 2, "to": 3}},
+      "clock": {"day": 50},
+      "minDurationSec": 4.5
+    },
+    {
+      "id": "b12e",
+      "type": "talk",
+      "narration": "{9:50|Nine fifty}: loose change, {$2.53|two dollars and fifty-three cents}, your biggest ever. You tell nobody. {9:51|Nine fifty-one}, and the alert has its old word back: bought. You take that as a sign too.",
+      "onScreen": {
+        "title": "AFTER THE MINUTE",
+        "bullets": ["9:50 p.m. · +$2.53", "9:51 p.m. · BOUGHT"],
+        "cues": ["$2.53", "bought"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "9:50: loose change, $2.53, your biggest ever", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "9:51, and the alert has its old word back: bought", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "9:50 p.m. · +$2.53", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "9:51 p.m. · BOUGHT", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12f",
+      "type": "chart",
+      "narration": "By {9:57|nine fifty-seven} the price has recovered. To {−92%|minus ninety-two percent}.",
+      "onScreen": {
+        "label": "9:57 p.m. · YOU $240 · −92%",
+        "cues": ["recovered"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/after.json", "illustrative": true, "candles": {"from": 3}},
+      "clock": {"day": 50},
+      "minDurationSec": 5.6,
+      "claimWaivers": [
+        {"match": "By 9:57 the price has recovered", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "To −92%", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b12g",
+      "type": "talk",
+      "narration": "The way back: {+1,150%|plus eleven hundred and fifty percent}. You teach this.",
+      "onScreen": {
+        "title": "THE WAY BACK",
+        "bullets": ["+1,150%", "The rice: into the fridge"],
+        "cues": ["1,150", "teach"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 50},
+      "minDurationSec": 5.0,
+      "claimWaivers": [
+        {"match": "The way back: +1,150%", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "+1,150%", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b13a",
+      "type": "talk",
+      "narration": "{10:30|Ten thirty}. You have a number and want a word, so you open the chat: {212|two hundred and twelve} unread. None from Gym.",
+      "onScreen": {
+        "title": "THE CHAT · 10:30 p.m.",
+        "bullets": ["212 unread", "From Gym: none"],
+        "cues": ["212", "None"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "10:30", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "You have a number and want a word, so you open the chat: 212 unread", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "212 unread", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b13b",
+      "type": "talk",
+      "narration": "Geography has started a poll, \"What do you call it?\", with two options I won't read out. {3|Three} votes to {2|two}.",
+      "onScreen": {
+        "title": "What do you call it?",
+        "bullets": ["1. He took our money. 2. It was public. He promised nothing.", "VOTES · 3 to 2 · MATH, GEOGRAPHY, ECON, ART, JANITOR", "Third box: empty"],
+        "cues": ["options", "votes", "2"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50},
+      "minDurationSec": 8.8,
+      "claimWaivers": [
+        {"match": "3 votes to 2", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "1. He took our money. 2. It was public. He promised nothing.", "rule": "factual", "reason": "invented poll options in the story; the digits only number them"},
+        {"match": "VOTES · 3 to 2 · MATH, GEOGRAPHY, ECON, ART, JANITOR", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b13c",
+      "type": "talk",
+      "narration": "Each has its facts. One wallet did sell half the coin in {50|fifty} seconds. And Janitor types. Words, this time. He never said he'd stay. The stake sat on a public list from the first week. Your chat made the promise for him.",
+      "onScreen": {
+        "title": "EACH HAS ITS FACTS",
+        "bullets": ["1. HALF THE COIN · 50 SECONDS 2. PUBLIC FROM WEEK ONE · NO PROMISE ON THE RECORD", "JANITOR: He never said he'd stay."],
+        "cues": ["facts", "Words"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50},
+      "minDurationSec": 15.5,
+      "claimWaivers": [
+        {"match": "One wallet did sell half the coin in 50 seconds", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "1. HALF THE COIN · 50 SECONDS 2. PUBLIC FROM WEEK ONE · NO PROMISE ON THE RECORD", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b14a",
+      "type": "quote",
+      "narration": "But the record can answer one question. Gym's. If the top row sells, who buys?",
+      "onScreen": {
+        "quote": "If the top row sells, who buys?",
+        "attribution": "GYM · Day 15 (fictional chat)",
+        "source": "the record = every trade, public"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "GYM · Day 15 (fictional chat)", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b14b",
+      "type": "talk",
+      "narration": "First, the pool. It paid {$160,000|a hundred and sixty thousand dollars} for the half the screen had called {$1.5 million|one point five million}. His buys had cost {$210,000|two hundred and ten thousand}. Loose change had paid him about {$50,000|fifty thousand}.",
+      "onScreen": {
+        "title": "1. THE POOL",
+        "bullets": ["Paid $160,000", "The screen said $1,500,000", "TOP ROW · IN $210,000", "OUT $160,000 + LOOSE CHANGE $50,000"],
+        "cues": ["$160,000", "million", "$210,000", "$50,000"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "It paid $160,000 for the half the screen had called $1.5 million", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "His buys had cost $210,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Loose change had paid him about $50,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "1. THE POOL", "rule": "factual", "reason": "a list number in the story's answer, not a figure"},
+        {"match": "Paid $160,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "The screen said $1,500,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "TOP ROW · IN $210,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "OUT $160,000 + LOOSE CHANGE $50,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b14c",
+      "type": "steps",
+      "narration": "Then one other wallet: your first sign. Then everyone else. And {4|four} minutes after the first sale, the top row: your second sign, buy number {413|four hundred and thirteen}.",
+      "onScreen": {
+        "title": "WHO BUYS?",
+        "steps": ["THE POOL · paid $160,000", "ONE OTHER WALLET · no link on the record", "EVERYONE ELSE", "THE TOP ROW · 9:51 p.m. · buy 413"],
+        "cues": ["Then", "wallet", "everyone", "top"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 50},
+      "claimWaivers": [
+        {"match": "And 4 minutes after the first sale, the top row: your second sign, buy number 413", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "THE POOL · paid $160,000", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "THE TOP ROW · 9:51 p.m. · buy 413", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b14d",
+      "type": "talk",
+      "narration": "Why sell? Why buy again? The record doesn't say. Badger declines to sign it.",
+      "onScreen": {
+        "title": "WHY?",
+        "bullets": ["The record: blank", "Paw print: none"],
+        "cues": ["record", "Badger"],
+        "badgerCue": "declines"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50},
+      "minDurationSec": 6.2
+    },
+    {
+      "id": "b14e",
+      "type": "talk",
+      "narration": "Nobody adds a third option: we saw the list and bought anyway. All five voters did.",
+      "onScreen": {
+        "title": "What do you call it?",
+        "bullets": ["1. He took our money. 2. It was public. He promised nothing.", "3. (empty)", "VOTERS · MATH, GEOGRAPHY, ECON, ART, JANITOR"],
+        "cues": ["Nobody", "third", "five"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50},
+      "minDurationSec": 7.7,
+      "claimWaivers": [
+        {"match": "1. He took our money. 2. It was public. He promised nothing.", "rule": "factual", "reason": "invented poll options in the story; the digits only number them"},
+        {"match": "3. (empty)", "rule": "factual", "reason": "the poll's empty third box; the digit only numbers it"}
+      ]
+    },
+    {
+      "id": "b15a",
+      "type": "steps",
+      "narration": "Wednesday, first period: percentages. Overnight the coin has tripled, and you're down {70%|seventy percent}. Both are correct. The chat posts one.",
+      "onScreen": {
+        "title": "TODAY: PERCENTAGES",
+        "steps": ["$240,000 to $720,000 (×3)", "YOU $720 (−70%)"],
+        "cues": ["tripled", "70"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 51},
+      "transitionIn": "fade",
+      "bed": "resolve",
+      "claimWaivers": [
+        {"match": "Overnight the coin has tripled, and you're down 70%", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "$240,000 to $720,000 (×3)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "YOU $720 (−70%)", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b15b",
+      "type": "talk",
+      "narration": "By lunch you're wondering what a caller's rewards come to. This time you look up the number first.",
+      "onScreen": {
+        "title": "A CALLER'S REWARDS",
+        "bullets": ["caller = someone who publicly names coins to buy", "This time: the number first"],
+        "cues": ["caller", "number"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 51}
+    },
+    {
+      "id": "b15c",
+      "type": "talk",
+      "narration": "Real. Since {August 2026|August twenty twenty-six}, Pump.fun has paid rewards to callers. [src:cb-rewards] By that November, one firm put the median recipient's total at {$13|thirteen dollars}. [src:cn-sparsity] Thirteen. That's a pillowcase.",
+      "onScreen": {
+        "title": "REAL",
+        "bullets": ["Since August 2026, Pump.fun has paid rewards to callers", "By November 2026, one firm put the median recipient's total at $13"],
+        "cues": ["August", "median"],
+        "badgerCue": "Thirteen"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 51},
+      "minDurationSec": 13.2
+    },
+    {
+      "id": "b15d",
+      "type": "steps",
+      "narration": "Last period, you write three questions on the board. Who holds most of it? How much money is in the pool? If the biggest holder sells, who buys?",
+      "onScreen": {
+        "title": "THREE QUESTIONS",
+        "steps": ["Who holds most of it?", "How much money is in the pool?", "If the biggest holder sells, who buys?"],
+        "cues": ["holds", "money", "biggest"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 51},
+      "claimWaivers": [
+        {"match": "If the biggest holder sells, who buys", "rule": "factual", "reason": "a question the character writes on the board, not a claim"}
+      ]
+    },
+    {
+      "id": "b15e",
+      "type": "talk",
+      "narration": "They don't move the price. They give you the width of the door. Under them you write the usual words. Show your work.",
+      "onScreen": {
+        "title": "THE THREE QUESTIONS",
+        "bullets": ["They don't move the price", "They give you the width of the door", "SHOW YOUR WORK"],
+        "cues": ["price", "width", "Show"]
+      },
+      "zoo": {"expression": "neutral", "pose": "point"},
+      "badger": {"present": false},
+      "clock": {"day": 51},
+      "minDurationSec": 7.3
+    },
+    {
+      "id": "b16a",
+      "type": "steps",
+      "narration": "Wednesday night. You show your work. Paid in: pillows, frame, mattress. {$2,400|Twenty-four hundred dollars}. On the screen, the last time you looked: {$720|seven hundred and twenty}. That's the pillows, and most of a frame.",
+      "onScreen": {
+        "title": "SHOW YOUR WORK",
+        "steps": ["Mattress (was PILLOWS · $200)", "Mattress (was FRAME · $600)", "Mattress (was MATTRESS · $1,600)", "IN $2,400", "ON THE SCREEN $720"],
+        "cues": ["pillows", "frame", "mattress", "$2,400", "$720"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 51},
+      "transitionIn": "fade",
+      "claimWaivers": [
+        {"match": "$2,400", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "On the screen, the last time you looked: $720", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was PILLOWS · $200)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was FRAME · $600)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "Mattress (was MATTRESS · $1,600)", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "ON THE SCREEN $720", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b16b",
+      "type": "talk",
+      "narration": "You check the arithmetic. It's correct.",
+      "onScreen": {
+        "title": "YOUR ARITHMETIC",
+        "bullets": ["$200 + $600 + $1,600 = $2,400", "MATH: correct"],
+        "cues": ["arithmetic", "correct"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": false},
+      "clock": {"day": 51},
+      "claimWaivers": [
+        {"match": "$200 + $600 + $1,600 = $2,400", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b16c",
+      "type": "talk",
+      "narration": "Your mattress still has a dip. It hasn't moved. You waited {41|forty-one} days for stability. It was under you the whole time.",
+      "onScreen": {
+        "title": "YOUR MATTRESS",
+        "bullets": ["Still has a dip", "Hasn't moved", "41 days of waiting for stability"],
+        "cues": ["dip", "moved", "41"]
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 51},
+      "minDurationSec": 9.4,
+      "claimWaivers": [
+        {"match": "You waited 41 days for stability", "rule": "factual", "reason": "fictional figure from the episode's ledger"},
+        {"match": "41 days of waiting for stability", "rule": "factual", "reason": "fictional figure from the episode's ledger"}
+      ]
+    },
+    {
+      "id": "b16d",
+      "type": "talk",
+      "narration": "Last night's rice goes to Badger. He's the only one in this kitchen who got anything out.",
+      "onScreen": {
+        "title": "LAST NIGHT'S RICE",
+        "bullets": ["Goes to Badger"],
+        "cues": ["Badger"]
+      },
+      "zoo": {"expression": "happy", "pose": "stand"},
+      "badger": {"present": true, "reaction": "happy"},
+      "clock": {"day": 51},
+      "minDurationSec": 7.3,
+      "claimWaivers": [
+        {"match": "He's the only one in this kitchen who got anything out", "rule": "factual", "reason": "story action (the dog gets the rice), not a claim about the real world"}
+      ]
+    },
+    {
+      "id": "b17a",
+      "type": "endscreen",
+      "narration": "We make one call on this channel. Subscribe. Badger has signed on your behalf.",
+      "onScreen": {
+        "title": "One call: subscribe. Signed, Badger.",
+        "badgerCue": "signed"
+      },
+      "zoo": {"expression": "neutral", "pose": "stand"},
+      "badger": {"present": true, "reaction": "happy"},
+      "minDurationSec": 20,
+      "transitionIn": "fade"
+    }
+  ],
+  "sources": [
+    {
+      "id": "cb-rewards",
+      "title": "Crypto Briefing, 10 Oct 2026",
+      "url": "https://cryptobriefing.com/pump-fun-callout-rewards-follower-profits/",
+      "quote": "Callout Rewards launched around August 2026 with an approximate budget of $15 million set aside for payouts.",
+      "accessed": "2026-11-27",
+      "status": "verified"
+    },
+    {
+      "id": "cn-sparsity",
+      "title": "Sparsity Research, reported 19 Nov 2026",
+      "url": "https://crypto.news/pump-fun-alleged-100k-monthly-influencer-deal/",
+      "quote": "According to a Nov. 10 report from Sparsity Research, approximately 51,115 wallets had received a combined $29.6 million in callout rewards since August. … Ten wallets collected roughly 16% of the total distributed, while the median recipient earned just $13.",
+      "accessed": "2026-11-27",
+      "status": "verified"
+    }
+  ],
+  "shorts": [
+    {"id": "rice", "sceneIds": ["b01a", "b01b", "b01c", "b01d", "b01e", "b01f"], "title": "POV: Your savings are in the Mattress", "bed": "curious"},
+    {"id": "minute", "sceneIds": ["b11a", "b11b", "b11c", "b11d", "b11e", "b11f", "b11g", "b11h", "b12a"], "title": "POV: You watch the rice. Your phone keeps buzzing.", "bed": "tension"},
+    {"id": "door", "sceneIds": ["b09a", "b09b", "b09c", "b09d"], "title": "POV: The door is smaller than the screen says", "bed": "tension"}
+  ],
+  "thumbnails": [
+    {"id": "a", "text": "IT'S IN THE MATTRESS", "expression": "neutral", "badger": true, "badgerReaction": "judge"},
+    {"id": "b", "text": "ONE MINUTE LEFT", "expression": "worried", "badger": true, "badgerReaction": "worried"},
+    {"id": "c", "text": "WHO BUYS?", "expression": "shocked", "badger": false}
+  ]
+}

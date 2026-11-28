@@ -154,7 +154,7 @@ const calloutText = (r: number, label: string) => `${fmtPctDisplay(r).text} ${la
 /** The right footer label: the fictional-data label (required when illustrative) or the data attribution. */
 export const footerText = (d: ChartData, draft: boolean): string => {
 	if (d.illustrative) return `Illustrative · fictional token${draft && d.source.kind === 'synthetic' ? ` · seed ${d.source.seed}` : ''}`;
-	if (d.source.kind === 'synthetic') throw new Error('synthetic data must be illustrative');
+	if (d.source.kind === 'synthetic' || d.source.kind === 'fiction') throw new Error('synthetic and fictional data must be illustrative');
 	return `${d.source.attribution} · ${d.source.fetchedAt.slice(0, 10)}`;
 };
 

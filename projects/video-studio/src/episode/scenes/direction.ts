@@ -196,7 +196,11 @@ export const directScene = (d: DirectionInput): Direction => {
 		}
 		case 'chart': {
 			const p = d.chart;
-			const turn = p?.rugDone !== null && p?.rugDone !== undefined ? Math.min(frames - 20, p.rugDone + 16) : null;
+			// an authored fictional series has no rug: its beat is the last candle landing. When the stepped reveal ends
+			// with room to spare, ZOO turns to camera after it, as he does after a rug (added 2026-11-28). A series on the
+			// corner countdown runs for the whole scene: he watches it.
+			const drawn = p && p.data.source.kind === 'fiction' && p.segments && p.revealEnd + 16 <= frames - 20 ? p.revealEnd : null;
+			const turn = p?.rugDone !== null && p?.rugDone !== undefined ? Math.min(frames - 20, p.rugDone + 16) : drawn !== null ? drawn + 16 : null;
 			if (d.zooView === 'front') {
 				// landscape: he watches the chart (eyes on it), points as the pump completes, then darts to camera for the
 				// deadpan beat after the rug (MO17), with the expression swap hidden in that blink
@@ -224,6 +228,13 @@ export const directScene = (d: DirectionInput): Direction => {
 				beats.push({from: p.rugDone - rug, to: p.rugDone + hold, what: 'the rug candle forms and holds'});
 				beats.push({from: turn - 2, to: turn + 10, what: "ZOO's turn to camera", soft: true});
 				insertAt = p.rugDone + hold;
+			} else if (turn !== null && drawn !== null) {
+				longBlinks.push(Math.min(frames - 20, turn + 30));
+				reactionAt = Math.min(frames - 20, drawn + 8);
+				// key beats: the last candles land and the finished chart holds, then ZOO's turn; Badger's insert comes after
+				beats.push({from: Math.max(0, drawn - 12), to: drawn + 12, what: 'the last candles land and the chart holds'});
+				beats.push({from: turn - 2, to: turn + 10, what: "ZOO's turn to camera", soft: true});
+				insertAt = drawn + 12;
 			}
 			break;
 		}

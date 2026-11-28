@@ -15,6 +15,9 @@ export const EN_UI: Required<UiLabels> = {
 	subscribeSlot: 'Subscribe',
 };
 
+/** The corner clock's English day label; {n} is the day number (storyboard.ui.day overrides it; a non-English render must set it). */
+export const EN_CLOCK_DAY = 'DAY {n}';
+
 /** The brand sting's English tagline (storyboard.music.stingTagline overrides it; a non-English render must set it). */
 export const EN_STING_TAGLINE = 'Crypto and AI stories, starring you.';
 

@@ -44,13 +44,13 @@ in any committed file (the claim gate fails on wallets and on names from the pri
 
 `storyboard.json` (contract in `src/episode/types.ts`): `version: 1`, `channel`, `slug`, `lang`, `sourceLang`,
 `title`, `fiction`, `scenes[]`, `sources[]`, and optionally `offers`, `shorts`, `thumbnails`, `ui`, `translation`,
-`music`.
+`music`. Any scene except the end screen may also carry a corner `clock` (table below).
 
 | Scene `type` | Required `onScreen` | Optional | Notes |
 | --- | --- | --- | --- |
 | `hook` | `title` | `kicker`, `subtitle` | Zoo reacts after the title lands |
 | `talk` | | `title`, `bullets` (≤ 4), `cues`, `lowerThird` | Bullets appear on their words |
-| `chart` | `pair` for seeded data, plus `chart` | `cues` (`[pumpWord, rugWord]`), `label` | Seeded data is synthetic: `illustrative: true` is required |
+| `chart` | `pair` for seeded data, plus `chart` | `cues` (`[pumpWord, rugWord]`; for an authored data file `[lastCandleWord]`), `label` | Seeded data is synthetic: `illustrative: true` is required. An authored fictional file: `chart: {dataFile, illustrative: true}` (table below) |
 | `steps` | `steps` (1-5) | `title`, `cues` | |
 | `quote` | `quote`, `attribution`, and `source` or a `[src:id]` | | A translated quote says so in its attribution |
 | `cta` | | `title`, `button`, `cues`, `disclosure` | With `offers`, `disclosure` is required, shown AND said |
@@ -59,6 +59,38 @@ in any committed file (the claim gate fails on wallets and on names from the pri
 Narration markup: `{display|spoken}` shows `display` and speaks `spoken` (write every number that could be read two
 ways this way: `{$40,000|forty thousand dollars}`); `[src:id]` after a factual sentence cites `sources[id]` and is
 neither shown in captions nor spoken.
+
+Corner clock and authored chart data (both added 2026-11-28; optional):
+
+| Field | Values | What it does |
+| --- | --- | --- |
+| `scene.clock.day` | A positive whole number | Shows `DAY n` in a small slate tile (the label is `ui.day`, e.g. `"DÍA {n}"`, in other languages: required there, and short enough for the tile at 24 px) |
+| `scene.clock.countdown` | `{from, to}` in seconds, 0 to 3600, `from` at least `to` | Shows m:ss, falling linearly from `from` on the scene's first frame to `to` on the frame after its last, computed from the frame. Equal values hold one reading. The display is the time left rounded **up**, like a microwave: `1:00` holds for the first second, a scene's `to` first shows when the next scene starts there, and a scene from 5 to 0 ends on `0:01` (give the next scene `{from: 0, to: 0}` to hold `0:00`) |
+| `scene.clock.paused` | `true` | Two bars beside the countdown (needs `countdown`) |
+| `scene.chart.dataFile` | A `.json` path under `public/`, e.g. `charts/<slug>/<name>.json` | Draws a stored candle series instead of a seeded one. A file whose `source.kind` is `"fiction"` is an **authored fictional series**: marked `illustrative`, pair a fictional `$TICKER`, every candle rule enforced (each open equals the close before it; green up, red down), no seed to reproduce. The scene must say `illustrative: true` |
+| `scene.chart.candles` | `{from?, to?}`, whole candle counts, `from` less than `to` (authored files only) | Shows part of the series: the first `from` candles are on screen from the first frame, the scene steps on up to candle `to`, and nothing after it is drawn. `{to: 3}` then `{from: 3}` tells one chart in two scenes, on one axis. Not with a chart that follows the countdown |
+
+- **Where the clock sits.** Landscape: at the top, in the clear strip between the text and Zoo (the hook: the free
+  top-right corner), so it shares no band with a sources line. Vertical: at the right end of the band under the Shorts
+  top UI; a sources line in the same scene is fitted left of it. The fiction card wins: where its plate would touch the
+  tile (a first scene that is not a hook, landscape), the clock appears when the card has left. No clock on the end
+  screen (the validator refuses it). It is one overlay above all scenes: it does not fade or wipe with a transition.
+- **A scene exactly N seconds long.** A scene lasts its speech plus 0.35 s (0.6 s for the last scene), or
+  `minDurationSec` if that is longer, rounded up to 0.1 s. For a real-time countdown set `minDurationSec: N` with
+  `countdown: {from, to}` where `from - to = N`, and keep the narration at most N - 0.4 s long (check `durationMs` in
+  the timeline after the voice step: longer speech stretches the scene, and the countdown then runs slower than real
+  time, still exact to the frame).
+- **How an authored chart is revealed.** Its candles step on evenly from frame 10 and the last one lands on
+  `onScreen.cues[0]` (default: two thirds of the way through the speech), then the finished chart holds; where that
+  leaves room, Zoo turns to camera after it. No change callout is drawn. A file that sits on a countdown
+  (`source.countdownFrom`, e.g. 60 for a minute drawn in one-second candles) in a scene with `clock.countdown` follows
+  that clock instead: the candles that have opened by the clock's time are on screen from the scene's first frame, and
+  each next candle appears, whole, on the frame the clock turns to its second. Several scenes can share one file this
+  way, each picking up where the last stopped, on one axis.
+- **Limits.** At most 66 candles in a file (the vertical panel). The axis follows the chart spec: log when the highest
+  value is more than ten times the lowest, and the header says so. The last-price pill prints three significant digits
+  and shows every value the reveal passes through; a file with `source.pill: false` is drawn without the pill and its
+  line. The header, footer and pill are English in every language.
 
 Sound fields (all optional; section 12; read from the master storyboard for every language):
 
@@ -72,9 +104,12 @@ Sound fields (all optional; section 12; read from the master storyboard for ever
 | `music.stingTagline` | The sting card's tagline in this file's language (required in a dub with the sting) | "Crypto and AI stories, starring you." |
 
 Rules the render enforces before frame 0 (`src/episode/validate.ts`): Badger in at least one scene; the end screen
-last; a seeded chart marked illustrative with a fictional pair; cited sources verified, `https`, with an `accessed`
-date; offers disclosed on screen and in the narration; every UI label a non-English render needs in `ui`; the
-timeline's words equal to the narration (an edit after the voice step fails the render). Text that does not fit its
+last; a seeded chart marked illustrative with a fictional pair; a data file that passes the chart validator (an
+authored fictional one also marked illustrative, on the file and on the scene, with a fictional ticker); a clock with
+a positive whole `day`, a countdown between 0 and 3600 s that counts down, and none on the end screen; cited sources
+verified, `https`, with an `accessed` date; offers disclosed on screen and in the narration; every UI label a
+non-English render needs in `ui`; the timeline's words equal to the narration (an edit after the voice step fails the
+render). Text that does not fit its
 box fails the render and names the text. Writing guidance per episode: `docs/prompts/03-episode.md`.
 
 ## 4. Make an episode: commands in order

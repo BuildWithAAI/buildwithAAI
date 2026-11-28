@@ -347,6 +347,107 @@ export const FICTION_CARD: Record<Format, TextSpec> = {
 	landscape: t({x: 96, y: 56, w: 1100, h: 64}, 'body', 700, 28, 24, 2, 1.15, 'left'),
 	vertical: t({x: 54, y: 200, w: 760, h: 64}, 'body', 700, 26, 24, 2, 1.15, 'left'),
 };
+/**
+ * The corner clock (added 2026-11-28; StoryboardScene.clock, scenes/Clock.tsx): a small slate tile `w` px wide whose
+ * top-right corner sits at CLOCK_SLOT (right, top). Rows: the day label, and under it the countdown in fixed digit cells
+ * with room for a pause mark; a clock with only one of them is one row. Heights follow from the rows (clockTileHeight).
+ *  - Landscape: the top band (y 54 down), in the clear strip between the text block and ZOO, so it never shares a band
+ *    with a sources line (talk and CTA: x 1010 on; steps: x 96 on; hook and chart: at the bottom): talk and CTA right of
+ *    ZOO's head zone (x 812-970), chart between ZOO and the panel (x 698-856), steps and quote between the text and ZOO
+ *    (x 1120-1278), hook in the free top-right corner (x 1666-1824). The review badges sit above the 54 px margin. The
+ *    fiction card (top left, first 5 s) wins wherever its plate would touch the tile: the clock waits for it to leave.
+ *  - Vertical: one slot for every template, in the band between the Shorts top UI (y 192) and the content (y 290), at
+ *    the right edge (x 890-1026). The fiction card's plate ends at x 876 at most; a sources line in a scene with a clock
+ *    is fitted and centred left of the tile (scenes/sources.ts sourcesSafeSpan); the chart chip starts at y 290.
+ * Checked by tests/clock.test.ts against every face, text column, panel, chip, sources box and the fiction card.
+ */
+export type ClockSpec = {
+	w: number;
+	padX: number;
+	padY: number;
+	rowGap: number;
+	label: TextSpec; // the day line above a countdown (box: inner width x row height; x and y are set by the tile)
+	solo: TextSpec; // the day line alone
+	digits: {size: number; minSize: number; weight: number; row: number}; // m:ss; `row` is the row height
+	pause: {bar: number; gap: number; lead: number}; // two bars `bar` wide, `gap` apart, `lead` px after the digits' room
+};
+export const CLOCK: Record<Format, ClockSpec> = {
+	landscape: {
+		w: 158,
+		padX: 16,
+		padY: 12,
+		rowGap: 2,
+		label: t({x: 0, y: 0, w: 126, h: 30}, 'heading', 800, 24, 24, 1, 1.0, 'left', {valign: 'center'}),
+		solo: t({x: 0, y: 0, w: 126, h: 38}, 'heading', 900, 30, 24, 1, 1.0, 'left', {valign: 'center'}),
+		digits: {size: 40, minSize: 24, weight: 900, row: 46},
+		pause: {bar: 6, gap: 6, lead: 8},
+	},
+	vertical: {
+		w: 136,
+		padX: 14,
+		padY: 10,
+		rowGap: 2,
+		label: t({x: 0, y: 0, w: 108, h: 28}, 'heading', 800, 24, 24, 1, 1.0, 'left', {valign: 'center'}),
+		solo: t({x: 0, y: 0, w: 108, h: 36}, 'heading', 900, 26, 24, 1, 1.0, 'left', {valign: 'center'}),
+		digits: {size: 34, minSize: 24, weight: 900, row: 40},
+		pause: {bar: 5, gap: 5, lead: 8},
+	},
+};
+/** Digit cell and colon cell widths in em of the digits' size (Montserrat 900: widest digit 0.712 em, colon 0.304 em; tested). */
+export const CLOCK_CELL = {digit: 0.72, colon: 0.34} as const;
+/** The tile's top-right corner per template (null: the end screen shows no clock). */
+export const CLOCK_SLOT: Record<Format, Record<SceneType, {right: number; top: number} | null>> = {
+	landscape: {
+		hook: {right: 1824, top: 54},
+		talk: {right: 970, top: 54},
+		cta: {right: 970, top: 54},
+		chart: {right: 856, top: 54},
+		steps: {right: 1278, top: 54},
+		quote: {right: 1278, top: 54},
+		endscreen: null,
+	},
+	vertical: {
+		hook: {right: 1026, top: 196},
+		talk: {right: 1026, top: 196},
+		cta: {right: 1026, top: 196},
+		chart: {right: 1026, top: 196},
+		steps: {right: 1026, top: 196},
+		quote: {right: 1026, top: 196},
+		endscreen: null,
+	},
+};
+/** The tile's height for the rows it shows. */
+export const clockTileHeight = (format: Format, rows: {day: boolean; time: boolean}): number => {
+	const S = CLOCK[format];
+	const day = rows.day ? (rows.time ? S.label.box.h : S.solo.box.h) : 0;
+	return S.padY + day + (rows.day && rows.time ? S.rowGap : 0) + (rows.time ? S.digits.row : 0) + S.padY;
+};
+/** The tile's box in a scene of this type (null: no clock there). The tallest tile (both rows) unless `rows` says otherwise. */
+export const clockBox = (format: Format, type: SceneType, rows: {day: boolean; time: boolean} = {day: true, time: true}): Box | null => {
+	const slot = CLOCK_SLOT[format][type];
+	return slot ? {x: slot.right - CLOCK[format].w, y: slot.top, w: CLOCK[format].w, h: clockTileHeight(format, rows)} : null;
+};
+/**
+ * The countdown's digit size and the x of each character cell inside the tile's inner width: the size shrinks (never
+ * below digits.minSize) until the cells plus the pause mark's room fit. null: it cannot fit (the render then fails).
+ */
+export const clockDigits = (format: Format, text: string): {size: number; cells: Array<{ch: string; x: number; w: number}>; width: number; pauseX: number; pauseW: number} | null => {
+	const S = CLOCK[format];
+	const inner = S.w - 2 * S.padX;
+	const pauseW = 2 * S.pause.bar + S.pause.gap;
+	const em = Array.from(text).reduce((a, ch) => a + (ch === ':' ? CLOCK_CELL.colon : CLOCK_CELL.digit), 0);
+	const size = Math.min(S.digits.size, Math.floor((inner - pauseW - S.pause.lead) / em));
+	if (size < S.digits.minSize) return null;
+	let x = 0;
+	const cells = Array.from(text).map((ch) => {
+		const w = (ch === ':' ? CLOCK_CELL.colon : CLOCK_CELL.digit) * size;
+		const cell = {ch, x, w};
+		x += w;
+		return cell;
+	});
+	return {size, cells, width: x, pauseX: inner - pauseW, pauseW};
+};
+
 /** Dev / review badges (English by design: they are markers for the owner, never viewer copy). */
 export const BADGE_AREA: Record<Format, {right: number; y: number}> = {
 	landscape: {right: 1824, y: 6}, // one row above the 54 px margin

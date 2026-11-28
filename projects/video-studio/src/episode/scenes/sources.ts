@@ -5,7 +5,8 @@
  * (scripts/qa: one-frame-state and flicker). Now a claim citing the source already on screen extends that card, and a
  * claim citing a different source swaps the text in place, with no exit, no blank frame and no new wipe.
  */
-import type {Box, TextSpec} from '../layout/specs';
+import {CLOCK, CLOCK_SLOT, SAFE, type Box, type Format, type TextSpec} from '../layout/specs.ts';
+import type {SceneType} from '../types.ts';
 
 export type SourceCue = {id: string; from: number; claimEnd: number};
 
@@ -77,4 +78,19 @@ export const sourcesCardBox = (box: Box, align: TextSpec['align'], textWidth: nu
 	const w = Math.ceil(textWidth) + 2 * SOURCE_PAD_X;
 	const x = align === 'right' ? box.x + box.w - w : align === 'center' ? Math.round(box.x + (box.w - w) / 2) : box.x;
 	return {x: Math.max(safe.left, Math.min(x, safe.right - w)), w};
+};
+
+/** Gap kept between a sources card and the corner clock when both sit in the vertical top band (px). */
+export const SOURCE_CLOCK_GAP = 12;
+
+/**
+ * The horizontal span a scene's sources card may use: the format's safe area, except in a vertical scene with a corner
+ * clock, where it ends before the clock tile (both sit in the band under the Shorts top UI). The line is then fitted to
+ * that span and centred in its box as before, sliding left only when it would reach the tile. Added 2026-11-28.
+ */
+export const sourcesSafeSpan = (format: Format, type: SceneType, hasClock: boolean): Span => {
+	const safe = SAFE[format];
+	const slot = CLOCK_SLOT[format][type];
+	if (format !== 'vertical' || !hasClock || !slot) return {left: safe.left, right: safe.right};
+	return {left: safe.left, right: slot.right - CLOCK.vertical.w - SOURCE_CLOCK_GAP};
 };

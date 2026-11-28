@@ -5,7 +5,7 @@
 import React, {useMemo} from 'react';
 import {AbsoluteFill, useCurrentFrame} from 'remotion';
 import {Badger, badgerLineScaleFor, lineScaleFor, ZooRig} from '../../characters';
-import type {Lang, Storyboard, StoryboardScene, TimelineScene} from '../types';
+import type {Lang, SceneType, Storyboard, StoryboardScene, TimelineScene} from '../types';
 import type {ChartPlan} from '../chart/plan';
 import {C, OUTLINE, R} from '../theme';
 import {FRAME, type BadgerPlace, type Box, type Format, type ZooPlace} from '../layout/specs';
@@ -24,6 +24,8 @@ export type SceneCtx = {
 	frames: number; // the scene's own length
 	seed: string;
 	chart?: ChartPlan;
+	/** Added 2026-11-28: the type of the scene before this one in the episode or Short (null: this is the first). */
+	prevType?: SceneType | null;
 };
 
 export const useDirection = (ctx: SceneCtx, extra: Pick<DirectionInput, 'zooView' | 'badgerPlace' | 'badgerInsert'>): Direction =>

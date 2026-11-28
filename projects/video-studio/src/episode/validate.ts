@@ -7,6 +7,7 @@ import type {Lang, SceneType, Storyboard, StoryboardScene, Timeline} from './typ
 import {displayText, MarkupError, parseMarkup, sourceIds, spokenText} from './markup.ts';
 import {uiLabel, type UiKey} from './i18n/ui.ts';
 import {normWord} from './cues.ts';
+import {clockIssues, dayLabel} from './clock.ts';
 
 export type Issue = {level: 'error' | 'warning'; where: string; msg: string};
 
@@ -95,6 +96,7 @@ export const validateStoryboard = (sb: Storyboard, c: StoryboardCtx): Issue[] =>
 	const srcIds = new Set((sb.sources ?? []).map((s) => s.id));
 	const ids = new Set<string>();
 	const needUi = new Set<UiKey>();
+	let clockDay = false; // some scene's corner clock shows a day (the label is a UI string)
 	if (sb.fiction) needUi.add('fictionDisclaimer');
 	sb.scenes.forEach((sc, i) => {
 		const at = `scenes[${i}] "${sc.id}"`;
@@ -126,6 +128,12 @@ export const validateStoryboard = (sb: Storyboard, c: StoryboardCtx): Issue[] =>
 			const ok = typeof sc.sfx === 'object' && sc.sfx !== null && !Array.isArray(sc.sfx) && Object.entries(sc.sfx).every(([k, v]) => ['transition', 'items', 'accent'].includes(k) && typeof v === 'boolean');
 			if (!ok) e(at, 'sfx must be an object of booleans: {transition?, items?, accent?}');
 		}
+		// corner clock (added 2026-11-28): day a positive whole number, countdown 0-3600 s counting down, none on the end screen
+		if (sc.clock !== undefined) {
+			const problems = clockIssues(sc.clock, sc.type === 'endscreen');
+			for (const m of problems) e(at, m);
+			if (!problems.length && sc.clock.day !== undefined) clockDay = true;
+		}
 		const cues = list(sc, 'cues');
 		switch (sc.type) {
 			case 'hook':
@@ -154,6 +162,17 @@ export const validateStoryboard = (sb: Storyboard, c: StoryboardCtx): Issue[] =>
 				if (sc.chart.seed === undefined && !sc.chart.dataFile) e(at, 'chart needs chart.seed (synthetic) or chart.dataFile');
 				if (sc.chart.seed !== undefined && !sc.chart.illustrative) e(at, 'synthetic (seeded) chart data must be marked illustrative: true (CHART_SPEC CD3)');
 				if (sc.chart.seed !== undefined && !str(sc, 'pair')) e(at, 'a seeded chart needs onScreen.pair, e.g. "$ZOO / SOL" (fictional ticker, no real token)');
+				if (sc.chart.dataFile !== undefined && (typeof sc.chart.dataFile !== 'string' || !/^(public\/)?[A-Za-z0-9_][A-Za-z0-9_./-]*\.json$/.test(sc.chart.dataFile) || sc.chart.dataFile.includes('..')))
+					e(at, `chart.dataFile must be a .json path under public/, e.g. "charts/<slug>/<name>.json" (got ${JSON.stringify(sc.chart.dataFile)})`);
+				if (sc.chart.candles !== undefined) {
+					// the part of an authored series this scene shows (added 2026-11-28): whole candle counts, from < to
+					const w = sc.chart.candles as {from?: unknown; to?: unknown} | null;
+					const whole = (v: unknown, min: number) => typeof v === 'number' && Number.isInteger(v) && v >= min;
+					if (!sc.chart.dataFile) e(at, 'chart.candles needs chart.dataFile (an authored series); a seeded chart is always drawn whole');
+					else if (typeof w !== 'object' || w === null || Array.isArray(w) || Object.keys(w).some((k) => k !== 'from' && k !== 'to')) e(at, 'chart.candles must be an object {from?, to?} of candle counts');
+					else if ((w.from !== undefined && !whole(w.from, 0)) || (w.to !== undefined && !whole(w.to, 1))) e(at, `chart.candles.from must be a whole number 0 or more and .to a whole number 1 or more (got ${JSON.stringify(w)})`);
+					else if (w.from !== undefined && w.to !== undefined && (w.from as number) >= (w.to as number)) e(at, `chart.candles: from (${String(w.from)}) must be less than to (${String(w.to)})`);
+				}
 				if (sc.chart.illustrative) needUi.add('illustrative');
 				break;
 			}
@@ -208,6 +227,9 @@ export const validateStoryboard = (sb: Storyboard, c: StoryboardCtx): Issue[] =>
 		}
 	}
 	for (const k of needUi) if (!uiLabel(sb, k)) e('storyboard.ui', `"${k}" is required in a ${sb.lang} storyboard (no English UI text in a dubbed render)`);
+	// the corner clock's day label (added 2026-11-28): a UI string like the others, with {n} for the number
+	if (sb.ui?.day !== undefined && !(typeof sb.ui.day === 'string' && sb.ui.day.includes('{n}'))) e('storyboard.ui', '"day" must be a label with {n} where the day number goes, e.g. "DAY {n}"');
+	else if (clockDay && dayLabel(sb, 1) === null) e('storyboard.ui', `"day" is required in a ${sb.lang} storyboard whose clock shows a day, with {n} for the number (no English UI text in a dubbed render)`);
 	// music settings (added 2026-11-25); offset and sting are read from the master storyboard for every language
 	if (sb.music !== undefined) {
 		const m = sb.music;

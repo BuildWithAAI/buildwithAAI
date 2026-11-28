@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "channel": "_dev",
+  "slug": "clock-demo",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "The corner clock and an authored chart (engine fixture)",
+  "fiction": true,
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "narration": "A clock sits in the corner. It starts at one minute and counts down while the scene plays.",
+      "onScreen": {"kicker": "ENGINE CHECK", "title": "The clock is running"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 55}}
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "narration": "Here the clock is frozen, with a pause mark beside it. A cited line can share the top of the frame with it. [src:demo-note]",
+      "onScreen": {"title": "A frozen clock", "bullets": ["Day and countdown", "A pause mark", "Clear of the sources line"], "cues": ["clock", "pause", "cited"]},
+      "badger": {"present": true, "reaction": "judge"},
+      "clock": {"day": 50, "countdown": {"from": 55, "to": 55}, "paused": true}
+    },
+    {
+      "id": "s03",
+      "type": "chart",
+      "narration": "The chart follows the clock. One candle a second. The first sale lands.",
+      "onScreen": {"label": "One candle a second"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 60, "to": 46}},
+      "minDurationSec": 14
+    },
+    {
+      "id": "s04",
+      "type": "chart",
+      "narration": "The next scene picks up where the last one stopped.",
+      "onScreen": {"label": "Same chart, same axis"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "badger": {"present": true, "reaction": "shocked"},
+      "clock": {"day": 50, "countdown": {"from": 46, "to": 33}},
+      "minDurationSec": 13
+    },
+    {
+      "id": "s05",
+      "type": "chart",
+      "narration": "The last five seconds.",
+      "chart": {"dataFile": "charts/savings-in-the-mattress/minute.json", "illustrative": true},
+      "clock": {"day": 50, "countdown": {"from": 5, "to": 0}},
+      "minDurationSec": 5
+    },
+    {
+      "id": "s06",
+      "type": "chart",
+      "narration": "Without a countdown, an authored chart draws itself while the narrator talks, and the last candle lands on a word he says. Then he looks at you.",
+      "onScreen": {"label": "Fifty days", "cues": ["lands"]},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/fifty-days.json", "illustrative": true},
+      "badger": {"present": true, "reaction": "worried"},
+      "clock": {"day": 50}
+    },
+    {
+      "id": "s07",
+      "type": "chart",
+      "narration": "A scene can show the first candles of a chart. Here it stops on the first candle after the fall.",
+      "onScreen": {"label": "The first three candles"},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/after.json", "illustrative": true, "candles": {"to": 3}},
+      "clock": {"day": 50, "countdown": {"from": 0, "to": 0}}
+    },
+    {
+      "id": "s07b",
+      "type": "chart",
+      "narration": "The next scene starts with those three on screen and steps on to the end, one candle at a time.",
+      "onScreen": {"label": "The rest of them", "cues": ["end"]},
+      "chart": {"dataFile": "charts/savings-in-the-mattress/after.json", "illustrative": true, "candles": {"from": 3}},
+      "clock": {"day": 50}
+    },
+    {
+      "id": "s08",
+      "type": "steps",
+      "narration": "In a list scene the clock sits between the list and the narrator. The cited line keeps the left. [src:demo-note]",
+      "onScreen": {"title": "Where the clock goes", "steps": ["Beside the text", "Away from faces", "Never on the end screen"], "cues": ["clock", "narrator", "cited"]},
+      "clock": {"day": 9}
+    },
+    {
+      "id": "s09",
+      "type": "quote",
+      "narration": "As the fixture puts it: A clock that is computed cannot drift.",
+      "onScreen": {"quote": "A clock that is computed cannot drift.", "attribution": "the engine fixture", "source": "Engine fixture · not a real quote"},
+      "badger": {"present": true, "reaction": "neutral"},
+      "clock": {"day": 15}
+    },
+    {
+      "id": "s10",
+      "type": "cta",
+      "narration": "A countdown alone is one row. Subscribe if the clock was on time.",
+      "onScreen": {"title": "On time, every frame", "cues": ["subscribe"]},
+      "clock": {"countdown": {"from": 600, "to": 590}}
+    },
+    {
+      "id": "s11",
+      "type": "endscreen",
+      "narration": "The end screen shows no clock.",
+      "onScreen": {"title": "No clock here"},
+      "badger": {"present": true, "reaction": "lookUp"},
+      "minDurationSec": 20
+    }
+  ],
+  "sources": [
+    {"id": "demo-note", "title": "Engine fixture note (not a real source)", "url": "https://example.com/engine-fixture", "accessed": "2026-11-28", "status": "unverified"}
+  ],
+  "shorts": [
+    {"id": "clock", "sceneIds": ["s01", "s02", "s03", "s04", "s05"], "title": "The clock (fixture)"},
+    {"id": "charts", "sceneIds": ["s06", "s07", "s07b", "s08", "s09", "s10"], "title": "Authored charts (fixture)"}
+  ]
+}

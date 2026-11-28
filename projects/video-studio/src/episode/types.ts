@@ -36,8 +36,16 @@ export type StoryboardScene = {
 	onScreen?: Record<string, string | string[]>;
 	zoo?: {expression?: Expression; pose?: ZooPose; view?: ZooView; present?: boolean};
 	badger?: {present: boolean; reaction?: 'neutral' | 'happy' | 'worried' | 'shocked' | 'judge' | 'lookUp'};
-	/** For type 'chart': the synthetic story seed or a data file under public/ (see src/charts). Always labelled illustrative unless real-sourced. */
-	chart?: {seed?: number; dataFile?: string; illustrative: boolean; surface?: 'dark' | 'light'};
+	/**
+	 * For type 'chart': the synthetic story seed or a data file under public/ (see src/charts). Always labelled illustrative
+	 * unless real-sourced. Added 2026-11-28: the data file may be an authored fictional series (source.kind 'fiction', e.g.
+	 * "charts/<slug>/<name>.json"); the scene must then say illustrative: true. How such a file is revealed: chart/plan.ts.
+	 * `candles` (added 2026-11-28, optional, authored files only): the part of the series this scene shows. The first
+	 * `from` candles are on screen from the first frame (default 0), the scene steps on up to candle `to` (a count:
+	 * default every candle), and nothing after that is drawn. Two scenes {to: 3} and {from: 3} tell one chart in two
+	 * steps, on one axis. Not for a chart that follows the corner countdown (the clock decides there).
+	 */
+	chart?: {seed?: number; dataFile?: string; illustrative: boolean; surface?: 'dark' | 'light'; candles?: {from?: number; to?: number}};
 	minDurationSec?: number; // hold at least this long even if the narration is shorter
 	transitionIn?: 'cut' | 'fade' | 'slide' | 'wipe';
 	/**
@@ -67,6 +75,16 @@ export type StoryboardScene = {
 	 * the speech, default true), `accent` (the CTA press click, default true; the chart rug's soft tick, default false).
 	 */
 	sfx?: {transition?: boolean; items?: boolean; accent?: boolean};
+	/**
+	 * Added 2026-11-28 (corner clock), optional. A small story clock in a corner of the frame for THIS scene (a scene
+	 * without the field shows none; not allowed on the end screen). `day` shows "DAY n" (the label is ui.day in other
+	 * languages). `countdown` shows m:ss counting from `from` seconds to `to` seconds, linearly across the scene's whole
+	 * duration and computed from the frame; equal values are a frozen display. The display shows the seconds left rounded
+	 * UP, like a microwave: 1:00 holds for the first second, and a scene's `to` first shows on the frame after its last
+	 * (give the next scene a countdown that starts there). `paused` draws a pause mark beside the countdown.
+	 * It carries no words, so a dub keeps it unchanged (the dub import copies it). Arithmetic: src/episode/clock.ts.
+	 */
+	clock?: {day?: number; countdown?: {from: number; to: number}; paused?: boolean};
 };
 
 /**
@@ -81,6 +99,15 @@ export type UiLabels = {
 	subscribe?: string; // CTA button label
 	watchNext?: string; // end-screen slot heading
 	subscribeSlot?: string; // end-screen subscribe-slot label
+};
+
+/**
+ * Added 2026-11-28 (corner clock), optional; lives in storyboard.ui beside the labels above. `day`: the clock's day label
+ * with {n} where the number goes (English default "DAY {n}"). A non-English storyboard with a scene that sets clock.day
+ * must carry it (the validator names it), like every other UI label.
+ */
+export type ClockLabels = {
+	day?: string;
 };
 
 export type Storyboard = {
@@ -103,8 +130,8 @@ export type Storyboard = {
 	 * 'worried' with a worried Zoo, otherwise 'judge'); a newline in `text` is the writer's explicit line break (3 lines max).
 	 */
 	thumbnails?: {id: string; text: string; expression: Expression; badger: boolean; badgerReaction?: 'neutral' | 'happy' | 'worried' | 'shocked' | 'judge'}[];
-	/** Added 2026-11-24 (episode builder), optional. Localized UI labels (see UiLabels). */
-	ui?: UiLabels;
+	/** Added 2026-11-24 (episode builder), optional. Localized UI labels (see UiLabels; since 2026-11-28 also ClockLabels). */
+	ui?: UiLabels & ClockLabels;
 	/**
 	 * Added 2026-11-24 (episode builder), optional. Translation status of THIS file. A storyboard whose lang differs from
 	 * sourceLang counts as 'machine' unless this says 'native-reviewed'; such renders carry an on-screen

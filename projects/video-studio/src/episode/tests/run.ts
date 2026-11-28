@@ -4,3 +4,4 @@ import './fit.test.ts';
 import './engine.test.ts';
 import './review.test.ts';
 import './audio.test.ts';
+import './clock.test.ts';
