@@ -33,6 +33,7 @@ import type {BriefSource, DailyBrief} from './types.ts';
 import {isRecord, sha256, writeJson} from './util.ts';
 import {NOT_ON_ALLOWLIST, vocabularyProblem} from '../../news/lib/names.ts';
 import {runGate} from '../../news/lib/run.ts';
+import {parseStrictJson} from '../../news/lib/strict-json.ts';
 
 export const PUBLIC_PATHS: Array<{re: RegExp; kind: 'radar' | 'brief' | 'approval' | 'storyboard' | 'episode'}> = [
 	{re: /^content\/zoora-security\/radar\/(?:weekly\/)?\d{4}-\d{2}-\d{2}\.json$/, kind: 'radar'},
@@ -89,12 +90,24 @@ const parseTree = (stdout: string): Map<string, TreeEntry> => {
 
 export type CheckPublicResult = {exitCode: 0 | 1 | 2; checked: string[]; problems: string[]};
 
-const readJsonFile = (p: string): unknown => {
+/**
+ * D10: every file this check reads is parsed STRICTLY (scripts/news/lib/strict-json.ts): a repeated key, a byte-order
+ * mark, bytes that are not UTF-8, text after the document, NaN or Infinity, or a lone surrogate is refused, because
+ * JSON.parse keeps only the last value of a repeated key while the committed bytes still carry the earlier one. The
+ * problem names the rule (and a key's path), never a value.
+ */
+const strictRead = (p: string): {ok: true; value: unknown} | {ok: false; problem: string} => {
+	let buf: Buffer;
 	try {
-		return JSON.parse(readFileSync(p, 'utf8')) as unknown;
+		buf = readFileSync(p);
 	} catch {
-		return undefined;
+		return {ok: false, problem: 'cannot be read'};
 	}
+	return parseStrictJson(buf);
+};
+const readJsonFile = (p: string): unknown => {
+	const r = strictRead(p);
+	return r.ok ? r.value : undefined;
 };
 
 const stringsOf = (v: unknown, out: string[] = []): string[] => {
@@ -126,7 +139,8 @@ export const validatePublicEpisode = async (episode: unknown, storyboard: unknow
 	const want = episodeForKit({sb, channel, split, developing: false, incidentType: null, evergreenUrl: null}) as Record<string, unknown>;
 	const typeWords = new Set(Object.keys(TYPE_WORDS).map((t) => t.replace(/-/g, ' ')));
 	const explainers = new Set(Object.values(channel.evergreen).map((e) => e.url).filter((u): u is string => !!u));
-	for (const k of Object.keys(episode)) if (!(k in want) && k !== 'youtubeVideoId') p.push(`episode.${k}: field not made by the kit adapter`);
+	// own keys only (verify13): `in` also finds Object.prototype members, so "__proto__" or "constructor" would pass unchecked
+	for (const k of Object.keys(episode)) if (!Object.hasOwn(want, k) && k !== 'youtubeVideoId') p.push(`episode.${k}: field not made by the kit adapter`);
 	for (const [k, v] of Object.entries(want)) {
 		const got = episode[k];
 		if (k === 'sources') continue;
@@ -152,7 +166,10 @@ export const validatePublicEpisode = async (episode: unknown, storyboard: unknow
  */
 export const folderProblems = (dir: string, rel: string, ownSlug: unknown): string[] => {
 	const folder = basename(dir);
-	const pb = readJsonFile(join(dir, 'brief.public.json'));
+	const pbPath = join(dir, 'brief.public.json');
+	const pbRead = strictRead(pbPath);
+	if (!pbRead.ok && existsSync(pbPath)) return [`${rel}: brief.public.json in its folder: not strict JSON (D10): ${pbRead.problem}`];
+	const pb = pbRead.ok ? pbRead.value : undefined;
 	if (!isRecord(pb)) return [`${rel}: no readable brief.public.json in its folder (the folder name is checked against it)`];
 	const p: string[] = [];
 	if (pb.slug !== folder) p.push(`${rel}: the folder name is not the slug of its brief.public.json`);
@@ -180,8 +197,9 @@ const checkOne = async (root: string, view: string, rel: string, exec: Exec): Pr
 	if (!spec) return [`${rel}: not a path the automated path may commit (only public radar copies and an episode's storyboard.json, episode.json, brief.public.json, approval.public.json)`];
 	const abs = join(view, rel);
 	if (!existsSync(abs)) return []; // a deletion is fine
-	const doc = readJsonFile(abs);
-	if (doc === undefined) return [`${rel}: not valid JSON`];
+	const read = strictRead(abs);
+	if (!read.ok) return [`${rel}: not strict JSON (D10): ${read.problem}`];
+	const doc = read.value;
 	const dir = dirname(abs);
 	switch (spec.kind) {
 		case 'radar': {
@@ -206,7 +224,9 @@ const checkOne = async (root: string, view: string, rel: string, exec: Exec): Pr
 		case 'episode': {
 			const sbPath = join(dir, 'storyboard.json');
 			if (!existsSync(sbPath)) return [`${rel}: no storyboard.json next to it`];
-			const sbDoc = readJsonFile(sbPath);
+			const sbRead = strictRead(sbPath);
+			if (!sbRead.ok) return [`${rel}: storyboard.json next to it: not strict JSON (D10): ${sbRead.problem}`];
+			const sbDoc = sbRead.value;
 			return [...folderProblems(dir, rel, isRecord(sbDoc) ? sbDoc.slug : null), ...(await validatePublicEpisode(doc, sbDoc, join(root, 'content', 'zoora-security', 'channel.json'))).map((x) => `${rel}: ${x}`)];
 		}
 	}
@@ -218,9 +238,11 @@ const checkOne = async (root: string, view: string, rel: string, exec: Exec): Pr
  * round 4), so a storyboard that names a subject off the allowlist is NOT READY before the owner ever sees it. `abs` may
  * lie in the staged view (D7a); the gate's allowlist, vocabulary and corrections are read from root.
  */
-export const publicStoryboardProblems = (root: string, abs: string, rel: string, doc: unknown = readJsonFile(abs)): string[] => {
+export const publicStoryboardProblems = (root: string, abs: string, rel: string, given?: unknown): string[] => {
 	const dir = dirname(abs);
-	if (doc === undefined) return [`${rel}: not valid JSON`];
+	const read = given === undefined ? strictRead(abs) : {ok: true as const, value: given};
+	if (!read.ok) return [`${rel}: not strict JSON (D10): ${read.problem}`];
+	const doc = read.value;
 	if (!existsSync(join(dir, 'brief.public.json'))) return [`${rel}: no brief.public.json next to it (the public gate needs it)`];
 	const vocab = vocabularyProblem();
 	if (vocab) return [`${rel}: ${vocab}`];
@@ -312,9 +334,10 @@ const EPISODE_FILE = /^(content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+)\/
  * that tree, so what they validate is what the commit carries. Each blob's bytes are hashed here and must give its
  * object id (an unreadable or non-UTF-8 blob is refused, never validated in another form).
  */
-const stagedView = (root: string, st: Extract<Staged, {ok: true}>, exec: Exec): {view: string; problems: string[]} => {
+const stagedView = (root: string, st: Extract<Staged, {ok: true}>, exec: Exec): {view: string; problems: string[]; unreadable: Set<string>} => {
 	const view = mkdtempSync(join(tmpdir(), 'check-public-staged-'));
 	const problems: string[] = [];
+	const unreadable = new Set<string>();
 	const want = new Map<string, string>();
 	for (const {rel, oid} of st.paths) if (PUBLIC_PATHS.some((x) => x.re.test(rel))) want.set(rel, oid);
 	for (const folder of new Set([...want.keys()].map((p) => EPISODE_FILE.exec(p)?.[1]).filter((x): x is string => !!x)))
@@ -328,12 +351,13 @@ const stagedView = (root: string, st: Extract<Staged, {ok: true}>, exec: Exec): 
 		const bytes = Buffer.from(r.stdout ?? '', 'utf8');
 		if (r.status !== 0 || r.error || blobId(bytes, algoOf(oid)) !== oid) {
 			problems.push(`${rel}: its staged content could not be read exactly (git cat-file failed, or it is not UTF-8 text)`);
+			unreadable.add(rel);
 			continue;
 		}
 		mkdirSync(dirname(join(view, rel)), {recursive: true});
 		writeFileSync(join(view, rel), bytes);
 	}
-	return {view, problems};
+	return {view, problems, unreadable};
 };
 
 /**
@@ -347,7 +371,7 @@ const stagedView = (root: string, st: Extract<Staged, {ok: true}>, exec: Exec): 
  * approval.public.json comes only from the approve command; one written by hand with no approval.json is a documented
  * limit (L5): the owner reviews every pushed commit.
  */
-const approvalProblems = (root: string, view: string, paths: string[]): string[] => {
+const approvalProblems = (root: string, view: string, paths: string[], unreadable: ReadonlySet<string> = new Set()): string[] => {
 	const out: string[] = [];
 	const scripts = paths.filter((p) => /^content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/(?:storyboard|episode)\.json$/.test(p));
 	const approvals = paths.filter((p) => /^content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/approval\.public\.json$/.test(p));
@@ -368,12 +392,24 @@ const approvalProblems = (root: string, view: string, paths: string[]): string[]
 			const p = `${folder}/${f}`;
 			const want = f === 'storyboard.json' ? doc.storyboardSha256 : doc.episodeSha256;
 			const abs = join(view, p);
-			if (existsSync(abs) && sha256(readFileSync(abs)) !== want)
+			// a script missing from the commit (a staged deletion) is a mismatch too (verify12): the approval would name
+			// bytes the commit does not carry. Only an episode.json the approval records as null may be absent.
+			const got = existsSync(abs) ? sha256(readFileSync(abs)) : null;
+			// a staged script whose blob could not be read is already refused by its own line (verify13): it is not missing
+			if (got === null && unreadable.has(p)) continue;
+			if (got === null && want !== null)
+				out.push(`${rel}: staged without its approved script (${f} is missing from the commit): approve again, and never delete an approved script`);
+			else if (got !== want)
 				out.push(`${p}: not the file the owner approved (its sha256 differs from approval.public.json): rebuild, send the new packet and approve again; never edit a script after APPROVE`);
 		}
 		const local = join(root, folder, 'approval.json');
 		if (existsSync(local)) {
-			const a = readJsonFile(local);
+			const aRead = strictRead(local);
+			if (!aRead.ok) {
+				out.push(`${rel}: the local approval.json next to it: not strict JSON (D10): ${aRead.problem}`);
+				continue;
+			}
+			const a = aRead.value;
 			const files = isRecord(a) && isRecord(a.publicFiles) ? a.publicFiles : null;
 			if (!isRecord(a) || !files || a.versionHash !== doc.versionHash || files.storyboardSha256 !== doc.storyboardSha256 || files.episodeSha256 !== doc.episodeSha256)
 				out.push(`${rel}: does not agree with the local approval.json next to it (versionHash and both sha256 values must be the ones the approve command wrote): approval.public.json comes only from the approve command`);
@@ -512,6 +548,7 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 	let paths: string[];
 	let view = o.root;
 	let tempView: string | null = null;
+	let unreadable: Set<string> = new Set();
 	try {
 		if (o.mode === 'all') {
 			if (o.paths) paths = o.paths;
@@ -536,6 +573,7 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 			for (const x of st.deleted) problems.push(`${x} (repository path): staged for deletion; the automated path deletes nothing but public files`);
 			const sv = stagedView(o.root, st, o.exec);
 			view = tempView = sv.view;
+			unreadable = sv.unreadable;
 			problems.push(...sv.problems);
 			// the commit carries the staged blob; a disk copy that differs (an edit after git add) is refused as well, so a
 			// later "git commit -a" or "git commit <path>" cannot carry unchecked bytes. The disk file is hashed here.
@@ -558,7 +596,7 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 			}
 			problems.push(...(await checkOne(o.root, view, p, o.exec)));
 		}
-		if (o.mode === 'staged') problems.push(...approvalProblems(o.root, view, paths));
+		if (o.mode === 'staged') problems.push(...approvalProblems(o.root, view, paths, unreadable));
 	} finally {
 		if (tempView) rmSync(tempView, {recursive: true, force: true});
 	}
@@ -566,7 +604,8 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 	if (problems.length) {
 		log(`check-public: FAIL (${problems.length} problem(s) in ${paths.length} file(s)). Unstage everything and commit nothing: this folder is not committed.`);
 		// what the operator does next (repair round 3, P2): never edit a gate or a file to pass
-		if (problems.some((x) => /news gate \(public\) R4\.|incident\.subject/.test(x)))
+		// only when a name rule fired; a D10 line can name incident.subject as the path of a repeated key (verify13)
+		if (problems.some((x) => !x.includes('not strict JSON (D10)') && /news gate \(public\) R4\.|incident\.subject/.test(x)))
 			log(`check-public: ${NOT_ON_ALLOWLIST} Do not edit the allowlist, a gate or a public file to make this pass.`);
 	} else log(`check-public: ok (${paths.length} file(s)).`);
 	return {exitCode: problems.length ? 1 : 0, checked: paths, problems};

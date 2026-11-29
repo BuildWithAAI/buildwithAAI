@@ -50,6 +50,14 @@ headline says. `radarlib/publish.py` builds it from the full file:
   field is absent from the public copy until someone classifies it. `validate_public` re-checks the result
   before it is written (exit 2 names the path only) and `radar.py publish --check` re-checks a committed copy.
   A malformed file (a number where a list belongs) is reported as a path and a rule, never a crash.
+- **Strict JSON (decision D10).** `publish --check` and the history reader parse a public copy strictly
+  (`radarlib/strictjson.py`: `object_pairs_hook` and `parse_constant`). json.load keeps only the LAST value of a
+  repeated key, so without this a copy could hide a whole full file under an earlier `"top"` and still pass. Refused,
+  at any depth: a repeated key (compared after escapes are decoded), text after the document, a byte-order mark,
+  bytes that are not UTF-8, NaN, Infinity or -Infinity (or a number too large to be finite), a lone surrogate. The
+  refusal names the file and the rule (for a key: the key and its path), never a value. History skips such a file
+  as it skips an unreadable one. The full file (`.cache/radar/full`, local) is still read with json.load by
+  `publish --date`. check-public applies the same rules in TypeScript (`scripts/news/lib/strict-json.ts`).
 - **Never public:** titles, excerpts, quotes, qualifiers, notes and reasons written from source text,
   `statusReason`/`typeReason`, aliases, wallet labels, warnings, every link (`url`, `urlRef`, `referenceUrl`),
   hashes of text. A source is its outlet id, tier, kind, publisher, published time and a `ref`.

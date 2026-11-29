@@ -1,10 +1,9 @@
 """Previous radar runs: novelty, newly surfaced records, and correction candidates."""
 
 import datetime as dt
-import json
 import os
 
-from . import classify, safety
+from . import classify, safety, strictjson
 from .cluster import (
     ROUNDUP_RE, Carried, _org_name_ok, aliases_for, article_ref, duplicate_refs, entry_keys, keys_known, lanes_compatible,
     names_match, record_ref, ref_ambiguous, ref_identity, ref_in, ref_seen, refs_equal, statement_by, url_key,
@@ -53,8 +52,9 @@ def history_docs(directories, run_date, days=14):
                 continue
             path = os.path.join(directory, f"{day.isoformat()}.json")
             try:
-                with open(path, encoding="utf-8") as fh:
-                    doc = json.load(fh)
+                # D10: strict, so a public copy never feeds history from a value its committed bytes hide behind a
+                # repeated key (a file that is not strict JSON is skipped, as an unreadable one is)
+                doc = strictjson.load_file(path)
             except (OSError, ValueError):
                 continue
             if not isinstance(doc, dict) or (doc.get("mode") != "live" and not doc.get("historyEligible")):

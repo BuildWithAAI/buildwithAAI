@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, relative} from 'node:path';
+import {parseStrictJson} from '../../news/lib/strict-json.ts';
 
 export const sha256 = (buf: Buffer | string): string => createHash('sha256').update(buf).digest('hex');
 
@@ -38,11 +39,9 @@ export const readJson = <T = unknown>(path: string): JsonRead<T> => {
 	} catch (err) {
 		return {ok: false, missing: false, error: `cannot read ${path}: ${errText(err)}`};
 	}
-	try {
-		return {ok: true, data: JSON.parse(buf.toString('utf8').replace(/^﻿/, '')) as T, sha256: sha256(buf)};
-	} catch (err) {
-		return {ok: false, missing: false, error: `invalid JSON in ${path}: ${errText(err)}`};
-	}
+	// D10: strict (no repeated key, no BOM, UTF-8 only, nothing after the document, no NaN or Infinity, no lone surrogate)
+	const r = parseStrictJson(buf);
+	return r.ok ? {ok: true, data: r.value as T, sha256: sha256(buf)} : {ok: false, missing: false, error: `invalid JSON in ${path}: ${r.problem}`};
 };
 
 /** Write through a temp file in the same folder and rename it, so a reader never sees half a file (*.tmp is gitignored). */

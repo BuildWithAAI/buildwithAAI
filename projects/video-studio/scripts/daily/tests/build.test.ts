@@ -11,6 +11,7 @@ import type {DailyBrief, PacketSummary} from '../lib/types.ts';
 import {sha256File} from '../lib/util.ts';
 import {fakeExec, fakeHeadTree, goodStoryboard, type Handler, NOW, patternOf, seedRadarDay, SLUG, tempRoot, touch, writeJsonFile} from './helpers.ts';
 import {GIT_PATHS} from '../lib/check-public.ts';
+import {main} from '../lib/cli.ts';
 
 type Opts = {tools?: Partial<Record<'news' | 'voice' | 'show' | 'thumbs' | 'kit' | 'claims', boolean>>; gateVerdict?: 'pass' | 'fail'; storyboard?: (sb: ReturnType<typeof goodStoryboard>) => void; voiceSec?: number};
 
@@ -330,6 +331,25 @@ describe('build: the publish kit runs by its real path (silent-noop-written, rou
 			const st = packetOf(s.root).steps.find((x) => x.id === 'publish-kit');
 			assert.equal(st?.status, 'failed');
 			assert.match(st?.note ?? '', /exited 0 but wrote no kit\.json: it did not run/);
+		} finally {
+			s.cleanup();
+		}
+	});
+});
+
+describe('verify13: build prints why it stops, without --json', () => {
+	it('a storyboard that is not strict JSON: one line naming the file and the rule, never the hidden value', async () => {
+		const s = setup();
+		try {
+			const text = readFileSync(s.ep.storyboard, 'utf8');
+			// a made-up name hidden under an earlier "narration" of the first scene
+			writeFileSync(s.ep.storyboard, text.replace('"narration":', '"narration": "Tamsel Orvik of Brannoch", "narration":'));
+			const lines: string[] = [];
+			const code = await main(['build', SLUG, '--root', s.root], {exec: s.fx.exec, now: () => NOW, env: {}, out: (l) => lines.push(l)});
+			assert.equal(code, 1);
+			assert.equal(lines.length, 1, lines.join('\n'));
+			assert.match(lines[0], /^daily build: .*storyboard\.json.*repeated key "narration" at \$\.scenes\[0\]\.narration/);
+			assert.ok(!/Tamsel|Orvik|Brannoch/.test(lines[0]), lines[0]);
 		} finally {
 			s.cleanup();
 		}

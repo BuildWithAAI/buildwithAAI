@@ -18,6 +18,7 @@ import {normName} from './match.ts';
 import type {BriefSource, DailyBrief} from './types.ts';
 import {GENERAL_CATEGORIES} from './types.ts';
 import {isRecord} from './util.ts';
+import {readStrictJson} from '../../news/lib/strict-json.ts';
 
 export const DAILY_PUBLIC_SCHEMA = 'zoora-security/daily-brief-public@1';
 export const WEEKLY_PUBLIC_SCHEMA = 'zoora-security/weekly-brief-public@1';
@@ -601,7 +602,7 @@ export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Se
 		need(p, inc.dateUtc === '' || (typeof inc.dateUtc === 'string' && DATE.test(inc.dateUtc)), 'incident.dateUtc', 'not a date');
 		need(p, V.status.includes(String(inc.status)), 'incident.status', 'not a status');
 		if ('mechanismStatus' in inc) need(p, V.mechanismStatus.includes(String(inc.mechanismStatus)), 'incident.mechanismStatus', 'not a mechanism status');
-		for (const k of ['mechanismKnown', 'userSide'] as const) if (k in inc) need(p, typeof inc[k] === 'boolean', `incident.${k}`, 'not a boolean');
+		for (const k of ['mechanismKnown', 'userSide'] as const) if (Object.hasOwn(inc, k)) need(p, typeof inc[k] === 'boolean', `incident.${k}`, 'not a boolean');
 		if ('docRef' in inc) need(p, inc.docRef === null || (typeof inc.docRef === 'string' && DOCREF.test(inc.docRef)), 'incident.docRef', 'not a document ref');
 		need(p, Array.isArray(inc.sourceKeys) && inc.sourceKeys.every((k) => isRef(k, reg)), 'incident.sourceKeys', 'name-free refs of sources.json outlets only');
 		if ('general' in inc && onlyKeys(p, g, ALLOWED.general, 'incident.general')) {
@@ -741,11 +742,8 @@ export const validatePublicApproval = (doc: unknown, subject: string | null = nu
 export const readPublicBrief = (dir: string): DailyBriefPublic | null => {
 	const path = join(dir, 'brief.public.json');
 	if (!existsSync(path)) return null;
-	try {
-		const d = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-		return isRecord(d) && d.schema === DAILY_PUBLIC_SCHEMA && isRecord(d.incident) ? (d as unknown as DailyBriefPublic) : null;
-	} catch {
-		return null;
-	}
+	const r = readStrictJson(path); // D10
+	const d = r.ok ? r.value : null;
+	return isRecord(d) && d.schema === DAILY_PUBLIC_SCHEMA && isRecord(d.incident) ? (d as unknown as DailyBriefPublic) : null;
 };
 

@@ -20,7 +20,7 @@ import json
 import os
 import re
 
-from . import GENERAL_SCHEMA, SCHEMA, classify, cluster, general, history as history_mod, parsers, safety, score as score_mod, vet
+from . import GENERAL_SCHEMA, SCHEMA, classify, cluster, general, history as history_mod, parsers, safety, score as score_mod, strictjson, vet
 from .textutil import slugify
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # scripts/radar
@@ -1334,10 +1334,13 @@ def mark_omitted(doc, allowlist=None):
 
 def check_file(date, public_dir=DEFAULT_PUBLIC, sources_path=DEFAULT_SOURCES):
     """`publish --check`: the problems of the existing public JSON for date (nothing written). A subject or actor
-    passes only as an exact allowlist string."""
+    passes only as an exact allowlist string. D10: the file is parsed strictly (strictjson: no repeated key, no BOM,
+    UTF-8 only, nothing after the document, no NaN or Infinity, no lone surrogate); a refusal names the rule only."""
     path = os.path.join(public_dir, f"{date}.json")
-    with open(path, encoding="utf-8") as fh:
-        doc = json.load(fh)
+    try:
+        doc = strictjson.load_file(path)
+    except strictjson.StrictJsonError as err:
+        return [f"not strict JSON (D10): {err}"]
     if isinstance(doc, dict) and doc.get("schema") == SCHEMA:
         return ["schema: a FULL radar file is in the public directory"]
     return validate_public(doc, load_sources_cfg(sources_path))

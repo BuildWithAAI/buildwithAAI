@@ -197,6 +197,8 @@ export const main = async (argv: string[], deps: MainDeps = {}): Promise<number>
 		const {runBuild} = await import('./build.ts');
 		const r = await runBuild({root, dateSlug: slugArg, exec, now: deps.now, env, log, skip, onlyGates: v.only === 'gates'});
 		if (v.json) out(JSON.stringify(r.packet ?? {error: r.error}, null, 2));
+		// a build that stops before its packet says why in one line (verify13: a D10 refusal was silent without --json)
+		else if (r.error) log(`daily build: ${r.error}`);
 		return r.exitCode;
 	}
 	if (cmd === 'approve') {
