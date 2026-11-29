@@ -8,7 +8,7 @@
  * news): it airs on the NEUTRAL backdrop with its own topic tab.
  */
 import type {DiagramKind} from '../../../types';
-import type {TopicId} from './backdrops';
+import type {TopicId} from '../../../studios/virtualset/backdrops';
 
 export const CHANNEL_NAME = 'Zoodger News';
 export const DEV_BADGE = 'DEV FIXTURE · not real news';

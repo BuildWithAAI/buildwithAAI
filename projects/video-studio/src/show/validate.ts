@@ -16,6 +16,10 @@ import {conceptProblems} from './concept.ts';
 import {citedSourceIds, sceneSourceIds} from './sources.ts';
 import {parseMarkup, MarkupError} from '../episode/markup.ts';
 import {EN_SHOW_UI} from './ui.ts';
+import {scenePublishers, parseIso} from './sources.ts';
+import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, TIMED_CODES} from './studio/resolve.ts';
+import {HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
+import {TAG_LABEL_EN} from './studio/categories.ts';
 
 export const SHOW_CHANNELS = ['zoora-security', '_dev'] as const;
 export const ZOO_VOICE = 'im_nicola';
@@ -41,14 +45,8 @@ export const validateProps = (p: ShowInput, short: boolean): Issue[] => {
 	return out;
 };
 
-/** The developing label of the whole video (news.developing, or its alias developing), or null. */
-export const developingOf = (sb: Pick<ShowStoryboard, 'news' | 'developing'>): {label: string | null; asOf: string | null} | null => {
-	const d = sb.news?.developing ?? sb.developing;
-	if (d === undefined || d === false || d === null) return null;
-	if (d === true) return {label: null, asOf: null};
-	if (typeof d === 'string') return {label: d.trim() || null, asOf: null};
-	return {label: d.label?.trim() || null, asOf: d.asOf?.trim() || null};
-};
+/** The developing label of the whole video (news.developing, or its alias developing), or null. Lives in studio/resolve.ts. */
+export {developingOf};
 
 /** UI labels a storyboard's render shows (so a dubbed storyboard must translate them). */
 export const neededLabels = (sb: ShowStoryboard): Array<keyof ShowUiLabels> => {
@@ -94,7 +92,106 @@ export const neededLabels = (sb: ShowStoryboard): Array<keyof ShowUiLabels> => {
 		}
 		if (seg === 'outroEndScreen') ['explainer', 'latest', 'subscribe', 'linkedBelow'].forEach((k) => need.add(k as keyof ShowUiLabels));
 	}
+	// news mode: the topic tags on air, and DEVELOPING wherever D18 draws it (outside news mode the list is unchanged)
+	const staged = newsStaging(sb, null);
+	for (const st of staged?.scenes ?? []) {
+		if (st.tag) need.add(st.tag);
+		if (st.developing) {
+			need.add('developing');
+			need.add('asOf');
+		}
+	}
 	return [...need];
+};
+
+/** Labels that never throw (validation reports missing translations itself): the storyboard's own, else English. */
+const anyLabel = (sb: ShowStoryboard) => (key: keyof ShowUiLabels): string => {
+	const own = sb.showUi?.[key];
+	return typeof own === 'string' && own.trim() ? own : EN_SHOW_UI[key];
+};
+
+/** News mode: the staging of the episode (shortId null) or of one Short in scene order, with no timeline; null when it cannot be staged. */
+const newsStaging = (sb: ShowStoryboard, shortId: string | null) => {
+	if (!isNewsMode(sb) || !Array.isArray(sb.scenes)) return null;
+	try {
+		return resolveStaging(sb, orderSpans(sb, shortId), shortId === null ? 'landscape' : 'vertical', 30, anyLabel(sb));
+	} catch {
+		return null; // a scene without a valid segment: scene.segment reports it
+	}
+};
+
+/** One money figure in a title ("$12m", "4.5 million USD"): the lower third would show one figure and the meter two. */
+const MONEY_FIGURE = /[$€£]\s?\d|\d[\d.,]*\s?(?:k|m|bn?|million|billion|usd|eur)\b/i;
+
+/** §4.2: news.categories, stages, staging, stories and asOf, and the news-mode staging checks. Silent without those fields. */
+const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string}, ids: Set<string>, out: Issue[]) => {
+	const news = sb.news;
+	if (!isPlainObject(news)) return;
+	const incidents = new Set<string>([...(Array.isArray(news.incidentIds) ? news.incidentIds.filter((x): x is string => typeof x === 'string') : []), ...newsStories(sb).map((s) => s.incidentId)]);
+	const known = `not an incident of this storyboard (news.incidentIds or news.stories)`;
+	const isStrings = (v: unknown): v is Record<string, string> => isPlainObject(v) && Object.values(v).every((x) => typeof x === 'string');
+	if (news.categories !== undefined) {
+		if (!isStrings(news.categories)) out.push(err('categories.shape', 'storyboard.news.categories', 'news.categories must be an object of incident id -> category'));
+		else
+			for (const [id, c] of Object.entries(news.categories)) {
+				if (!(STORY_CATEGORIES as readonly string[]).includes(c)) out.push(err('categories.value', `storyboard.news.categories ${id}`, `category "${c}" is not one of: ${STORY_CATEGORIES.join(', ')}`));
+				if (!incidents.has(id)) out.push(err('categories.unknownIncident', `storyboard.news.categories ${id}`, known));
+			}
+	}
+	if (news.stages !== undefined) {
+		if (!isStrings(news.stages)) out.push(err('stages.shape', 'storyboard.news.stages', 'news.stages must be an object of incident id -> stage word'));
+		else
+			for (const [id, st] of Object.entries(news.stages)) {
+				if (!incidents.has(id)) out.push(err('stages.unknownIncident', `storyboard.news.stages ${id}`, known));
+				if (!(STORY_STAGES as readonly string[]).includes(st)) out.push(warn('stages.value', `storyboard.news.stages ${id}`, `stage "${st}" is not one of: ${STORY_STAGES.join(', ')}; it counts as absent (the least final stage)`));
+			}
+	}
+	if (news.staging !== undefined) {
+		if (!isPlainObject(news.staging)) out.push(err('staging.shape', 'storyboard.news.staging', 'news.staging must be an object of incident id -> {studio?, backdrop?}'));
+		else
+			for (const [id, v] of Object.entries(news.staging)) {
+				const at = `storyboard.news.staging ${id}`;
+				if (!incidents.has(id)) out.push(err('staging.unknownIncident', at, known));
+				if (!isPlainObject(v)) {
+					out.push(err('staging.shape', at, 'each override must be an object {studio?, backdrop?}'));
+					continue;
+				}
+				if (v.studio !== undefined && !(NEWS_STUDIO_IDS as readonly unknown[]).includes(v.studio)) out.push(err('staging.studio', at, `studio "${String(v.studio)}" is not one of: ${NEWS_STUDIO_IDS.join(', ')} (the podcast set cannot be chosen)`));
+				if (v.backdrop !== undefined && !(TOPIC_IDS as readonly unknown[]).includes(v.backdrop)) out.push(err('staging.backdrop', at, `backdrop "${String(v.backdrop)}" is not one of: ${TOPIC_IDS.join(', ')}`));
+			}
+	}
+	if ((news.staging !== undefined || news.stages !== undefined) && news.categories === undefined) out.push(err('staging.withoutCategories', 'storyboard.news', 'news.staging and news.stages need news.categories (without it the storyboard renders on the podcast set)'));
+	if (news.asOf !== undefined && !(typeof news.asOf === 'string' && parseIso(news.asOf))) out.push(err('news.asOf', 'storyboard.news.asOf', 'asOf must be an ISO date or date-time'));
+	if (!isNewsMode(sb)) return;
+
+	// news mode only
+	const owner = new Map<string, string>();
+	for (const st of newsStories(sb))
+		for (const sid of st.sceneIds) {
+			if (!ids.has(sid)) out.push(err('stories.scene', `storyboard.news.stories ${st.incidentId}`, `scene "${sid}" does not exist`));
+			const was = owner.get(sid);
+			if (was !== undefined && was !== st.incidentId) out.push(err('stories.overlap', `storyboard.news.stories ${st.incidentId}`, `scene "${sid}" is also listed under ${was}`));
+			if (was === undefined) owner.set(sid, st.incidentId);
+		}
+	sb.scenes.forEach((sc, k) => {
+		if (sc.segment !== 'headline') return;
+		const at = `scenes[${k}] ${String(sc.id)}`;
+		const title = str(sc, 'title');
+		if (!title) return;
+		if (!scenePublishers(sb, sc).length) out.push(err('furniture.unsourced', at, 'a headline in a news studio shows its title in the lower third with its source; this scene cites no source'));
+		if (sc.rekt?.alt && MONEY_FIGURE.test(title)) out.push(err('headline.figureWithAlt', at, 'the title states a figure while the Rekt Meter shows two outlets\' figures; drop the figure from the title'));
+		if (title.length > HEADLINE_LONG_CHARS) out.push(warn('headline.long', at, `the headline is ${title.length} characters; over ${HEADLINE_LONG_CHARS} it may not fit the lower third (render-time error)`));
+	});
+	for (const key of Object.keys(TAG_LABEL_EN) as TagLabelKey[]) {
+		const own = sb.showUi?.[key];
+		const text = typeof own === 'string' && own.trim() ? own.trim() : TAG_LABEL_EN[key];
+		if (text.length > TAG_MAX_CHARS) out.push(warn('tag.long', `storyboard.showUi.${key}`, `tag "${text}" is ${text.length} characters; the tag row is sized for ${TAG_MAX_CHARS}`));
+	}
+	const staged = newsStaging(sb, o.short ? (o.shortId ?? null) : null);
+	if (!staged || (o.short && !o.shortId)) return;
+	out.push(...staged.issues.filter((i) => !TIMED_CODES.has(i.code)));
+	const bare = staged.scenes.find((st) => st.developing && !st.developing.asOf);
+	if (bare) out.push(err('developing.asOfRequired', bare.sceneId, 'DEVELOPING would be drawn without a time: set news.asOf (or news.developing.asOf)'));
 };
 
 const validateScene = (sb: ShowStoryboard, sc: ShowScene, k: number, last: boolean, byId: Map<string, ShowStoryboard['sources'][number]>, out: Issue[]) => {
@@ -225,6 +322,7 @@ export const validateShowStoryboard = (sb: ShowStoryboard, o: {channel: string; 
 		if (typeof s.url !== 'string' || !/^https?:\/\//.test(s.url)) out.push(err('source.url', `sources ${s.id}`, 'url must be http(s)'));
 		if (typeof s.accessed !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(s.accessed)) out.push(err('source.accessed', `sources ${s.id}`, 'accessed must be a YYYY-MM-DD date'));
 	}
+	validateNews(sb, o, ids, out);
 	const dev = developingOf(sb);
 	if (dev?.asOf && !/^\d{4}-\d{2}-\d{2}/.test(dev.asOf)) out.push(err('developing.asOf', 'storyboard.news.developing', 'asOf must be an ISO date or date-time'));
 	// a dubbed storyboard carries its own UI labels

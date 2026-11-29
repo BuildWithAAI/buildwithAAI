@@ -14,8 +14,9 @@ import React from 'react';
 import {fontFor} from '../../../../episode/i18n/fonts';
 import {measureFor} from '../../../../episode/text/measure';
 import {DiagramIcon} from '../../../diagram/icons';
-import {C, DW, F, RS, SW} from './tokens';
-import {Ln, P, rr, StrokeScaleProvider} from './kit';
+import {C, DW, RS, SW} from '../../../studios/opsroom/tokens';
+import {F} from '../../../studios/opsroom/fonts';
+import {Ln, P, rr, StrokeScaleProvider} from '../../../studios/opsroom/kit';
 import {HOW_IT_WORKED} from './fixtures';
 
 /** Top-left corner, the widest the trace may be, and the y of the ground line the source strip stands under. */

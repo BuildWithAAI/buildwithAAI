@@ -13,10 +13,12 @@
  *   StoryboardScene.badgerBeats  Badger's reactions after Zoo's lines (judge, lookUp, earsBack, slowBlink, happy, shocked)
  *   Source.publisher / .publishedAt   outlet name and publication date for the Sources card (else derived from the URL)
  *   Storyboard.news              the claim gate's NewsMeta (scripts/news/lib/types.ts): news.developing draws the
- *                                persistent DEVELOPING badge on every frame
+ *                                persistent DEVELOPING badge on every frame. news.categories switches on the news
+ *                                studios (studio/resolve.ts); without it the storyboard renders on the podcast set
  *   Storyboard.showUi            localized show labels (segment names, "reported by", ...); English defaults in ui.ts
  */
 import type {Lang, Source, Storyboard, StoryboardScene, Timeline} from '../episode/types.ts';
+import type {NewsStudioId, StoryCategory, TagLabelKey, TopicId} from './studio/types.ts';
 
 export type {Lang, Source, Storyboard, StoryboardScene, Timeline};
 
@@ -89,10 +91,25 @@ export type ShowSource = Source & {publisher?: string; publishedAt?: string};
 /** Same shape as the claim gate's DevelopingLabel (scripts/news/lib/types.ts). */
 export type DevelopingLabel = boolean | string | {label?: string; asOf?: string; note?: string};
 
+/** The news gate's existing shape (scripts/news/lib/types.ts), now typed for the renderer too. */
+export type ShowNewsStory = {incidentId: string; slot?: string; sceneIds: string[]};
+
+/** Editor overrides for one story (by incident id). The podcast set cannot be chosen (D4). */
+export type StoryStaging = {studio?: NewsStudioId; backdrop?: TopicId};
+
 export type ShowNewsMeta = {
 	format?: 'daily-short' | 'what-we-know' | 'weekly-roundup' | 'explainer' | string;
-	developing?: DevelopingLabel;
+	developing?: DevelopingLabel; // in news mode its reach is per story (D18, studio/resolve.ts)
 	incidentIds?: string[];
+	stories?: ShowNewsStory[]; // weekly: which scenes tell which story (the gate owns it)
+	/** The news-mode switch: each on-air incident's category. Absent: the podcast set, exactly as before. */
+	categories?: Record<string, StoryCategory>;
+	/** The radar's stage word per incident (general lane); picks courts/launch art. Missing: the least final stage. */
+	stages?: Record<string, string>;
+	/** Editor overrides per incident id. */
+	staging?: Record<string, StoryStaging>;
+	/** ISO 8601 time the facts were checked: the "as of" of per-story DEVELOPING (else news.developing.asOf). */
+	asOf?: string;
 };
 
 export type ShowUiLabels = {
@@ -121,7 +138,7 @@ export type ShowUiLabels = {
 	latest: string; // second end-screen slot heading
 	subscribe: string; // subscribe circle label
 	linkedBelow: string; // Short outro: the related-video link
-};
+} & Record<TagLabelKey, string>; // news-mode topic tags (tagHack "INCIDENT", ...; studio/categories.ts)
 
 export type ShowStoryboard = Omit<Storyboard, 'scenes' | 'sources'> & {
 	scenes: ShowScene[];

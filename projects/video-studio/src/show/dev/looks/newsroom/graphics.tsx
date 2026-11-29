@@ -20,8 +20,8 @@ import {measureFor} from '../../../../episode/text/measure';
 import {meterReading, meterTicks, tickLabel} from '../../../money';
 import {CHANNEL, FIXTURE_BADGE, type HowStep, type Story} from './fixtures';
 import {BADGE, BOARD_FOOT, FRAME, OUTLINE, R, STRAP, STRIP, barPadX, barPadY, lineHeight, sourceHeight, tabHeight, type Fmt} from './layout';
-import type {Rect} from './studio';
-import {N} from './tokens';
+import type {Rect} from '../../../studios/newsroom/studio';
+import {N} from '../../../studios/newsroom/tokens';
 
 const border = `${OUTLINE}px solid ${N.ink}`;
 const heading = (size: number, weight: 700 | 800 | 900 = 900): React.CSSProperties => ({fontFamily: FONTS.heading, fontWeight: weight, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap'});

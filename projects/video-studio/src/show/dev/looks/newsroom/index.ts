@@ -5,7 +5,7 @@
 //       "stress": true swaps in a long headline (the text-fitting case)
 //   npx remotion still <dir> NewsroomShort <out.png> --props='{"topic":"hack"}'
 //       "shot": short | shortZoo | shortBadger
-// Layout checks (pure, no render):  node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/show/dev/looks/newsroom/checks.ts
+// Layout checks: the set moved to src/show/studios/newsroom (problems() in checks.ts; tests/studio-newsroom.test.ts).
 import {registerRoot} from 'remotion';
 import {NewsroomRoot} from './Root';
 

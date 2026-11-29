@@ -15,8 +15,8 @@
  */
 import React from 'react';
 import {FONTS} from '../../../../../brand/fonts';
-import {OUTLINE, R, T} from '../tokens';
-import {ROW_GAP, thirdRows, type ThirdSpec} from './lanes';
+import {OUTLINE, R, T} from '../../../../studios/virtualset/tokens';
+import {ROW_GAP, thirdRows, type ThirdSpec} from '../../../../studios/virtualset/graphics/lanes';
 import {DevelopingBadge, fitSize, KickerTab, SourceLine, textWidth} from './parts';
 
 export type LowerThirdProps = {

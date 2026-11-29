@@ -10,10 +10,11 @@ import {Badger, ZooRig} from '../../../../characters';
 import {PROP_COLORS} from '../../../../characters/palette';
 import type {BadgerState, ZooState} from '../../../perf/state';
 import {ChairBack, OnAirSign} from '../../../set/props';
-import type {Topic} from './backdrops/kit';
-import {LightRail, NewsDesk, StoryWall} from './set';
-import {AXIS, BADGER_Y, DESK_TOP, heroCell, SHOTS, STUDIO, type ShotName} from './studio';
-import {N} from './tokens';
+import type {Topic} from '../../../studios/newsroom/backdrops/kit';
+import {LightRail, NewsDesk, StoryWall} from '../../../studios/newsroom/set';
+import {AXIS, BADGER_Y, DESK_TOP, heroCell, SHOTS, STUDIO, type ShotName} from '../../../studios/newsroom/studio';
+import {N} from '../../../studios/newsroom/tokens';
+import {CHANNEL} from './fixtures';
 
 export type StudioProps = {
 	shot: ShotName;
@@ -46,11 +47,13 @@ export const Studio: React.FC<StudioProps> = ({shot, topic, zoo, badger, signs =
 					<StoryWall
 						format={def.format}
 						spec={spec}
-						topic={topic}
+						backdrop={{to: topic, from: null, local: 0}}
 						hero={heroCell(def)}
-						showHero={showHero}
+						heroHidden={!showHero}
 						// the channel name goes on the wall only where the desk plaque does not already carry it
-						wallName={!deskSigns}
+						wallName={deskSigns ? null : CHANNEL}
+						lang="en"
+						cam={def.camera}
 					/>
 					{def.dressing && spec.onAir ? <OnAirSign x={spec.onAir.x} y={spec.onAir.y} h={spec.onAir.h} on={onAir} /> : null}
 					{hasZoo ? <ChairBack r={spec.zooChair} fill={PROP_COLORS.desk} shade={PROP_COLORS.deskShadow} bottom={DESK_TOP + 4} /> : null}
@@ -92,7 +95,7 @@ export const Studio: React.FC<StudioProps> = ({shot, topic, zoo, badger, signs =
 					/>
 				) : null}
 				<g transform={stage}>
-					<NewsDesk spec={spec} signs={deskSigns} />
+					<NewsDesk spec={spec} signs={deskSigns} channelName={CHANNEL} lang="en" />
 				</g>
 			</svg>
 		</AbsoluteFill>

@@ -8,9 +8,10 @@ import React from 'react';
 import {AbsoluteFill} from 'remotion';
 import {Badger, ZooRig} from '../../../../characters';
 import {BADGER_NEUTRAL, ZOO_NEUTRAL, type BadgerState, type ZooState} from '../../../perf/state';
-import {C, type Topic} from './tokens';
-import {Chairs, Console, MonitorWall, type Front} from './set';
-import {BADGER_Y, type Cam} from './studio';
+import {C, type Topic} from '../../../studios/opsroom/tokens';
+import {Chairs, Console, MonitorWall, type Front} from '../../../studios/opsroom/set';
+import {BADGER_Y, type Cam} from '../../../studios/opsroom/studio';
+import {CHANNEL} from './fixtures';
 
 export type StudioProps = {
 	cam: Cam;
@@ -37,7 +38,7 @@ export const Studio: React.FC<StudioProps> = ({cam, topic, zoo, badger, onAir = 
 		<AbsoluteFill style={{backgroundColor: C.wall}}>
 			<svg width={cam.W} height={cam.H} viewBox={`0 0 ${cam.W} ${cam.H}`} style={{position: 'absolute', left: 0, top: 0}}>
 				<g transform={inner}>
-					<MonitorWall layout={L} topic={topic} onAir={onAir} graphic={graphic} />
+					<MonitorWall layout={L} backdrop={{to: topic, from: null, local: 0}} sign={{name: CHANNEL, lang: 'en'}} onAir={onAir} graphic={graphic} />
 					<Chairs layout={L} zoo={hasZoo} badger={hasBadger} />
 				</g>
 				{hasZoo ? (

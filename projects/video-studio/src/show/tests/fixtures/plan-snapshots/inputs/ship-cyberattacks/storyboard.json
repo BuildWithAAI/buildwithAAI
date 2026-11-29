@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "channel": "zoora-security",
+  "slug": "2026-11-24-ship-cyberattacks",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "DEVELOPING: WSJ says US probes suspected ship cyberattacks",
+  "fiction": false,
+  "news": {
+    "format": "what-we-know",
+    "developing": {
+      "label": "DEVELOPING",
+      "asOf": "2026-11-25T02:58:00Z"
+    },
+    "incidentIds": [
+      "hand-2026-11-23-ship-cyberattacks"
+    ]
+  },
+  "showUi": {
+    "howItWorked": "Reported way in"
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "segment": "coldOpen",
+      "narration": "Developing story. As many as 50 ships are believed to have been hit by cyberattacks, the Wall Street Journal reports [src:gcaptain-reuters-2026-11-23,maritime-executive-2026-11-24]. Reuters could not immediately verify the report [src:gcaptain-reuters-2026-11-23].",
+      "onScreen": {
+        "kicker": "Threat Brief",
+        "title": "DEVELOPING: suspected ship cyberattacks"
+      },
+      "zoo": {
+        "expression": "neutral"
+      },
+      "badger": {
+        "present": true
+      },
+      "badgerBeats": [
+        {
+          "reaction": "lookUp",
+          "after": 0
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "The Journal says Iran is a primary suspect, and Russia also is seen by {U.S.|U S} authorities as a possible culprit [src:gcaptain-reuters-2026-11-23]. On the record, no agency statement that we read names a suspect.",
+      "onScreen": {
+        "title": "What is reported on suspected ship cyberattacks",
+        "developing": "DEVELOPING"
+      }
+    },
+    {
+      "id": "s03",
+      "type": "talk",
+      "segment": "howItWorked",
+      "narration": "A {U.S.|U S} official told NPR that hackers used known flaws in firewall devices to reach ship control networks, though the official shared no examples of those systems being affected [src:npr-2026-11-24].",
+      "onScreen": {
+        "title": "Per one U.S. official (NPR)",
+        "nodes": [
+          "Hackers",
+          "Ship office network",
+          "Ship systems network"
+        ],
+        "links": [
+          "known firewall flaws",
+          "then"
+        ],
+        "cues": [
+          "hackers",
+          "firewall",
+          "systems"
+        ]
+      },
+      "diagram": {
+        "nodes": [
+          "attacker",
+          "agent",
+          "agent"
+        ]
+      }
+    },
+    {
+      "id": "s03b",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "The Coast Guard and the FBI say there are no current reports of operational disruptions or physical danger to crews [src:npr-2026-11-24].",
+      "onScreen": {
+        "title": "On the record: Coast Guard, FBI",
+        "bullets": [
+          "No current reports of operational disruptions",
+          "No current reports of physical danger to crews"
+        ],
+        "cues": [
+          "current",
+          "physical"
+        ]
+      }
+    },
+    {
+      "id": "s04",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Our check. The reports we read give no named source for the ship count, the suspects or how these ships were reached.",
+      "onScreen": {
+        "title": "Our check of the reports",
+        "bullets": [
+          "Ship count: no named source",
+          "Suspects: no named source",
+          "Way into these ships: no named source"
+        ],
+        "cues": [
+          "ship",
+          "suspects",
+          "how"
+        ]
+      },
+      "minDurationSec": 7.5,
+      "badger": {
+        "present": true
+      },
+      "badgerBeats": [
+        {
+          "reaction": "lookUp",
+          "after": "end"
+        }
+      ],
+      "transitionIn": "wipe"
+    },
+    {
+      "id": "s06",
+      "type": "talk",
+      "segment": "zooOneFix",
+      "narration": "Zoo's one fix: patch any firewall or VPN device you run.",
+      "onScreen": {
+        "fix": "Patch any firewall or VPN device you run",
+        "detail": "Install the security updates."
+      },
+      "minDurationSec": 5.0
+    },
+    {
+      "id": "s07",
+      "type": "cta",
+      "narration": "Subscribe for tomorrow's Threat Brief.",
+      "onScreen": {},
+      "minDurationSec": 4.0,
+      "badgerBeats": [
+        {
+          "reaction": "happy",
+          "after": "end",
+          "hold": 28
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "gcaptain-reuters-2026-11-23",
+      "title": "Reuters, via gCaptain (Nov 23, 2026)",
+      "url": "https://gcaptain.com/u-s-probes-suspected-iranian-cyberattacks-on-up-to-50-ships-wsj-reports/",
+      "publisher": "Reuters",
+      "publishedAt": "2026-11-23",
+      "accessed": "2026-11-24",
+      "status": "verified",
+      "quote": "The United States is investigating Iran’s potential involvement in dozens of cyberattacks against energy tankers"
+    },
+    {
+      "id": "maritime-executive-2026-11-24",
+      "title": "The Maritime Executive (Nov 24, 2026)",
+      "url": "https://maritime-executive.com/article/wsj-report-us-investigates-iran-in-50-tanker-cyberattacks",
+      "publisher": "The Maritime Executive",
+      "publishedAt": "2026-11-24",
+      "accessed": "2026-11-24",
+      "status": "verified",
+      "quote": "As many as 50 tankers carrying crude oil, LPG carriers, and other chemical product vessels are believed to have been the victims of cyberattacks in recent months, reports The Wall Street Journal."
+    },
+    {
+      "id": "npr-2026-11-24",
+      "title": "NPR (Nov 24, 2026)",
+      "url": "https://www.npr.org/2026/11/24/nx-s1-6052994/hack-commercial-vessels-iran",
+      "publisher": "NPR",
+      "publishedAt": "2026-11-24",
+      "accessed": "2026-11-24",
+      "status": "verified",
+      "quote": "The U.S. government has intelligence suggesting that up to 50 commercial shipping vessels were recently compromised by cyberattacks, activity federal officials are investigating as potentially linked to Iran."
+    }
+  ],
+  "analysis": [
+    {
+      "id": "a1",
+      "opportunity": "sourcing-audit",
+      "kind": "stat",
+      "basis": "own-data",
+      "detail": "In the reports we read (Reuters, NPR and the free part of The Maritime Executive's story), the ship count, the suspects and the reported way into these ships have no named source: each rests on unnamed sources or names none, and none of these claims about the ships comes from an agency statement or a named official. The nearest on-record point to the way in is the agencies' September bulletin, which, NPR says, warned the industry that bad actors were breaking into devices that help manage firewalls and virtual private networks: a general warning, as NPR describes it, not a statement about these ships. No FBI or Coast Guard statement in these reports names a suspect.",
+      "method": "Read in brief.json. Scope ('the reports we read' in s04, 'that we read' in s02): the three Nov 23-24 reports, gcaptain-reuters-2026-11-23 [p1]-[p4], npr-2026-11-24 [p1]-[p17] and maritime-executive-2026-11-24 [p1]-[p3] only (the rest of that story sits behind an email gate and was not read). The facts from them whose subject is how many ships were hit, who is suspected or the way in: f1, f2, f4, f6, f7, f11, f16, f17, f22, f26 (10 stored facts that repeat about six distinct claims across the outlets: the Journal's count, f2 and f6, with f1; the Journal's suspects, f4 and f7, with f1; NPR's count and possible link, f11; NPR's 'dozens more', f16; one official's way in, f17 and f22; an official's 'known vulnerability', f26). For each, who the stored text says it rests on: unnamed sources (f1, f2, f4, f6, f7 via the Journal's 'US officials and others familiar'; f11 via NPR's sources in f12; f17, f22, f26 one or more unnamed officials) or no named source (f16); named official or agency statement: none. How these ships were reached rests on the U.S. official NPR spoke to (f17, f22). On-record agency points in the same reports: f13 (NPR [p5]), f15 (NPR [p6]), f18-f19 (NPR [p8]) and NPR [p15], a Coast Guard statement on general risks (f27, working set only): none names a suspect or addresses the reported count. Only f18 touches the way in, and only in general: as NPR describes it, the September bulletin warned the industry that bad actors were breaking into these devices; NPR does not tie it to these ships, and the bulletin itself was not read (uscg.mil refuses automated clients). So the check says 'no named source' for how these ships were reached, not for the way in in general. Beyond the three reports (facts the hand-over prune moves to the gitignored working set, out/daily/2026-11-24-ship-cyberattacks/brief-working/brief.working.json): the FBI and Coast Guard statements in the September and October coverage (f31-f33, f47, f48, f53, f55, f58, f63, f66) and the commander of Coast Guard Cyber Command on the record via CBS News (f39-f41) name no suspect either ('foreign cyber actors' at most, f31, f48; 'a malicious cyber actor', f39). Not counted, both also resting on no named source: NPR's framing sentence [p3] and the Journal's speculation about motives (The Maritime Executive [p2]). The Short states no count: the stored facts repeat the same claims across outlets, so a number would overstate how many independent claims there are (review rules-r1-04).",
+      "sourceIds": [
+        "gcaptain-reuters-2026-11-23",
+        "maritime-executive-2026-11-24",
+        "npr-2026-11-24"
+      ],
+      "sceneIds": [
+        "s02",
+        "s04"
+      ]
+    },
+    {
+      "id": "a2",
+      "opportunity": "claims-vs-record",
+      "kind": "comparison",
+      "basis": "source",
+      "detail": "Reported, from unnamed sources: the Wall Street Journal (via Reuters) says as many as 50 ships are believed to have been attacked; a U.S. official told NPR that hackers got in through known flaws in firewall devices, and that some crews noticed email trouble or failed log-ins. Reuters could not immediately verify the Journal's report. On the record, the FBI and Coast Guard told NPR there are no current reports of operational disruptions, vessel instability, physical danger to crews, or environmental impacts, and, in a statement, said they boarded two foreign commercial vessels heading to U.S. ports in August.",
+      "method": "Set side by side from the stored excerpts; nothing computed. Reported, from unnamed sources: f2 (the Journal via Reuters); f17 with f22, and f20 (the same U.S. official, via NPR), read with f12 (NPR's sources). Its standing: f5 (Reuters). What the agencies said publicly: f15 (the FBI and Coast Guard press offices to NPR) and f13 (their statement on the August boardings, NPR [p5]). Left out on purpose: f7 (not for air), f11 (NPR's own lead, also unnamed), the suspects (said in s02, attributed to the Journal), f20's 'extended communications blackout' in at least one case (the brief's air wording for f20 is 'email trouble or failed log-ins') and the older record points about the August tanker case (f36, f38, f43, Sept 16-17; working set after the hand-over prune), which are not about the Nov 23 report.",
+      "sourceIds": [
+        "gcaptain-reuters-2026-11-23",
+        "npr-2026-11-24"
+      ],
+      "sceneIds": [
+        "s01",
+        "s03",
+        "s03b"
+      ]
+    }
+  ],
+  "shorts": [
+    {
+      "id": "short1",
+      "sceneIds": [
+        "s01",
+        "s02",
+        "s03",
+        "s03b",
+        "s04",
+        "s06",
+        "s07"
+      ],
+      "title": "DEVELOPING: WSJ says US probes suspected ship cyberattacks"
+    }
+  ],
+  "thumbnails": [
+    {
+      "id": "t1",
+      "text": "Developing: what we know",
+      "expression": "neutral",
+      "badger": true,
+      "badgerReaction": "neutral"
+    },
+    {
+      "id": "t2",
+      "text": "Developing: who says what",
+      "expression": "neutral",
+      "badger": true,
+      "badgerReaction": "neutral"
+    },
+    {
+      "id": "t3",
+      "text": "Still developing",
+      "expression": "neutral",
+      "badger": true,
+      "badgerReaction": "neutral"
+    }
+  ]
+}

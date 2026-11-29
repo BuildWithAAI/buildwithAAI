@@ -10,7 +10,8 @@
 import {staticFile} from 'remotion';
 import type {Format, Lang, ShowStoryboard, Timeline} from './types';
 import {assertNoErrors, validateProps, validateShowStoryboard, validateShowTimeline, END_SCREEN_SEC} from './validate';
-import {episodeSpans, shortSpans, spansFrames, SHORT_TARGET_SEC} from './timing';
+import {spansFrames, SHORT_TARGET_SEC} from './timing';
+import {stageShow} from './studio/resolve';
 import {showMockTimeline} from './dev/mockTimeline';
 
 type WebpackContext = {keys(): string[]; (id: string): unknown};
@@ -95,7 +96,11 @@ export const resolveShow = async (props: ShowProps, format: Format, signal?: Abo
 	}
 	warnings.push(...assertNoErrors(validateShowTimeline(timeline, storyboard, FPS, {dev}), label));
 
-	const spans = short ? shortSpans(storyboard, timeline, shortId as string, FPS) : episodeSpans(storyboard, timeline, FPS);
+	// news studios: staging adds the warnings that need frame times (forced cuts, studio changes per minute); the
+	// forced cuts keep every span's length, so the duration is the spans' as before (podcast mode: spans unchanged)
+	const staged = stageShow(storyboard, timeline, format, short ? (shortId as string) : null, FPS);
+	warnings.push(...assertNoErrors(staged.issues, label));
+	const spans = staged.spans;
 	const durationInFrames = spansFrames(spans);
 	const sec = durationInFrames / FPS;
 	if (short) {

@@ -3,7 +3,7 @@
  * src/show/dev/fixtures/zoo-badger-demo ("FixtureSwap reports $4.2M drain", Example Wire) and invented matching
  * headlines for the other topics. No real outlet, company, person or price. Every still carries the badge below.
  */
-import type {Topic} from './backdrops/farData';
+import type {Topic} from '../../../studios/newsroom/backdrops/farData';
 
 export const FIXTURE_BADGE = 'DEV FIXTURE · not real news';
 export const CHANNEL = 'Zoodger News';

@@ -1,0 +1,208 @@
+{
+	"version": 1,
+	"channel": "zoora-security",
+	"slug": "2026-11-29-weekly",
+	"lang": "en",
+	"sourceLang": "en",
+	"title": "(developing) TODO 70 characters or fewer, neutral, no accusation, no figure",
+	"fiction": false,
+	"news": {
+		"format": "weekly-roundup",
+		"incidentIds": [
+			"inc-fixtureswap",
+			"g-example-court"
+		],
+		"stories": [
+			{
+				"incidentId": "inc-fixtureswap",
+				"slot": "lead",
+				"sceneIds": [
+					"s03",
+					"s04"
+				]
+			},
+			{
+				"incidentId": "g-example-court",
+				"slot": "story-2",
+				"sceneIds": [
+					"s05",
+					"s06"
+				]
+			}
+		],
+		"developing": {
+			"label": "DEVELOPING",
+			"asOf": "2026-11-29T06:00:00Z"
+		}
+	},
+	"scenes": [
+		{
+			"id": "s01",
+			"type": "hook",
+			"segment": "coldOpen",
+			"narration": "This is a developing story. TODO the lead in one attributed line [src:s1-wire].",
+			"onScreen": {
+				"kicker": "Zoodger News",
+				"title": "DEVELOPING: TODO 6 words or fewer"
+			},
+			"zoo": {
+				"expression": "neutral"
+			},
+			"badger": {
+				"present": true
+			},
+			"badgerBeats": [
+				{
+					"reaction": "lookUp"
+				}
+			]
+		},
+		{
+			"id": "s02",
+			"type": "talk",
+			"segment": "desk",
+			"narration": "TODO one short sentence per story, with no fact beyond what each story scene then sources (no names, no figures, no time words).",
+			"onScreen": {
+				"title": "In this broadcast",
+				"bullets": [
+					"TODO 4 words or fewer",
+					"TODO 4 words or fewer"
+				]
+			}
+		},
+		{
+			"id": "s03",
+			"type": "talk",
+			"segment": "headline",
+			"narration": "This is a developing story. TODO who did what, \"according to <outlet>\" [src:s1-wire].",
+			"onScreen": {
+				"title": "TODO the headline, 6 words or fewer",
+				"developing": "DEVELOPING"
+			}
+		},
+		{
+			"id": "s04",
+			"type": "talk",
+			"segment": "desk",
+			"narration": "TODO attributed sentences, each with a tag of this story (ids starting s1-) and who reports it [src:s1-wire].",
+			"onScreen": {
+				"title": "What it changes",
+				"bullets": [
+					"TODO"
+				]
+			},
+			"badger": {
+				"present": true
+			},
+			"badgerBeats": [
+				{
+					"reaction": "judge"
+				}
+			]
+		},
+		{
+			"id": "s05",
+			"type": "talk",
+			"segment": "headline",
+			"narration": "TODO who did what, at which stage, \"according to <outlet>\" [src:s2-desk].",
+			"onScreen": {
+				"title": "TODO the headline with its stage word, 6 words or fewer"
+			}
+		},
+		{
+			"id": "s06",
+			"type": "talk",
+			"segment": "desk",
+			"narration": "TODO attributed sentences, each with a tag of this story (ids starting s2-) and who reports it [src:s2-desk].",
+			"onScreen": {
+				"title": "What happened",
+				"bullets": [
+					"TODO"
+				]
+			}
+		},
+		{
+			"id": "s07",
+			"type": "talk",
+			"segment": "zooOneFix",
+			"narration": "Zoo's one fix: Use a hardware security key on exchange accounts.",
+			"onScreen": {
+				"fix": "Use a hardware security key on exchange accounts.",
+				"detail": "It stops most phishing logins."
+			}
+		},
+		{
+			"id": "s08",
+			"type": "talk",
+			"segment": "correction",
+			"narration": "A correction. FixtureLend reported the loss on Tuesday.",
+			"onScreen": {
+				"correct": "FixtureLend reported the loss on Tuesday.",
+				"date": "Nov 20",
+				"ref": "2026-11-20-fixturelend"
+			}
+		},
+		{
+			"id": "s09",
+			"type": "talk",
+			"segment": "sources",
+			"narration": "",
+			"minDurationSec": 4,
+			"onScreen": {
+				"title": "Sources"
+			}
+		},
+		{
+			"id": "s10",
+			"type": "cta",
+			"segment": "desk",
+			"narration": "Subscribe for the next broadcast.",
+			"minDurationSec": 8,
+			"onScreen": {
+				"button": "Subscribe"
+			}
+		}
+	],
+	"sources": [
+		{
+			"id": "s1-wire",
+			"title": "Example Wire article",
+			"url": "https://news.example.com/fixtureswap",
+			"publisher": "Example Wire",
+			"accessed": "2026-11-29",
+			"status": "verified"
+		},
+		{
+			"id": "s2-desk",
+			"title": "Example Desk article",
+			"url": "https://news.example.com/example-court",
+			"publisher": "Example Desk",
+			"accessed": "2026-11-29",
+			"status": "verified"
+		}
+	],
+	"analysis": [],
+	"claimWaiversNote": "Own-data lines carry no [src] tag and need a claimWaivers entry on their scene: {\"match\": \"<words in the line>\", \"rule\": \"factual\", \"reason\": \"Own-data analysis a1 (method in storyboard.analysis): the news gate (R7) checks its figures against the counts brief.json computed (analysisOpportunities numbers).\"}",
+	"thumbnails": [
+		{
+			"id": "t1",
+			"text": "Developing: TODO",
+			"expression": "neutral",
+			"badger": true,
+			"badgerReaction": "judge"
+		},
+		{
+			"id": "t2",
+			"text": "Developing: TODO",
+			"expression": "worried",
+			"badger": true,
+			"badgerReaction": "neutral"
+		},
+		{
+			"id": "t3",
+			"text": "Developing: TODO",
+			"expression": "neutral",
+			"badger": false
+		}
+	]
+}

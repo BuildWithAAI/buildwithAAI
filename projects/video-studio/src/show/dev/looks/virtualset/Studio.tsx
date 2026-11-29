@@ -13,11 +13,11 @@ import {Badger, ZooRig} from '../../../../characters';
 import {STAGE} from '../../../layout/stage';
 import {BadgerChair} from '../../../set/props';
 import {BADGER_NEUTRAL, ZOO_NEUTRAL, type BadgerState, type ZooState} from '../../../perf/state';
-import type {Cam} from './cameras';
-import {T} from './tokens';
-import {StoryBackdrop, type TopicId} from './backdrops';
-import type {Wall} from './walls';
-import {AnchorDesk} from './set/AnchorDesk';
+import type {Cam} from '../../../studios/virtualset/cameras';
+import {T} from '../../../studios/virtualset/tokens';
+import {StoryBackdrop, type TopicId} from '../../../studios/virtualset/backdrops';
+import type {Wall} from '../../../studios/virtualset/walls';
+import {AnchorDesk} from '../../../studios/virtualset/set/AnchorDesk';
 
 export type StudioProps = {
 	cam: Cam;
@@ -45,7 +45,7 @@ export const Studio: React.FC<StudioProps> = ({cam, topic, wall, hero = true, zo
 	return (
 		<AbsoluteFill style={{backgroundColor: T.sky}}>
 			<svg width={cam.W} height={cam.H} viewBox={`0 0 ${cam.W} ${cam.H}`} style={{position: 'absolute', left: 0, top: 0}}>
-				<StoryBackdrop topic={topic} wall={wall} hero={hero} />
+				<StoryBackdrop backdrop={{to: topic, from: null, local: 0}} wall={wall} heroHidden={!hero} />
 				{hasBadger ? (
 					<g transform={inner}>
 						<BadgerChair st={st} />

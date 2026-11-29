@@ -1,0 +1,19 @@
+{
+	"_note": "Test input for studio-resolve.test.ts: the fields of a WeeklyBrief (scripts/daily/lib/weekly-writer.ts) that weeklySkeleton reads. Made-up names only.",
+	"slug": "2026-11-29-weekly",
+	"generatedAt": "2026-11-29T06:00:00Z",
+	"rundown": [
+		{"slot": "lead", "prefix": "s1", "incidentId": "inc-fixtureswap", "kind": "incident", "lane": "crypto", "type": "key-compromise", "title": "FixtureSwap drain", "status": "developing", "segments": ["headline", "desk"], "sceneIds": ["s03", "s04"]},
+		{"slot": "story-2", "prefix": "s2", "incidentId": "g-example-court", "kind": "general", "lane": "general", "type": "other", "category": "enforcement", "stage": "decided", "title": "Example Court decides FixtureLend case", "status": "confirmed", "segments": ["headline", "desk"], "sceneIds": ["s05", "s06"]}
+	],
+	"scamOfTheWeek": null,
+	"oneFix": {"from": "opsec-tip", "tipId": "tip-1", "topic": "accounts", "fix": "Use a hardware security key on exchange accounts.", "detail": "It stops most phishing logins.", "sourceIds": []},
+	"corrections": [{"id": "c1", "slug": "2026-11-20-fixturelend", "date": "2026-11-20", "correct": "FixtureLend reported the loss on Tuesday.", "status": "recorded"}],
+	"incidents": [{"id": "inc-fixtureswap"}, {"id": "g-example-court"}],
+	"sources": [
+		{"id": "s1-wire", "incidentId": "inc-fixtureswap", "tier": "A", "lane": "general", "title": "FixtureSwap reports a drain", "url": "https://news.example.com/fixtureswap", "publisher": "Example Wire"},
+		{"id": "s2-desk", "incidentId": "g-example-court", "tier": "A", "lane": "general", "title": "Example Court rules", "url": "https://news.example.com/example-court", "publisher": "Example Desk"}
+	],
+	"facts": [{"id": "s1-f1", "sourceIds": ["s1-wire"]}, {"id": "s2-f1", "sourceIds": ["s2-desk"]}],
+	"analysisOpportunities": []
+}

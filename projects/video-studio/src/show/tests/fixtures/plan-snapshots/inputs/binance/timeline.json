@@ -1,0 +1,874 @@
+{
+  "version": 1,
+  "slug": "2026-11-24-binance",
+  "lang": "en",
+  "mode": "native",
+  "voice": "im_nicola",
+  "speed": 1.0,
+  "model": {
+    "file": "kokoro-v1.0.int8.onnx",
+    "sha256": "ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c"
+  },
+  "sampleRate": 24000,
+  "fps": 30,
+  "totalMs": 59100,
+  "scenes": [
+    {
+      "id": "s01",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s01.wav",
+      "startMs": 0,
+      "durationMs": 9500,
+      "speechMs": 9072,
+      "words": [
+        {
+          "text": "The",
+          "startMs": 150,
+          "endMs": 200
+        },
+        {
+          "text": "Block",
+          "startMs": 250,
+          "endMs": 550,
+          "stressMs": 400
+        },
+        {
+          "text": "reports",
+          "startMs": 600,
+          "endMs": 1025,
+          "stressMs": 825
+        },
+        {
+          "text": "the",
+          "startMs": 1075,
+          "endMs": 1125
+        },
+        {
+          "text": "Justice",
+          "startMs": 1175,
+          "endMs": 1550,
+          "stressMs": 1300
+        },
+        {
+          "text": "Department",
+          "startMs": 1600,
+          "endMs": 2125,
+          "stressMs": 1800
+        },
+        {
+          "text": "is",
+          "startMs": 2175,
+          "endMs": 2250
+        },
+        {
+          "text": "seeking",
+          "startMs": 2300,
+          "endMs": 2525,
+          "stressMs": 2350
+        },
+        {
+          "text": "to",
+          "startMs": 2575,
+          "endMs": 2625
+        },
+        {
+          "text": "recover",
+          "startMs": 2675,
+          "endMs": 3125,
+          "stressMs": 2925
+        },
+        {
+          "text": "about",
+          "startMs": 3175,
+          "endMs": 3475
+        },
+        {
+          "text": "$1.17",
+          "startMs": 3525,
+          "endMs": 4421
+        },
+        {
+          "text": "billion",
+          "startMs": 4421,
+          "endMs": 5675,
+          "stressMs": 5150
+        },
+        {
+          "text": "in",
+          "startMs": 5775,
+          "endMs": 5875
+        },
+        {
+          "text": "USDC",
+          "startMs": 5925,
+          "endMs": 7000,
+          "stressMs": 6775
+        },
+        {
+          "text": "tied",
+          "startMs": 7100,
+          "endMs": 7425,
+          "stressMs": 7250
+        },
+        {
+          "text": "to",
+          "startMs": 7475,
+          "endMs": 7525
+        },
+        {
+          "text": "the",
+          "startMs": 7550,
+          "endMs": 7600
+        },
+        {
+          "text": "Binance",
+          "startMs": 7650,
+          "endMs": 8150,
+          "stressMs": 7975
+        },
+        {
+          "text": "hack.",
+          "startMs": 8200,
+          "endMs": 8850,
+          "stressMs": 8350
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ah","ah","ah","oh","oh","oh","oh","oh","oh","ah","ah","ah","ah","mbp","mbp","mbp","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","oh","oh","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","oh","oh","oh","oh","oh","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","ah","ah","ee","ee","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 8850
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s02.wav",
+      "startMs": 9500,
+      "durationMs": 9800,
+      "speechMs": 9372,
+      "words": [
+        {
+          "text": "DefiLlama",
+          "startMs": 150,
+          "endMs": 700,
+          "stressMs": 525
+        },
+        {
+          "text": "lists",
+          "startMs": 750,
+          "endMs": 975,
+          "stressMs": 800
+        },
+        {
+          "text": "Binance's",
+          "startMs": 1025,
+          "endMs": 1650,
+          "stressMs": 1325
+        },
+        {
+          "text": "October",
+          "startMs": 1725,
+          "endMs": 2125,
+          "stressMs": 1950
+        },
+        {
+          "text": "29",
+          "startMs": 2175,
+          "endMs": 2825,
+          "stressMs": 2575
+        },
+        {
+          "text": "loss",
+          "startMs": 2900,
+          "endMs": 3150,
+          "stressMs": 3025
+        },
+        {
+          "text": "at",
+          "startMs": 3200,
+          "endMs": 3300
+        },
+        {
+          "text": "$6,360,000,000.",
+          "startMs": 3375,
+          "endMs": 5575,
+          "stressMs": 5000
+        },
+        {
+          "text": "Chainalysis",
+          "startMs": 5875,
+          "endMs": 6550,
+          "stressMs": 6200
+        },
+        {
+          "text": "puts",
+          "startMs": 6600,
+          "endMs": 6775
+        },
+        {
+          "text": "it",
+          "startMs": 6825,
+          "endMs": 6900
+        },
+        {
+          "text": "at",
+          "startMs": 6950,
+          "endMs": 7050
+        },
+        {
+          "text": "$6.4",
+          "startMs": 7125,
+          "endMs": 7800
+        },
+        {
+          "text": "billion.",
+          "startMs": 7800,
+          "endMs": 9150,
+          "stressMs": 8450
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","ah","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","mbp","mbp","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","oh","oh","oh","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 5575
+        },
+        {
+          "startMs": 5875,
+          "endMs": 9150
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s03.wav",
+      "startMs": 19300,
+      "durationMs": 8000,
+      "speechMs": 7622,
+      "words": [
+        {
+          "text": "Rekt's",
+          "startMs": 150,
+          "endMs": 425,
+          "stressMs": 250
+        },
+        {
+          "text": "post-mortem",
+          "startMs": 475,
+          "endMs": 1175,
+          "stressMs": 950
+        },
+        {
+          "text": "says",
+          "startMs": 1225,
+          "endMs": 1425,
+          "stressMs": 1325
+        },
+        {
+          "text": "a",
+          "startMs": 1450,
+          "endMs": 1500
+        },
+        {
+          "text": "fake",
+          "startMs": 1575,
+          "endMs": 1825,
+          "stressMs": 1675
+        },
+        {
+          "text": "job",
+          "startMs": 1875,
+          "endMs": 2175,
+          "stressMs": 2050
+        },
+        {
+          "text": "interview",
+          "startMs": 2200,
+          "endMs": 2600,
+          "stressMs": 2225
+        },
+        {
+          "text": "led",
+          "startMs": 2650,
+          "endMs": 2800,
+          "stressMs": 2725
+        },
+        {
+          "text": "to",
+          "startMs": 2850,
+          "endMs": 2900
+        },
+        {
+          "text": "Binance's",
+          "startMs": 2950,
+          "endMs": 3525,
+          "stressMs": 3250
+        },
+        {
+          "text": "signing",
+          "startMs": 3600,
+          "endMs": 3975,
+          "stressMs": 3725
+        },
+        {
+          "text": "service,",
+          "startMs": 4050,
+          "endMs": 4700,
+          "stressMs": 4150
+        },
+        {
+          "text": "and",
+          "startMs": 4850,
+          "endMs": 4925
+        },
+        {
+          "text": "the",
+          "startMs": 4950,
+          "endMs": 5000
+        },
+        {
+          "text": "funds",
+          "startMs": 5075,
+          "endMs": 5425,
+          "stressMs": 5200
+        },
+        {
+          "text": "left",
+          "startMs": 5475,
+          "endMs": 5700,
+          "stressMs": 5550
+        },
+        {
+          "text": "across",
+          "startMs": 5750,
+          "endMs": 6050
+        },
+        {
+          "text": "11",
+          "startMs": 6100,
+          "endMs": 6450,
+          "stressMs": 6250
+        },
+        {
+          "text": "chains.",
+          "startMs": 6500,
+          "endMs": 7400,
+          "stressMs": 6675
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","mbp","ee","ee","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 7400
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s04.wav",
+      "startMs": 27300,
+      "durationMs": 15300,
+      "speechMs": 14947,
+      "words": [
+        {
+          "text": "Our",
+          "startMs": 150,
+          "endMs": 250
+        },
+        {
+          "text": "check,",
+          "startMs": 300,
+          "endMs": 575,
+          "stressMs": 450
+        },
+        {
+          "text": "in",
+          "startMs": 625,
+          "endMs": 700
+        },
+        {
+          "text": "DefiLlama's",
+          "startMs": 750,
+          "endMs": 1000
+        },
+        {
+          "text": "public",
+          "startMs": 1050,
+          "endMs": 1375,
+          "stressMs": 1150
+        },
+        {
+          "text": "tracker:",
+          "startMs": 1425,
+          "endMs": 1725,
+          "stressMs": 1500
+        },
+        {
+          "text": "52",
+          "startMs": 1775,
+          "endMs": 2775,
+          "stressMs": 2575
+        },
+        {
+          "text": "incidents",
+          "startMs": 2825,
+          "endMs": 2925,
+          "stressMs": 2875
+        },
+        {
+          "text": "in",
+          "startMs": 2975,
+          "endMs": 3400,
+          "stressMs": 3000
+        },
+        {
+          "text": "the",
+          "startMs": 3450,
+          "endMs": 3625
+        },
+        {
+          "text": "30",
+          "startMs": 3700,
+          "endMs": 3950,
+          "stressMs": 3800
+        },
+        {
+          "text": "days",
+          "startMs": 4000,
+          "endMs": 4275,
+          "stressMs": 4075
+        },
+        {
+          "text": "to",
+          "startMs": 4325,
+          "endMs": 4375
+        },
+        {
+          "text": "November",
+          "startMs": 4400,
+          "endMs": 4800,
+          "stressMs": 4600
+        },
+        {
+          "text": "24.",
+          "startMs": 4850,
+          "endMs": 5800,
+          "stressMs": 5300
+        },
+        {
+          "text": "14",
+          "startMs": 6125,
+          "endMs": 6625,
+          "stressMs": 6200
+        },
+        {
+          "text": "share",
+          "startMs": 6700,
+          "endMs": 6900,
+          "stressMs": 6800
+        },
+        {
+          "text": "Binance's",
+          "startMs": 6950,
+          "endMs": 7525,
+          "stressMs": 7225
+        },
+        {
+          "text": "classification",
+          "startMs": 7575,
+          "endMs": 8375,
+          "stressMs": 8075
+        },
+        {
+          "text": "there,",
+          "startMs": 8425,
+          "endMs": 8650,
+          "stressMs": 8525
+        },
+        {
+          "text": "frontend",
+          "startMs": 8825,
+          "endMs": 9400,
+          "stressMs": 8950
+        },
+        {
+          "text": "and",
+          "startMs": 9475,
+          "endMs": 9550
+        },
+        {
+          "text": "infrastructure.",
+          "startMs": 9575,
+          "endMs": 10500,
+          "stressMs": 9600
+        },
+        {
+          "text": "The",
+          "startMs": 10800,
+          "endMs": 10875
+        },
+        {
+          "text": "30",
+          "startMs": 10950,
+          "endMs": 11200,
+          "stressMs": 11050
+        },
+        {
+          "text": "days",
+          "startMs": 11250,
+          "endMs": 11525,
+          "stressMs": 11325
+        },
+        {
+          "text": "before",
+          "startMs": 11575,
+          "endMs": 11875
+        },
+        {
+          "text": "had",
+          "startMs": 11925,
+          "endMs": 12075
+        },
+        {
+          "text": "2.",
+          "startMs": 12150,
+          "endMs": 12550,
+          "stressMs": 12275
+        },
+        {
+          "text": "A",
+          "startMs": 12850,
+          "endMs": 12900
+        },
+        {
+          "text": "busy",
+          "startMs": 12950,
+          "endMs": 13200,
+          "stressMs": 13025
+        },
+        {
+          "text": "month",
+          "startMs": 13250,
+          "endMs": 13500,
+          "stressMs": 13325
+        },
+        {
+          "text": "for",
+          "startMs": 13550,
+          "endMs": 13650
+        },
+        {
+          "text": "infrastructure.",
+          "startMs": 13675,
+          "endMs": 14725,
+          "stressMs": 13700
+        }
+      ],
+      "mouth": ["closed","closed","closed","ah","ah","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","ee","ee","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","ah","ah","ah","mbp","mbp","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","mbp","mbp","mbp","ah","ah","ah","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 5800
+        },
+        {
+          "startMs": 6125,
+          "endMs": 10500
+        },
+        {
+          "startMs": 10800,
+          "endMs": 12550
+        },
+        {
+          "startMs": 12850,
+          "endMs": 14725
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s05.wav",
+      "startMs": 42600,
+      "durationMs": 6000,
+      "speechMs": 5622,
+      "words": [
+        {
+          "text": "Badger's",
+          "startMs": 150,
+          "endMs": 625,
+          "stressMs": 300
+        },
+        {
+          "text": "general",
+          "startMs": 675,
+          "endMs": 1050,
+          "stressMs": 825
+        },
+        {
+          "text": "red",
+          "startMs": 1100,
+          "endMs": 1275,
+          "stressMs": 1175
+        },
+        {
+          "text": "flag:",
+          "startMs": 1350,
+          "endMs": 1900,
+          "stressMs": 1600
+        },
+        {
+          "text": "a",
+          "startMs": 2050,
+          "endMs": 2075
+        },
+        {
+          "text": "recruiter",
+          "startMs": 2125,
+          "endMs": 2575,
+          "stressMs": 2375
+        },
+        {
+          "text": "who",
+          "startMs": 2600,
+          "endMs": 2700
+        },
+        {
+          "text": "needs",
+          "startMs": 2750,
+          "endMs": 2975,
+          "stressMs": 2825
+        },
+        {
+          "text": "you",
+          "startMs": 3025,
+          "endMs": 3100
+        },
+        {
+          "text": "to",
+          "startMs": 3150,
+          "endMs": 3250
+        },
+        {
+          "text": "install",
+          "startMs": 3300,
+          "endMs": 3750,
+          "stressMs": 3600
+        },
+        {
+          "text": "software",
+          "startMs": 3825,
+          "endMs": 4300,
+          "stressMs": 3975
+        },
+        {
+          "text": "for",
+          "startMs": 4350,
+          "endMs": 4500
+        },
+        {
+          "text": "an",
+          "startMs": 4500,
+          "endMs": 4550
+        },
+        {
+          "text": "interview.",
+          "startMs": 4575,
+          "endMs": 5425,
+          "stressMs": 4600
+        }
+      ],
+      "mouth": ["closed","closed","closed","mbp","mbp","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","ee","ee","oh","oh","oh","oh","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 5425
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s06.wav",
+      "startMs": 48600,
+      "durationMs": 7200,
+      "speechMs": 6772,
+      "words": [
+        {
+          "text": "Zoo's",
+          "startMs": 150,
+          "endMs": 400,
+          "stressMs": 250
+        },
+        {
+          "text": "one",
+          "startMs": 450,
+          "endMs": 625,
+          "stressMs": 525
+        },
+        {
+          "text": "fix:",
+          "startMs": 700,
+          "endMs": 1125,
+          "stressMs": 825
+        },
+        {
+          "text": "if",
+          "startMs": 1200,
+          "endMs": 1275
+        },
+        {
+          "text": "you",
+          "startMs": 1325,
+          "endMs": 1400
+        },
+        {
+          "text": "job-hunt,",
+          "startMs": 1450,
+          "endMs": 1975,
+          "stressMs": 1850
+        },
+        {
+          "text": "take",
+          "startMs": 2050,
+          "endMs": 2200,
+          "stressMs": 2100
+        },
+        {
+          "text": "interviews",
+          "startMs": 2225,
+          "endMs": 2650,
+          "stressMs": 2250
+        },
+        {
+          "text": "on",
+          "startMs": 2675,
+          "endMs": 2750
+        },
+        {
+          "text": "a",
+          "startMs": 2775,
+          "endMs": 2825
+        },
+        {
+          "text": "separate",
+          "startMs": 2900,
+          "endMs": 3200,
+          "stressMs": 3000
+        },
+        {
+          "text": "device,",
+          "startMs": 3250,
+          "endMs": 3900,
+          "stressMs": 3475
+        },
+        {
+          "text": "never",
+          "startMs": 4075,
+          "endMs": 4300,
+          "stressMs": 4150
+        },
+        {
+          "text": "on",
+          "startMs": 4325,
+          "endMs": 4400
+        },
+        {
+          "text": "a",
+          "startMs": 4425,
+          "endMs": 4450
+        },
+        {
+          "text": "machine",
+          "startMs": 4475,
+          "endMs": 4900,
+          "stressMs": 4775
+        },
+        {
+          "text": "that",
+          "startMs": 4925,
+          "endMs": 5025
+        },
+        {
+          "text": "can",
+          "startMs": 5075,
+          "endMs": 5175
+        },
+        {
+          "text": "reach",
+          "startMs": 5225,
+          "endMs": 5450,
+          "stressMs": 5275
+        },
+        {
+          "text": "work",
+          "startMs": 5500,
+          "endMs": 5700,
+          "stressMs": 5575
+        },
+        {
+          "text": "keys.",
+          "startMs": 5750,
+          "endMs": 6550,
+          "stressMs": 5900
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","oh","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","mbp","mbp","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ah","ah","ah","ah","ah","ah","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 6550
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "audio": "generated/zoora-security/2026-11-24-binance/en/scenes/s07.wav",
+      "startMs": 55800,
+      "durationMs": 3300,
+      "speechMs": 2647,
+      "words": [
+        {
+          "text": "Subscribe",
+          "startMs": 150,
+          "endMs": 725,
+          "stressMs": 575
+        },
+        {
+          "text": "for",
+          "startMs": 775,
+          "endMs": 875
+        },
+        {
+          "text": "tomorrow's",
+          "startMs": 925,
+          "endMs": 1450,
+          "stressMs": 1175
+        },
+        {
+          "text": "Threat",
+          "startMs": 1500,
+          "endMs": 1725,
+          "stressMs": 1625
+        },
+        {
+          "text": "Brief.",
+          "startMs": 1775,
+          "endMs": 2425,
+          "stressMs": 1925
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ah","ah","ah","ah","ah","ah","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ee","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 2425
+        }
+      ]
+    }
+  ],
+  "loudness": {
+    "integratedLufs": -14.07,
+    "truePeakDb": -1.2
+  },
+  "warnings": [],
+  "narration": "generated/zoora-security/2026-11-24-binance/en/narration.wav"
+}

@@ -15,7 +15,7 @@
  */
 import React from 'react';
 import {FONTS} from '../../../../../brand/fonts';
-import {OUTLINE, R, T} from '../tokens';
+import {OUTLINE, R, T} from '../../../../studios/virtualset/tokens';
 
 let ctx: CanvasRenderingContext2D | null = null;
 /** Width of one line of text in px (browser metrics; call only after the brand fonts have loaded). */

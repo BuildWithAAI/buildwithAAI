@@ -22,8 +22,9 @@ import React from 'react';
 import {fontFor} from '../../../../episode/i18n/fonts';
 import {measureFor} from '../../../../episode/text/measure';
 import {t, useFit} from '../../../graphics/text';
-import {C, F, OUTLINE, R} from './tokens';
-import {OpsIcon} from './icons';
+import {C, OUTLINE, R} from '../../../studios/opsroom/tokens';
+import {F} from '../../../studios/opsroom/fonts';
+import {OpsIcon} from '../../../studios/opsroom/icons';
 import {AS_OF, CHANNEL, DEV_BADGE, RUNDOWN, STORIES, type Story} from './fixtures';
 
 const border = `${OUTLINE}px solid ${C.ink}`;

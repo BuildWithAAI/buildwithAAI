@@ -1,0 +1,125 @@
+/**
+ * T5b furniture width probe (dev only; SPEC §9, risk K1): one frame per case, each drawing the kit's TagRow,
+ * DevelopingTab or LowerThird at one studio camera slot with the longest strings, in the case's language. useFit
+ * throws when a text cannot fit at its 24 px floor, which fails that frame's render. After the fonts load, the frame
+ * measures its data-news elements in the browser and logs one "FURNITURE_PROBE {json}" line for the runner
+ * (furnitureProbe.ts). Its own Remotion entry (furnitureProbeIndex.ts), so ProbeRoot.tsx is not touched.
+ */
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {AbsoluteFill, Composition, useCurrentFrame, useDelayRender} from 'remotion';
+import type {Format, Lang} from '../types';
+import type {DevelopingText, FurnitureTone, LowerThirdSlot, TagRowSlot} from '../studio/types';
+import {G} from '../graphics/theme';
+import {loadLangFonts} from '../../episode/i18n/fonts';
+import {TagRow} from '../furniture/TagRow';
+import {DevelopingTab} from '../furniture/DevelopingTab';
+import {LowerThird} from '../furniture/LowerThird';
+
+export type ProbeCase = {
+	id: string; // studio/format/camera/slot
+	lang: Lang;
+	tone: FurnitureTone;
+	tag: string | null;
+	developing: DevelopingText | null;
+	sourceLabel: string;
+	headline: {text: string; publishers: string[]} | null;
+	tagRow?: TagRowSlot;
+	lowerThird?: LowerThirdSlot;
+	developingRight?: {right: number; y: number; maxW: number};
+};
+
+export type ProbeProps = {format: Format; cases: ProbeCase[]};
+
+/** Bounding width (px) of the elements of one data-news kind, or of several kinds together. */
+const widthOf = (root: HTMLElement, kinds: string[]): number | null => {
+	const els = kinds.flatMap((k) => Array.from(root.querySelectorAll<HTMLElement>(`[data-news="${k}"]`)));
+	if (!els.length) return null;
+	const rs = els.map((e) => e.getBoundingClientRect());
+	return Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)));
+};
+
+const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, format, onDone}) => {
+	const ref = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const root = ref.current;
+		if (!root) return;
+		const plate = root.querySelector<HTMLElement>('[data-news="headline"]');
+		const out = {
+			id: c.id,
+			lang: c.lang,
+			row: c.tagRow ? {w: widthOf(root, c.developingRight ? ['tag'] : ['tag', 'developing']), maxW: c.tagRow.maxW} : null, // vertical: DEVELOPING is at the right, not in the row
+			tier: c.lowerThird && format === 'landscape' ? {w: widthOf(root, ['tag', 'developing']), maxW: c.lowerThird.maxW} : null,
+			plate: c.lowerThird ? {w: widthOf(root, ['headline']), maxW: c.lowerThird.maxW, h: plate ? Math.round(plate.getBoundingClientRect().height) : null} : null,
+			source: c.lowerThird ? {w: widthOf(root, ['source']), maxW: c.lowerThird.sourceMaxW} : null,
+			developingRight: c.developingRight ? {w: widthOf(root, ['developing']), maxW: c.developingRight.maxW} : null,
+		};
+		console.log(`FURNITURE_PROBE ${JSON.stringify(out)}`);
+		onDone();
+	}, [c, format, onDone]);
+	return (
+		<div ref={ref} style={{position: 'absolute', inset: 0}}>
+			{c.tagRow ? <TagRow slot={c.tagRow} tag={c.tag} developing={c.developingRight ? null : c.developing} tone={c.tone} format={format} lang={c.lang} /> : null}
+			{c.developingRight && c.developing ? <DevelopingTab dev={c.developing} right={c.developingRight.right} y={c.developingRight.y} maxW={c.developingRight.maxW} lang={c.lang} /> : null}
+			{c.lowerThird && c.headline ? (
+				<LowerThird
+					slot={c.lowerThird}
+					tag={c.tag}
+					developing={c.developing}
+					headline={c.headline}
+					sourceLabel={c.sourceLabel}
+					tone={c.tone}
+					format={format}
+					lang={c.lang}
+					local={0}
+					enterAt={null}
+				/>
+			) : null}
+		</div>
+	);
+};
+
+export const FurnitureProbe: React.FC<ProbeProps> = ({format, cases}) => {
+	const frame = useCurrentFrame();
+	const c = cases[frame];
+	const {delayRender, continueRender, cancelRender} = useDelayRender();
+	const [fonts] = useState(() => delayRender('furniture probe fonts'));
+	const [measured] = useState(() => delayRender('furniture probe measurement'));
+	const [ready, setReady] = useState(false);
+	useEffect(() => {
+		if (!c) return;
+		loadLangFonts(c.lang)
+			.then(() => {
+				setReady(true);
+				continueRender(fonts);
+			})
+			.catch((err) => cancelRender(err));
+	}, [c, fonts, continueRender, cancelRender]);
+	if (!c) throw new Error(`furniture probe: no case at frame ${frame} (${cases.length} cases)`);
+	const bg = c.tone === 'onLight' ? G.bg : G.ink;
+	return <AbsoluteFill style={{backgroundColor: bg}}>{ready ? <Case c={c} format={format} onDone={() => continueRender(measured)} /> : null}</AbsoluteFill>;
+};
+
+export const FurnitureProbeRoot: React.FC = () => (
+	<>
+		<Composition
+			id="FurnitureProbe"
+			component={FurnitureProbe}
+			durationInFrames={1}
+			fps={30}
+			width={1920}
+			height={1080}
+			defaultProps={{format: 'landscape' as Format, cases: [] as ProbeCase[]}}
+			calculateMetadata={({props}) => ({durationInFrames: Math.max(1, props.cases.length)})}
+		/>
+		<Composition
+			id="FurnitureProbeV"
+			component={FurnitureProbe}
+			durationInFrames={1}
+			fps={30}
+			width={1080}
+			height={1920}
+			defaultProps={{format: 'vertical' as Format, cases: [] as ProbeCase[]}}
+			calculateMetadata={({props}) => ({durationInFrames: Math.max(1, props.cases.length)})}
+		/>
+	</>
+);

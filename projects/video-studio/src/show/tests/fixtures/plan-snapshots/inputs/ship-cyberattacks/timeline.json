@@ -1,0 +1,972 @@
+{
+  "version": 1,
+  "slug": "2026-11-24-ship-cyberattacks",
+  "lang": "en",
+  "mode": "native",
+  "voice": "im_nicola",
+  "speed": 1.0,
+  "model": {
+    "file": "kokoro-v1.0.int8.onnx",
+    "sha256": "ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c"
+  },
+  "sampleRate": 24000,
+  "fps": 30,
+  "totalMs": 58400,
+  "scenes": [
+    {
+      "id": "s01",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s01.wav",
+      "startMs": 0,
+      "durationMs": 10700,
+      "speechMs": 10297,
+      "words": [
+        {
+          "text": "Developing",
+          "startMs": 150,
+          "endMs": 675,
+          "stressMs": 350
+        },
+        {
+          "text": "story.",
+          "startMs": 725,
+          "endMs": 1350,
+          "stressMs": 900
+        },
+        {
+          "text": "As",
+          "startMs": 1675,
+          "endMs": 1775
+        },
+        {
+          "text": "many",
+          "startMs": 1825,
+          "endMs": 2050,
+          "stressMs": 1900
+        },
+        {
+          "text": "as",
+          "startMs": 2100,
+          "endMs": 2200
+        },
+        {
+          "text": "50",
+          "startMs": 2250,
+          "endMs": 2550,
+          "stressMs": 2300
+        },
+        {
+          "text": "ships",
+          "startMs": 2625,
+          "endMs": 2850,
+          "stressMs": 2725
+        },
+        {
+          "text": "are",
+          "startMs": 2875,
+          "endMs": 2950
+        },
+        {
+          "text": "believed",
+          "startMs": 3000,
+          "endMs": 3350,
+          "stressMs": 3200
+        },
+        {
+          "text": "to",
+          "startMs": 3375,
+          "endMs": 3425
+        },
+        {
+          "text": "have",
+          "startMs": 3450,
+          "endMs": 3550
+        },
+        {
+          "text": "been",
+          "startMs": 3550,
+          "endMs": 3700
+        },
+        {
+          "text": "hit",
+          "startMs": 3750,
+          "endMs": 3925,
+          "stressMs": 3825
+        },
+        {
+          "text": "by",
+          "startMs": 3975,
+          "endMs": 4125
+        },
+        {
+          "text": "cyberattacks,",
+          "startMs": 4200,
+          "endMs": 5025,
+          "stressMs": 4300
+        },
+        {
+          "text": "the",
+          "startMs": 5100,
+          "endMs": 5175
+        },
+        {
+          "text": "Wall",
+          "startMs": 5225,
+          "endMs": 5425,
+          "stressMs": 5300
+        },
+        {
+          "text": "Street",
+          "startMs": 5475,
+          "endMs": 5700,
+          "stressMs": 5625
+        },
+        {
+          "text": "Journal",
+          "startMs": 5750,
+          "endMs": 6125,
+          "stressMs": 5900
+        },
+        {
+          "text": "reports.",
+          "startMs": 6175,
+          "endMs": 6925,
+          "stressMs": 6425
+        },
+        {
+          "text": "Reuters",
+          "startMs": 7250,
+          "endMs": 7650,
+          "stressMs": 7350
+        },
+        {
+          "text": "could",
+          "startMs": 7700,
+          "endMs": 7825
+        },
+        {
+          "text": "not",
+          "startMs": 7875,
+          "endMs": 8025
+        },
+        {
+          "text": "immediately",
+          "startMs": 8075,
+          "endMs": 8625,
+          "stressMs": 8250
+        },
+        {
+          "text": "verify",
+          "startMs": 8675,
+          "endMs": 9150,
+          "stressMs": 8750
+        },
+        {
+          "text": "the",
+          "startMs": 9175,
+          "endMs": 9225
+        },
+        {
+          "text": "report.",
+          "startMs": 9275,
+          "endMs": 10075,
+          "stressMs": 9525
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","ee","ee","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","ah","ah","mbp","mbp","mbp","mbp","ah","ah","ah","ah","ee","ee","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","mbp","mbp","mbp","ah","ah","mbp","mbp","mbp","mbp","mbp","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","slightlyOpen","slightlyOpen","oh","oh","oh","ee","ee","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ee","ee","ee","ee","mbp","mbp","ee","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","ah","ah","ah","ah","ah","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 1350
+        },
+        {
+          "startMs": 1675,
+          "endMs": 6925
+        },
+        {
+          "startMs": 7250,
+          "endMs": 10075
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s02.wav",
+      "startMs": 10700,
+      "durationMs": 11600,
+      "speechMs": 11247,
+      "words": [
+        {
+          "text": "The",
+          "startMs": 150,
+          "endMs": 200
+        },
+        {
+          "text": "Journal",
+          "startMs": 250,
+          "endMs": 575,
+          "stressMs": 375
+        },
+        {
+          "text": "says",
+          "startMs": 625,
+          "endMs": 825,
+          "stressMs": 725
+        },
+        {
+          "text": "Iran",
+          "startMs": 875,
+          "endMs": 1225,
+          "stressMs": 1100
+        },
+        {
+          "text": "is",
+          "startMs": 1275,
+          "endMs": 1350
+        },
+        {
+          "text": "a",
+          "startMs": 1375,
+          "endMs": 1400
+        },
+        {
+          "text": "primary",
+          "startMs": 1450,
+          "endMs": 1850,
+          "stressMs": 1575
+        },
+        {
+          "text": "suspect,",
+          "startMs": 1925,
+          "endMs": 2700,
+          "stressMs": 2025
+        },
+        {
+          "text": "and",
+          "startMs": 2850,
+          "endMs": 2925
+        },
+        {
+          "text": "Russia",
+          "startMs": 2975,
+          "endMs": 3250,
+          "stressMs": 3050
+        },
+        {
+          "text": "also",
+          "startMs": 3300,
+          "endMs": 3650,
+          "stressMs": 3350
+        },
+        {
+          "text": "is",
+          "startMs": 3700,
+          "endMs": 3775
+        },
+        {
+          "text": "seen",
+          "startMs": 3825,
+          "endMs": 4050,
+          "stressMs": 3925
+        },
+        {
+          "text": "by",
+          "startMs": 4100,
+          "endMs": 4250
+        },
+        {
+          "text": "U.S.",
+          "startMs": 4325,
+          "endMs": 4625,
+          "stressMs": 4525
+        },
+        {
+          "text": "authorities",
+          "startMs": 4675,
+          "endMs": 5300,
+          "stressMs": 4900
+        },
+        {
+          "text": "as",
+          "startMs": 5375,
+          "endMs": 5450
+        },
+        {
+          "text": "a",
+          "startMs": 5475,
+          "endMs": 5500
+        },
+        {
+          "text": "possible",
+          "startMs": 5550,
+          "endMs": 6000,
+          "stressMs": 5675
+        },
+        {
+          "text": "culprit.",
+          "startMs": 6050,
+          "endMs": 6775,
+          "stressMs": 6150
+        },
+        {
+          "text": "On",
+          "startMs": 7100,
+          "endMs": 7200
+        },
+        {
+          "text": "the",
+          "startMs": 7200,
+          "endMs": 7250
+        },
+        {
+          "text": "record,",
+          "startMs": 7300,
+          "endMs": 7800,
+          "stressMs": 7425
+        },
+        {
+          "text": "no",
+          "startMs": 7875,
+          "endMs": 8050,
+          "stressMs": 7950
+        },
+        {
+          "text": "agency",
+          "startMs": 8100,
+          "endMs": 8575,
+          "stressMs": 8125
+        },
+        {
+          "text": "statement",
+          "startMs": 8625,
+          "endMs": 9100,
+          "stressMs": 8775
+        },
+        {
+          "text": "that",
+          "startMs": 9150,
+          "endMs": 9225
+        },
+        {
+          "text": "we",
+          "startMs": 9275,
+          "endMs": 9350
+        },
+        {
+          "text": "read",
+          "startMs": 9400,
+          "endMs": 9675,
+          "stressMs": 9525
+        },
+        {
+          "text": "names",
+          "startMs": 9725,
+          "endMs": 9975,
+          "stressMs": 9800
+        },
+        {
+          "text": "a",
+          "startMs": 10000,
+          "endMs": 10050
+        },
+        {
+          "text": "suspect.",
+          "startMs": 10125,
+          "endMs": 11025,
+          "stressMs": 10225
+        }
+      ],
+      "mouth": ["closed","closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","ee","ah","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","ah","ah","ah","ah","mbp","mbp","mbp","mbp","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ee","ee","ee","ee","ee","ee","oh","oh","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","ah","ah","ah","ah","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","ee","ee","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 6775
+        },
+        {
+          "startMs": 7100,
+          "endMs": 11025
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s03.wav",
+      "startMs": 22300,
+      "durationMs": 11900,
+      "speechMs": 11472,
+      "words": [
+        {
+          "text": "A",
+          "startMs": 150,
+          "endMs": 200
+        },
+        {
+          "text": "U.S.",
+          "startMs": 250,
+          "endMs": 550,
+          "stressMs": 450
+        },
+        {
+          "text": "official",
+          "startMs": 600,
+          "endMs": 1050,
+          "stressMs": 775
+        },
+        {
+          "text": "told",
+          "startMs": 1100,
+          "endMs": 1350,
+          "stressMs": 1175
+        },
+        {
+          "text": "NPR",
+          "startMs": 1400,
+          "endMs": 2050,
+          "stressMs": 1900
+        },
+        {
+          "text": "that",
+          "startMs": 2100,
+          "endMs": 2200
+        },
+        {
+          "text": "hackers",
+          "startMs": 2250,
+          "endMs": 2650,
+          "stressMs": 2350
+        },
+        {
+          "text": "used",
+          "startMs": 2725,
+          "endMs": 2950,
+          "stressMs": 2775
+        },
+        {
+          "text": "known",
+          "startMs": 3025,
+          "endMs": 3275,
+          "stressMs": 3100
+        },
+        {
+          "text": "flaws",
+          "startMs": 3350,
+          "endMs": 3750,
+          "stressMs": 3550
+        },
+        {
+          "text": "in",
+          "startMs": 3800,
+          "endMs": 3900
+        },
+        {
+          "text": "firewall",
+          "startMs": 3975,
+          "endMs": 4450,
+          "stressMs": 4100
+        },
+        {
+          "text": "devices",
+          "startMs": 4500,
+          "endMs": 5125,
+          "stressMs": 4700
+        },
+        {
+          "text": "to",
+          "startMs": 5175,
+          "endMs": 5250
+        },
+        {
+          "text": "reach",
+          "startMs": 5300,
+          "endMs": 5550,
+          "stressMs": 5375
+        },
+        {
+          "text": "ship",
+          "startMs": 5625,
+          "endMs": 5825,
+          "stressMs": 5725
+        },
+        {
+          "text": "control",
+          "startMs": 5875,
+          "endMs": 6275,
+          "stressMs": 6150
+        },
+        {
+          "text": "networks,",
+          "startMs": 6325,
+          "endMs": 7125,
+          "stressMs": 6400
+        },
+        {
+          "text": "though",
+          "startMs": 7275,
+          "endMs": 7375
+        },
+        {
+          "text": "the",
+          "startMs": 7400,
+          "endMs": 7500
+        },
+        {
+          "text": "official",
+          "startMs": 7550,
+          "endMs": 7975,
+          "stressMs": 7725
+        },
+        {
+          "text": "shared",
+          "startMs": 8050,
+          "endMs": 8300,
+          "stressMs": 8150
+        },
+        {
+          "text": "no",
+          "startMs": 8375,
+          "endMs": 8550,
+          "stressMs": 8450
+        },
+        {
+          "text": "examples",
+          "startMs": 8600,
+          "endMs": 9225,
+          "stressMs": 8875
+        },
+        {
+          "text": "of",
+          "startMs": 9250,
+          "endMs": 9300
+        },
+        {
+          "text": "those",
+          "startMs": 9350,
+          "endMs": 9550
+        },
+        {
+          "text": "systems",
+          "startMs": 9625,
+          "endMs": 10100,
+          "stressMs": 9700
+        },
+        {
+          "text": "being",
+          "startMs": 10150,
+          "endMs": 10325
+        },
+        {
+          "text": "affected.",
+          "startMs": 10375,
+          "endMs": 11250,
+          "stressMs": 10575
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","ee","ee","oh","oh","oh","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","ee","ee","ee","ah","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ee","ee","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ee","ee","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","mbp","mbp","mbp","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 11250
+        }
+      ]
+    },
+    {
+      "id": "s03b",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s03b.wav",
+      "startMs": 34200,
+      "durationMs": 7700,
+      "speechMs": 7347,
+      "words": [
+        {
+          "text": "The",
+          "startMs": 150,
+          "endMs": 200
+        },
+        {
+          "text": "Coast",
+          "startMs": 250,
+          "endMs": 525,
+          "stressMs": 350
+        },
+        {
+          "text": "Guard",
+          "startMs": 575,
+          "endMs": 850,
+          "stressMs": 675
+        },
+        {
+          "text": "and",
+          "startMs": 875,
+          "endMs": 950
+        },
+        {
+          "text": "the",
+          "startMs": 975,
+          "endMs": 1025
+        },
+        {
+          "text": "FBI",
+          "startMs": 1075,
+          "endMs": 1650,
+          "stressMs": 1525
+        },
+        {
+          "text": "say",
+          "startMs": 1725,
+          "endMs": 1950,
+          "stressMs": 1825
+        },
+        {
+          "text": "there",
+          "startMs": 2000,
+          "endMs": 2125
+        },
+        {
+          "text": "are",
+          "startMs": 2125,
+          "endMs": 2225
+        },
+        {
+          "text": "no",
+          "startMs": 2275,
+          "endMs": 2450,
+          "stressMs": 2350
+        },
+        {
+          "text": "current",
+          "startMs": 2525,
+          "endMs": 2800,
+          "stressMs": 2625
+        },
+        {
+          "text": "reports",
+          "startMs": 2850,
+          "endMs": 3300,
+          "stressMs": 3075
+        },
+        {
+          "text": "of",
+          "startMs": 3325,
+          "endMs": 3375
+        },
+        {
+          "text": "operational",
+          "startMs": 3425,
+          "endMs": 4050,
+          "stressMs": 3725
+        },
+        {
+          "text": "disruptions",
+          "startMs": 4100,
+          "endMs": 5025,
+          "stressMs": 4400
+        },
+        {
+          "text": "or",
+          "startMs": 5125,
+          "endMs": 5275
+        },
+        {
+          "text": "physical",
+          "startMs": 5350,
+          "endMs": 5700,
+          "stressMs": 5400
+        },
+        {
+          "text": "danger",
+          "startMs": 5750,
+          "endMs": 6150,
+          "stressMs": 5825
+        },
+        {
+          "text": "to",
+          "startMs": 6200,
+          "endMs": 6275
+        },
+        {
+          "text": "crews.",
+          "startMs": 6325,
+          "endMs": 7125,
+          "stressMs": 6500
+        }
+      ],
+      "mouth": ["closed","closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","ee","ee","ee","ee","ah","ah","ah","ah","ah","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","ah","ah","mbp","mbp","oh","oh","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 7125
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s04.wav",
+      "startMs": 41900,
+      "durationMs": 7500,
+      "speechMs": 6622,
+      "words": [
+        {
+          "text": "Our",
+          "startMs": 150,
+          "endMs": 250
+        },
+        {
+          "text": "check.",
+          "startMs": 300,
+          "endMs": 600,
+          "stressMs": 475
+        },
+        {
+          "text": "The",
+          "startMs": 875,
+          "endMs": 925
+        },
+        {
+          "text": "reports",
+          "startMs": 950,
+          "endMs": 1375,
+          "stressMs": 1175
+        },
+        {
+          "text": "we",
+          "startMs": 1400,
+          "endMs": 1475
+        },
+        {
+          "text": "read",
+          "startMs": 1525,
+          "endMs": 1725,
+          "stressMs": 1600
+        },
+        {
+          "text": "give",
+          "startMs": 1775,
+          "endMs": 1925,
+          "stressMs": 1825
+        },
+        {
+          "text": "no",
+          "startMs": 1975,
+          "endMs": 2125,
+          "stressMs": 2025
+        },
+        {
+          "text": "named",
+          "startMs": 2175,
+          "endMs": 2425,
+          "stressMs": 2250
+        },
+        {
+          "text": "source",
+          "startMs": 2500,
+          "endMs": 2800,
+          "stressMs": 2600
+        },
+        {
+          "text": "for",
+          "startMs": 2850,
+          "endMs": 2950
+        },
+        {
+          "text": "the",
+          "startMs": 2950,
+          "endMs": 3025
+        },
+        {
+          "text": "ship",
+          "startMs": 3100,
+          "endMs": 3300,
+          "stressMs": 3200
+        },
+        {
+          "text": "count,",
+          "startMs": 3350,
+          "endMs": 3800,
+          "stressMs": 3475
+        },
+        {
+          "text": "the",
+          "startMs": 3950,
+          "endMs": 4025
+        },
+        {
+          "text": "suspects",
+          "startMs": 4100,
+          "endMs": 4675,
+          "stressMs": 4200
+        },
+        {
+          "text": "or",
+          "startMs": 4725,
+          "endMs": 4800
+        },
+        {
+          "text": "how",
+          "startMs": 4850,
+          "endMs": 5000
+        },
+        {
+          "text": "these",
+          "startMs": 5050,
+          "endMs": 5225
+        },
+        {
+          "text": "ships",
+          "startMs": 5300,
+          "endMs": 5550,
+          "stressMs": 5400
+        },
+        {
+          "text": "were",
+          "startMs": 5575,
+          "endMs": 5650
+        },
+        {
+          "text": "reached.",
+          "startMs": 5700,
+          "endMs": 6375,
+          "stressMs": 5775
+        }
+      ],
+      "mouth": ["closed","closed","closed","ah","ah","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","mbp","mbp","slightlyOpen","slightlyOpen","oh","oh","oh","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 600
+        },
+        {
+          "startMs": 875,
+          "endMs": 6375
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s06.wav",
+      "startMs": 49400,
+      "durationMs": 5000,
+      "speechMs": 4122,
+      "words": [
+        {
+          "text": "Zoo's",
+          "startMs": 150,
+          "endMs": 400,
+          "stressMs": 250
+        },
+        {
+          "text": "one",
+          "startMs": 450,
+          "endMs": 625,
+          "stressMs": 525
+        },
+        {
+          "text": "fix:",
+          "startMs": 700,
+          "endMs": 1050,
+          "stressMs": 825
+        },
+        {
+          "text": "patch",
+          "startMs": 1125,
+          "endMs": 1375,
+          "stressMs": 1250
+        },
+        {
+          "text": "any",
+          "startMs": 1400,
+          "endMs": 1550
+        },
+        {
+          "text": "firewall",
+          "startMs": 1625,
+          "endMs": 2175,
+          "stressMs": 1750
+        },
+        {
+          "text": "or",
+          "startMs": 2225,
+          "endMs": 2300
+        },
+        {
+          "text": "VPN",
+          "startMs": 2350,
+          "endMs": 2750,
+          "stressMs": 2675
+        },
+        {
+          "text": "device",
+          "startMs": 2775,
+          "endMs": 3125,
+          "stressMs": 2975
+        },
+        {
+          "text": "you",
+          "startMs": 3175,
+          "endMs": 3250
+        },
+        {
+          "text": "run.",
+          "startMs": 3300,
+          "endMs": 3925,
+          "stressMs": 3425
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","oh","oh","oh","oh","oh","oh","oh","oh","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ah","ah","ah","ah","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ee","ee","oh","oh","oh","oh","oh","oh","oh","oh","oh","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ee","ee","ee","mbp","mbp","ee","ee","ee","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","ee","ee","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 3925
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "audio": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/scenes/s07.wav",
+      "startMs": 54400,
+      "durationMs": 4000,
+      "speechMs": 2647,
+      "words": [
+        {
+          "text": "Subscribe",
+          "startMs": 150,
+          "endMs": 725,
+          "stressMs": 575
+        },
+        {
+          "text": "for",
+          "startMs": 775,
+          "endMs": 875
+        },
+        {
+          "text": "tomorrow's",
+          "startMs": 925,
+          "endMs": 1450,
+          "stressMs": 1175
+        },
+        {
+          "text": "Threat",
+          "startMs": 1500,
+          "endMs": 1725,
+          "stressMs": 1625
+        },
+        {
+          "text": "Brief.",
+          "startMs": 1775,
+          "endMs": 2425,
+          "stressMs": 1925
+        }
+      ],
+      "mouth": ["closed","closed","closed","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","ah","ah","mbp","mbp","slightlyOpen","slightlyOpen","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","mbp","mbp","ah","ah","ah","ah","ah","ah","oh","oh","oh","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","ah","ah","ah","slightlyOpen","slightlyOpen","mbp","mbp","mbp","ee","ee","ee","ee","ee","ee","ee","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","slightlyOpen","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed","closed"],
+      "sentences": [
+        {
+          "startMs": 150,
+          "endMs": 2425
+        }
+      ]
+    }
+  ],
+  "loudness": {
+    "integratedLufs": -14.11,
+    "truePeakDb": -1.2
+  },
+  "warnings": [],
+  "narration": "generated/zoora-security/2026-11-24-ship-cyberattacks/en/narration.wav"
+}

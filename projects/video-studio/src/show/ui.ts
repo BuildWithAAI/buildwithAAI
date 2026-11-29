@@ -3,6 +3,7 @@
  * storyboard.showUi, or validation fails (no English UI text in a dubbed render). "ON AIR" is set dressing, not a label.
  */
 import type {ShowStoryboard, ShowUiLabels} from './types.ts';
+import {TAG_LABEL_EN} from './studio/categories.ts';
 
 export const EN_SHOW_UI: ShowUiLabels = {
 	developing: 'DEVELOPING',
@@ -30,6 +31,8 @@ export const EN_SHOW_UI: ShowUiLabels = {
 	latest: 'Latest brief',
 	subscribe: 'Subscribe',
 	linkedBelow: 'Linked below',
+	// news-mode topic tags: the kind of story, never a verdict (D15)
+	...TAG_LABEL_EN,
 };
 
 export type ShowUiKey = keyof ShowUiLabels;

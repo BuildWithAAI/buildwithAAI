@@ -6,8 +6,8 @@
  */
 import {CHANNEL_IDENTITY} from '../../../../branding/tokens';
 import type {DiagramKind} from '../../../types';
-import type {IconName} from './icons';
-import type {Topic} from './tokens';
+import type {IconName} from '../../../studios/opsroom/icons';
+import type {Topic} from '../../../studios/opsroom/tokens';
 
 export const CHANNEL: string = CHANNEL_IDENTITY['zoora-security'].name;
 export const DEV_BADGE = 'DEV FIXTURE · not real news';
@@ -57,18 +57,6 @@ export const STRESS: Story = {
 
 /** The broadcast's running order: the status strip shows where we are and what is next. */
 export const RUNDOWN: Array<Story['topic']> = ['hack', 'courts', 'launch', 'opsec'];
-
-/**
- * What the small monitors show for each topic: nine supporting motifs. The left column takes the first three (the
- * anchor shot's), the right columns the next six, the crown row the last three and the first three.
- */
-export const MOTIFS: Record<Topic, IconName[]> = {
-	neutral: ['shield', 'nodes', 'lockClosed', 'key', 'signal', 'checklist', 'wallet', 'contract', 'phone'],
-	hack: ['lockOpen', 'alert', 'key', 'funds', 'contract', 'wallet', 'bridge', 'site', 'nodes'],
-	courts: ['gavel', 'scales', 'contract', 'calendar', 'exchange', 'approval', 'checklist', 'message', 'signal'],
-	launch: ['blocks', 'nodes', 'plugin', 'calendar', 'checklist', 'agent', 'contract', 'signal', 'bridge'],
-	opsec: ['shield', 'lockClosed', 'key', 'phone', 'checklist', 'message', 'wallet', 'site', 'alert'],
-};
 
 /** "How it worked" for the hack story (the fixture's own nodes, links and icons; a concept, never a how-to). */
 export const HOW_IT_WORKED: {title: string; note: string; nodes: Array<{label: string; icon: DiagramKind; link?: string}>; sources: string[]} = {

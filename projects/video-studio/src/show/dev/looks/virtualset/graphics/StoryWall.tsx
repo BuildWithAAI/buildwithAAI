@@ -12,7 +12,7 @@ import React from 'react';
 import type {DiagramKind} from '../../../../types';
 import {Arrow, DiagramIcon} from '../../../../diagram/icons';
 import {FONTS} from '../../../../../brand/fonts';
-import {OUTLINE, R, T} from '../tokens';
+import {OUTLINE, R, T} from '../../../../studios/virtualset/tokens';
 import {fitSize, SourceLine} from './parts';
 
 export type StoryWallProps = {

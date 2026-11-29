@@ -7,7 +7,7 @@
 import React from 'react';
 import {Composition} from 'remotion';
 import {VirtualSetStill, type StillProps} from './stills';
-import {HeroProbe, PROBE} from './dev/HeroProbe';
+import {HeroProbe, PROBE} from '../../../studios/virtualset/dev/HeroProbe';
 
 const wide: StillProps = {still: 'wide'};
 const short: StillProps = {still: 'short', topic: 'hack'};

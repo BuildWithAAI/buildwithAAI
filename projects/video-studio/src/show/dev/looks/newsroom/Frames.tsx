@@ -8,13 +8,13 @@ import React, {useEffect, useState} from 'react';
 import {AbsoluteFill, useDelayRender} from 'remotion';
 import {loadBrandFonts} from '../../../../brand/fonts';
 import {BADGER_NEUTRAL, ZOO_NEUTRAL, type BadgerState, type ZooState} from '../../../perf/state';
-import type {Topic} from './backdrops/kit';
+import type {Topic} from '../../../studios/newsroom/backdrops/kit';
 import {DATE_STRAP, HOW, LONG_STORY, LOSS, STORIES, STORY_ORDER, type Story} from './fixtures';
 import {ChannelBug, DateStrap, FactBoard, FixtureBadge, HeadlineStrip, HowBoard, LowerThird, type StripProps} from './graphics';
 import {BADGE_UNDER_BUG, BOARD, BOARD_PAD_TOP, BUG, SAFE, STRAP, tabHeight} from './layout';
 import {Studio} from './Studio';
-import {SHOTS, type ShotName} from './studio';
-import {N} from './tokens';
+import {SHOTS, type ShotName} from '../../../studios/newsroom/studio';
+import {N} from '../../../studios/newsroom/tokens';
 
 /** Renders children only once the brand fonts are loaded (text is measured with the browser's metrics). */
 const FontGate: React.FC<{children: React.ReactNode}> = ({children}) => {

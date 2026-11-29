@@ -1,0 +1,424 @@
+/**
+ * "The security operations desk" as a news studio (pure; SPEC §6.1-§6.3, §7.1, D16). The look's four cameras
+ * (studio.ts CAMS) behind the engine's camera vocabulary: scenes keep asking for the engine's ShotNames and this file
+ * answers with the look's cameras, flagging every substitution (D5).
+ *  - Cameras: landscape `wide` (both hosts, the whole wall), `anchor` (Zoo on the right, the board on his left: zooR,
+ *    and lent for zooL with no point gesture, K3), `badger` (Badger's close-up: badgerC, and lent for badgerR with the
+ *    card on his right); vertical `short` for every intent; `full` on the flat wall (landscape) or the Short's
+ *    one-screen board (vertical). No wideL: the outro never comes here (R5), so it gets `wide` as a substitute.
+ *  - Push-in (D16): 1 until the matrix passes with the push included (PUSH: the wide and the Short run at 1.03);
+ *    Badger's close-up stays at 1 (6.13 px).
+ *  - Boxes: the podcast box object itself where the card keeps the podcast's side; the mirror (`from` flipped) where it
+ *    flips; §6.3's boxes for the headline meter and the red flag.
+ *  - Slots: §6.3, with the changes the matrix proved (SLOT_CHANGES).
+ *  - problems(): the designer's clear-zone check (opsroom-tools/zones.ts) over the set pieces: no monitor housing,
+ *    bezel, headline rail, hero slot or tally lamp inside a face's clear zone, at rest and pushed in. Its hand-typed
+ *    overlay boxes are gone: the furniture slots are checked by studio/checks.ts checkSlots.
+ *  - setProblems(): the set against the furniture (T2 (5)): the landscape lower third stands on the console, the
+ *    Short's lower third lies on the headline rail, and no furniture row covers the ON AIR sign.
+ */
+import type {Format, ShowSegment} from '../../types.ts';
+import type {Box} from '../../diagram/layout.ts';
+import {shotNames, type Dressing, type ShotName} from '../../layout/shots.ts';
+import {CAPTION_BAND, SEGMENT_BOXES, type SegmentBoxes} from '../../layout/boxes.ts';
+import {BADGER_EYES, ZOO_EYES} from '../../layout/stage.ts';
+import {camWhere, lowerThirdEnvelope, slotItems, tokenLightness, type Labeled} from '../../studio/checks.ts';
+import type {CameraSlots, CameraSpec, GraphicSide, StudioSpec, TopicId} from '../../studio/types.ts';
+import {TOPIC_IDS} from '../../studio/types.ts';
+import {BADGER_Y, BEZEL, CAMS, clearZone, DESK_TOP, HERO, headsOnScreen, rectToScreen, type Cam, type Layout} from './studio.ts';
+import {C} from './tokens.ts';
+
+/** The look's cameras the engine uses (`shortBoard` is the vertical full frame's ground, not a camera). */
+export type OpsCamId = 'wide' | 'anchor' | 'badger' | 'short';
+export const CAM_IDS: readonly OpsCamId[] = ['wide', 'anchor', 'badger', 'short'];
+
+/**
+ * D16 push-in per camera, raised to 1.03 only where the whole matrix passes with it (tests/studio-opsroom.test.ts).
+ * `badger` stays at 1: its outline would reach 6.13 px. `anchor` stays at 1: pushed in, the desk top (783.9) rises
+ * over the lower third's top (782).
+ */
+export const PUSH: Record<OpsCamId, number> = {wide: 1.03, anchor: 1, badger: 1, short: 1.03};
+
+/** D20: cameras that see the story picture. Badger's close-up shows only the echoes (the hero slot is off frame). */
+export const FRAMES_HERO: Record<OpsCamId, boolean> = {wide: true, anchor: true, badger: false, short: true};
+
+/** Who the push-in scales about: the on-camera host's eyes, or the midpoint of both pairs of eyes (as layout/shots.ts). */
+const eyesAt = (c: Cam): {x: number; y: number} => {
+	const zoo = {x: c.tx + ZOO_EYES.x * c.S, y: c.ty + ZOO_EYES.y * c.S};
+	const badger = {x: c.tx + (c.layout.badgerX + BADGER_EYES.x) * c.S, y: c.ty + (BADGER_Y + BADGER_EYES.y) * c.S};
+	if (c.cast.length === 2) return {x: (zoo.x + badger.x) / 2, y: (zoo.y + badger.y) / 2};
+	return c.cast[0] === 'zoo' ? zoo : badger;
+};
+
+type Route = {id: OpsCamId | 'full'; graphic: GraphicSide; point: boolean; substitute: boolean};
+const r = (id: Route['id'], graphic: GraphicSide = null, substitute = false): Route => ({id, graphic, point: false, substitute});
+
+/**
+ * §6.2: shot intent -> camera. The board is on Zoo's left, so no camera gets the point gesture (his rig points
+ * screen-right only): zooL is the anchor shot with Zoo glancing at the card (K3). Intents a format does not offer
+ * are answered too (camera() is total), as substitutes.
+ */
+const ROUTES: Record<Format, Record<ShotName, Route>> = {
+	landscape: {
+		wide: r('wide'),
+		zooR: r('anchor', 'left'),
+		zooL: r('anchor', 'left', true),
+		badgerR: r('badger', 'right', true),
+		badgerC: r('badger'),
+		// never produced by planShow (R5 sends the outro to the virtual set)
+		wideL: r('wide', null, true),
+		none: r('full'),
+		two: r('wide', null, true),
+		zoo: r('anchor', 'left', true),
+		badger: r('badger', null, true),
+	},
+	vertical: {
+		two: r('short'),
+		zoo: r('short', null, true),
+		badger: r('short', null, true),
+		none: r('full'),
+		wide: r('short', null, true),
+		zooR: r('short', null, true),
+		zooL: r('short', null, true),
+		badgerR: r('short', null, true),
+		badgerC: r('short', null, true),
+		wideL: r('short', null, true),
+	},
+};
+
+/** Badger's ground point (stage units): the look's seat, right of Zoo, at the shared desk height (y -340). */
+const BADGER_GROUND: Record<Format, {x: number; y: number}> = {
+	landscape: {x: CAMS.wide.layout.badgerX, y: BADGER_Y},
+	vertical: {x: CAMS.short.layout.badgerX, y: BADGER_Y},
+};
+
+const NO_DRESSING: Dressing = {logo: false, onAir: false};
+
+export const opsCamera = (format: Format, intent: ShotName): CameraSpec => {
+	const rt = ROUTES[format][intent];
+	if (rt.id === 'full')
+		return {
+			studio: 'opsroom',
+			format,
+			intent,
+			id: 'full',
+			S: 1,
+			tx: 0,
+			ty: 0,
+			cast: [],
+			badgerGround: BADGER_GROUND[format],
+			push: 1,
+			pushAnchor: {x: 0, y: 0},
+			graphic: null,
+			point: false,
+			full: true,
+			framesHero: false,
+			dressing: NO_DRESSING,
+			substitute: rt.substitute,
+		};
+	const c = CAMS[rt.id];
+	return {
+		studio: 'opsroom',
+		format,
+		intent,
+		id: rt.id,
+		S: c.S,
+		tx: c.tx,
+		ty: c.ty,
+		cast: [...c.cast],
+		badgerGround: BADGER_GROUND[format],
+		push: PUSH[rt.id],
+		pushAnchor: eyesAt(c),
+		graphic: format === 'vertical' ? null : rt.graphic,
+		point: rt.point,
+		full: false,
+		framesHero: FRAMES_HERO[rt.id],
+		// news: no logo plate; the ON AIR sign is on the wall only in the wide
+		dressing: {logo: false, onAir: c.layout.onAir !== null && rt.id === 'wide'},
+		substitute: rt.substitute,
+	};
+};
+
+/** The look's camera behind a news camera (null for full-frame). */
+export const lookCam = (cam: CameraSpec): Cam | null => (cam.full ? null : CAMS[cam.id as OpsCamId]);
+
+// --- boxes (§6.3)
+
+const L = SEGMENT_BOXES.landscape;
+const V = SEGMENT_BOXES.vertical;
+/** The headline's Rekt Meter on Zoo's left, under the segment tag, above the lower third. */
+const METER: SegmentBoxes = {card: {x: 96, y: 138, w: 900, h: 538}, source: {x: 96, y: 688, w: 900, h: 44}, from: 'left'};
+/** howItWorked: the podcast's right-hand card moves to Zoo's left, as the podcast's own left card and source (BY REFERENCE). */
+const HOW_LEFT: SegmentBoxes = {card: L.headline.card, source: L.headline.source, from: 'left'};
+/** zooOneFix mirrored: Zoo is on the right here. */
+const FIX_LEFT: SegmentBoxes = {card: {x: 96, y: 180, w: 900, h: 660}, source: {x: 96, y: 856, w: 900, h: 44}, from: 'left'};
+/** The red flag on Badger's right (his close-up sits left of centre). */
+const RED_FLAG: SegmentBoxes = {card: {x: 1200, y: 138, w: 624, h: 700}, source: {x: 1200, y: 850, w: 624, h: 44}, from: 'right'};
+/** Vertical red flag on the substituted two-shot: V_TWO and its source (V_BADGER would reach Zoo's clear zone). */
+const V_RED_FLAG: SegmentBoxes = {card: V.headline.card, source: V.headline.source, from: 'top'};
+
+const opsBoxes = (format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxes => {
+	if (format === 'vertical') return !cam.full && seg === 'badgerRedFlag' ? V_RED_FLAG : V[seg];
+	if (cam.id === 'anchor') {
+		if (seg === 'headline') return METER;
+		if (seg === 'howItWorked') return HOW_LEFT;
+		if (seg === 'zooOneFix') return FIX_LEFT;
+	}
+	if (cam.id === 'badger' && seg === 'badgerRedFlag') return RED_FLAG;
+	// correction and desk keep the podcast's left card (Zoo is on the right, as in zooR)
+	return L[seg];
+};
+
+// --- slots (§6.3)
+
+/**
+ * Where §6.3's starting values were changed (px) and why (tests/studio-opsroom.test.ts plants the starting values):
+ *  - wide lowerThird.y 958 -> 1000: at 958 the tallest lower third starts at y 716, above the desk top (742), over Zoo's
+ *    body; at 1000 it starts at 758, on the console.
+ *  - anchor lowerThird.y 1000 -> 1024: at 1000 it starts at 758, above the desk top (773); at 1024 it starts at 782.
+ *  - wide tagRow/tagRowCaptioned {1824, 54, right} -> {96, 54, left}: top right covers the ON AIR sign (x 1157-1335,
+ *    y 76-127), which only the wide shows. Top left lies over the crown monitors, clear of the sign and both faces.
+ *  - wide segmentTag -> null: no news segment draws a segment tag on a two-shot (§7.1), and it would share the tag
+ *    row's place.
+ */
+export const SLOT_CHANGES = [
+	'wide lowerThird.y 958 -> 1000 (above the desk top, over Zoo)',
+	'anchor lowerThird.y 1000 -> 1024 (above the desk top)',
+	'wide tagRow {1824, 54, right} -> {96, 54, left} (covers the ON AIR sign)',
+	'wide segmentTag -> null (never drawn on a two-shot)',
+] as const;
+
+/** The news caption lanes: landscape §6.3's lane over the console; vertical the show's own band (it lies on the console). */
+export const CAPTION_LANE: Record<Format, Box> = {landscape: {x: 460, y: 876, w: 1000, h: 144}, vertical: CAPTION_BAND.vertical};
+
+const LANE_L = CAPTION_LANE.landscape;
+const LANE_V = CAPTION_LANE.vertical;
+
+const SLOTS: Record<OpsCamId | 'fullL' | 'fullV', CameraSlots> = {
+	wide: {
+		lowerThird: {x: 96, y: 1000, edge: 'bottom', maxW: 1150, sourceAlign: 'left', sourceMaxW: 1150},
+		tagRow: {x: 96, y: 54, maxW: 900, align: 'left'},
+		tagRowCaptioned: {x: 96, y: 54, maxW: 900, align: 'left'},
+		developingRight: null,
+		segmentTag: null,
+		captions: LANE_L,
+	},
+	anchor: {
+		lowerThird: {x: 96, y: 1024, edge: 'bottom', maxW: 900, sourceAlign: 'left', sourceMaxW: 900},
+		tagRow: {x: 1824, y: 922, maxW: 760, align: 'right'},
+		tagRowCaptioned: {x: 1824, y: 784, maxW: 760, align: 'right'},
+		developingRight: null,
+		segmentTag: {x: 96, y: 54, maxW: 900},
+		captions: LANE_L,
+	},
+	badger: {
+		lowerThird: null,
+		tagRow: {x: 96, y: 922, maxW: 1000, align: 'left'},
+		tagRowCaptioned: {x: 96, y: 784, maxW: 1000, align: 'left'},
+		developingRight: null,
+		segmentTag: {x: 1200, y: 54, maxW: 624},
+		captions: LANE_L,
+	},
+	short: {
+		lowerThird: {x: 66, y: 746, edge: 'bottom', maxW: 948, sourceAlign: 'left', sourceMaxW: 948},
+		tagRow: {x: 54, y: 204, maxW: 500, align: 'left'},
+		tagRowCaptioned: {x: 54, y: 204, maxW: 500, align: 'left'},
+		developingRight: {right: 1026, y: 204, maxW: 440},
+		segmentTag: {x: 54, y: 204, maxW: 500},
+		captions: LANE_V,
+	},
+	fullL: {
+		lowerThird: null,
+		tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'},
+		tagRowCaptioned: {x: 1824, y: 54, maxW: 900, align: 'right'},
+		developingRight: null,
+		segmentTag: {x: 96, y: 54, maxW: 800},
+		captions: LANE_L,
+	},
+	fullV: {
+		lowerThird: null,
+		tagRow: {x: 54, y: 204, maxW: 500, align: 'left'},
+		tagRowCaptioned: {x: 54, y: 204, maxW: 500, align: 'left'},
+		developingRight: {right: 1026, y: 204, maxW: 440},
+		segmentTag: {x: 54, y: 204, maxW: 500},
+		captions: LANE_V,
+	},
+};
+
+const slotsOf = (format: Format, cam: CameraSpec): CameraSlots => SLOTS[cam.full ? (format === 'landscape' ? 'fullL' : 'fullV') : (cam.id as OpsCamId)];
+
+// --- the look's geometry rules
+
+type Named = {name: string; r: Box};
+
+/** A screen box pushed in by k about the camera's anchor. */
+const pushBox = (cam: CameraSpec, b: Box, k: number): Box => {
+	const a = cam.pushAnchor;
+	return {x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, w: b.w * k, h: b.h * k};
+};
+const pushY = (cam: CameraSpec, y: number, k: number): number => cam.pushAnchor.y + (y - cam.pushAnchor.y) * k;
+const hit = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const gap = (a: Box, b: Box): number => Math.hypot(Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w)), Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h)));
+
+/** The high-contrast set pieces of a layout, in stage units (zones.ts's list). */
+export const setPieces = (layout: Layout): Named[] => {
+	const b = layout.board;
+	const seen: Record<string, number> = {};
+	// monitors are named by group and row: L1 is the top of the left column, top1 the crown's first
+	const out: Named[] = layout.monitors.map((m) => {
+		seen[m.group] = (seen[m.group] ?? 0) + 1;
+		return {name: `monitor ${m.group}${seen[m.group]}`, r: m};
+	});
+	out.push({name: 'bezel top', r: {x: b.x, y: b.y, w: b.w, h: BEZEL}});
+	out.push({name: 'bezel left', r: {x: b.x, y: b.y, w: BEZEL, h: b.h}});
+	out.push({name: 'bezel right', r: {x: b.x + b.w - BEZEL, y: b.y, w: BEZEL, h: b.h}});
+	if (layout.rail) out.push({name: 'headline rail', r: {x: b.x, y: layout.rail.y, w: b.w, h: layout.rail.h}});
+	out.push({name: 'hero slot', r: {x: layout.slot.x, y: layout.slot.y, w: HERO.w * layout.slot.k, h: HERO.h * layout.slot.k}});
+	if (layout.console.tally !== null) out.push({name: 'tally lamp', r: {x: layout.console.tally, y: DESK_TOP - 26, w: 58, h: 30}});
+	return out;
+};
+
+/**
+ * CV4c, the designer's zones.ts as a check: no set piece in the frame lies inside a face's clear zone (one head width
+ * around the head) closer than 0.995 head widths, at rest and pushed in (set and hosts scale together). The pale
+ * echoes are not set pieces: one tone, no outline, they may stand in a zone (Board.tsx).
+ */
+const opsProblems = (format: Format, cam: CameraSpec, _topic: TopicId, layout?: Layout): string[] => {
+	const c = lookCam(cam);
+	if (!c) return [];
+	const L = layout ?? c.layout;
+	const out: string[] = [];
+	const frame: Box = {x: 0, y: 0, w: c.W, h: c.H};
+	const pieces = setPieces(L).map((p) => ({name: p.name, r: rectToScreen(c, p.r)}));
+	const heads = headsOnScreen({...c, layout: L});
+	for (const k of cam.push > 1 ? [1, cam.push] : [1])
+		for (const [who, h0] of Object.entries(heads)) {
+			const head = pushBox(cam, h0!, k);
+			const zone = clearZone(head);
+			for (const p of pieces) {
+				const r = pushBox(cam, p.r, k);
+				if (!hit(frame, r)) continue;
+				const d = gap(head, r) / head.w;
+				if (hit(zone, r) && d < 0.995) out.push(`opsroom/${format}/${cam.id}: the ${p.name} is ${d.toFixed(2)} head widths from ${who}'s face${k > 1 ? ' (pushed in)' : ''} (CV4c keeps one)`);
+			}
+		}
+	return out;
+};
+
+/** The ON AIR sign on the wall (stage units; layout/stage.ts onAirRect's proportions). */
+const onAirRect = (layout: Layout): Box | null => {
+	const a = layout.onAir;
+	if (!a) return null;
+	const w = a.h * (0.38 * 2 + 0.2 * 2 + 0.3 + 0.5 * 4.05);
+	return {x: a.x - w / 2, y: a.y, w, h: a.h};
+};
+
+/** Screen y of the desk top (the console's back edge) at rest. */
+export const deskTopY = (cam: CameraSpec): number => cam.ty + DESK_TOP * cam.S;
+
+/**
+ * T2 (5), the set against the furniture slots, at rest and pushed in (furniture is never pushed):
+ *  - landscape: the tallest lower third starts on the console (at or below the desk top), so it never covers a host
+ *    above the desk or the board behind them;
+ *  - vertical: the Short's lower third lies on the headline rail (the look's design), off the picture and the heads;
+ *  - no furniture row covers the ON AIR sign.
+ */
+export const setProblems = (cam: CameraSpec, slots: CameraSlots, layout?: Layout): string[] => {
+	const c = lookCam(cam);
+	if (!c) return [];
+	const L = layout ?? c.layout;
+	const out: string[] = [];
+	const where = camWhere(cam);
+	const ks = cam.push > 1 ? [1, cam.push] : [1];
+	const at = (k: number) => (k > 1 ? ', pushed in' : '');
+	if (slots.lowerThird) {
+		const env = lowerThirdEnvelope(cam.format, slots.lowerThird);
+		const top = Math.min(...env.map((e) => e.box.y));
+		const bottom = Math.max(...env.map((e) => e.box.y + e.box.h));
+		for (const k of ks) {
+			if (cam.format === 'landscape') {
+				const desk = pushY(cam, deskTopY(cam), k);
+				if (top < desk) out.push(`${where}: the lower third (top ${Math.round(top)}) starts above the desk top (${desk.toFixed(1)}${at(k)})`);
+			} else if (L.rail) {
+				const r0 = pushY(cam, c.ty + L.rail.y * c.S, k);
+				const r1 = pushY(cam, c.ty + (L.rail.y + L.rail.h) * c.S, k);
+				if (top < r0 || bottom > r1) out.push(`${where}: the lower third (y ${Math.round(top)}-${Math.round(bottom)}) leaves the headline rail (${r0.toFixed(1)}-${r1.toFixed(1)}${at(k)})`);
+			}
+		}
+	}
+	const sign = onAirRect(L);
+	if (cam.dressing.onAir && sign) {
+		const rows: Labeled[] = [...slotItems(cam.format, slots, 'lowerThird', true), ...slotItems(cam.format, slots, 'tagRow'), ...slotItems(cam.format, slots, 'captioned')];
+		for (const k of ks) {
+			const s = pushBox(cam, rectToScreen(c, sign), k);
+			for (const t of rows) if (hit(t.box, s)) out.push(`${where}: the ${t.what} covers the ON AIR sign${k > 1 ? ' (pushed in)' : ''}`);
+		}
+	}
+	return [...new Set(out)];
+};
+
+// --- CV4b: what stands behind Zoo's torso
+
+/** Zoo's torso in stage units: the rig's shoulder width (246), from his chin down to the desk top. */
+export const ZOO_TORSO = {x: -123, y: -739, w: 246, h: 194} as const;
+
+const within = (x: number, y: number, b: Box): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+/**
+ * The palette token behind stage point (x, y) of a layout: Zoo's chair (`chair`, the look's silver), the hero slot as
+ * its darkest token (ink), the bezel, rail and monitors (slate), the lit screen (off-white sky over the background
+ * ground), else the studio wall. Echoes and the disc are the ground's tone, so they count as the screen.
+ */
+export const backdropTokenAt = (layout: Layout, x: number, y: number, chair: string = C.silver): string => {
+	const ch = layout.zooChair;
+	if (within(x, y, {x: ch.x, y: ch.y, w: ch.w, h: DESK_TOP + 4 - ch.y})) return chair;
+	const s = layout.slot;
+	if (within(x, y, {x: s.x, y: s.y, w: HERO.w * s.k, h: HERO.h * s.k})) return C.ink;
+	for (const m of layout.monitors) if (within(x, y, m)) return C.slate;
+	const b = layout.board;
+	const lit = {x: b.x + BEZEL, y: b.y + BEZEL, w: b.w - 2 * BEZEL, h: b.h - 2 * BEZEL};
+	if (!within(x, y, b)) return C.wall;
+	if (!within(x, y, lit)) return C.slate;
+	if (layout.rail && y >= layout.rail.y && y <= layout.rail.y + layout.rail.h) return C.slate;
+	const horizon = layout.rail && y < layout.rail.y ? layout.pictureHorizon : layout.horizon;
+	return y < horizon ? C.offWhite : C.bg;
+};
+
+/** CV4b: every token behind Zoo's torso keeps L* >= 60 (sampled on a 9 x 5 grid). [] = clean. */
+export const torsoProblems = (cam: CameraSpec, topic: TopicId, o: {layout?: Layout; chair?: string} = {}): string[] => {
+	const c = lookCam(cam);
+	if (!c || !cam.cast.includes('zoo')) return [];
+	const L = o.layout ?? c.layout;
+	const found = new Map<string, number>();
+	let n = 0;
+	for (let i = 0; i <= 8; i++)
+		for (let j = 0; j <= 4; j++) {
+			n++;
+			const tk = backdropTokenAt(L, ZOO_TORSO.x + (ZOO_TORSO.w * i) / 8, ZOO_TORSO.y + (ZOO_TORSO.h * j) / 4, o.chair);
+			if (tokenLightness(tk) < 60) found.set(tk, (found.get(tk) ?? 0) + 1);
+		}
+	return [...found].map(([tk, count]) => `opsroom/${cam.format}/${cam.id}/${topic}: Zoo's torso stands in front of ${tk} (L* ${tokenLightness(tk).toFixed(1)}) at ${count} of ${n} points (CV4b keeps L* >= 60)`);
+};
+
+export const opsroomSpec: StudioSpec = {
+	id: 'opsroom',
+	topics: TOPIC_IDS,
+	badgerGround: BADGER_GROUND,
+	furnitureTone: 'onDark',
+	cameras: (format) => {
+		const out: CameraSpec[] = [];
+		for (const intent of shotNames(format)) {
+			const cam = opsCamera(format, intent);
+			if (!out.some((o) => o.intent === cam.intent && o.id === cam.id)) out.push(cam);
+		}
+		return out;
+	},
+	camera: (format, intent) => opsCamera(format, intent),
+	boxes: opsBoxes,
+	slots: slotsOf,
+	captionBand: (format) => CAPTION_LANE[format],
+	problems: (format, cam, topic) => opsProblems(format, cam, topic),
+};
+
+/** problems() against another layout (tests plant defects in the set). */
+export const problemsWith = (cam: CameraSpec, layout: Layout): string[] => opsProblems(cam.format, cam, 'neutral', layout);

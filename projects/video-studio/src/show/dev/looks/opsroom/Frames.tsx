@@ -27,12 +27,12 @@ import {ShowCaptions} from '../../../captions/ShowCaptions';
 import {SAFE} from '../../../layout/shots';
 import type {BadgerState, ZooState} from '../../../perf/state';
 import {Studio} from './Studio';
-import {CAMS, DESK_TOP} from './studio';
+import {CAMS, DESK_TOP} from '../../../studios/opsroom/studio';
 import {CAPTION_SAMPLE, DATE_SHORT, DATE_STRAP, HACK_SHORT_LINES, STORIES, STRESS, type Story} from './fixtures';
 import {Bug, DateStrap, FixtureBadge, LowerThird, LT_VERTICAL, Masthead, mastheadHeight, StatusStrip, TagRow} from './graphics';
 import {HowItWorkedBoard} from './boardGraphic';
-import type {Front} from './set';
-import type {Topic} from './tokens';
+import type {Front} from '../../../studios/opsroom/set';
+import type {Topic} from '../../../studios/opsroom/tokens';
 
 export type StillId = 'wide' | 'two' | 'anchor' | 'story' | 'graphic' | 'badger' | 'short' | 'shortBoard' | 'stress';
 export type StillProps = {still: StillId; topic?: Topic; front?: Front; captions?: boolean};

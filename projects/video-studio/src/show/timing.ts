@@ -87,6 +87,24 @@ export const shortSpans = (sb: ShowStoryboard, tl: Timeline, shortId: string, fp
 	);
 };
 
+/**
+ * News studios: the scenes in `ids` enter on a hard cut (a studio change or a backdrop wipe, studio/resolve.ts).
+ * finish() runs again so transitionFrames and the previous scene's tail stay consistent; every `from` and duration is
+ * kept, so spansFrames is unchanged.
+ */
+export const applyForcedCuts = (spans: ShowSpan[], ids: Iterable<string>): ShowSpan[] => {
+	const cut = new Set(ids);
+	if (!cut.size) return spans;
+	return finish(
+		spans.map((s) => {
+			const {transition, transitionFrames: _t, tail: _l, ...rest} = s;
+			void _t;
+			void _l;
+			return {...rest, want: cut.has(s.id) ? 'cut' : transition};
+		}),
+	);
+};
+
 export const spansFrames = (spans: ShowSpan[]): number => (spans.length ? spans[spans.length - 1].from + spans[spans.length - 1].durationInFrames : 1);
 
 /** The span showing composition frame f (the incoming scene wins during a transition overlap). */

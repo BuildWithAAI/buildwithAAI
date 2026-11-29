@@ -18,13 +18,13 @@
 import React, {useEffect, useState} from 'react';
 import {useDelayRender} from 'remotion';
 import {loadBrandFonts} from '../../../../brand/fonts';
-import {CAMS, deskFrontY} from './cameras';
+import {CAMS, deskFrontY} from '../../../studios/virtualset/cameras';
 import {Studio} from './Studio';
-import type {TopicId} from './backdrops';
-import {WALLS} from './walls';
+import type {TopicId} from '../../../studios/virtualset/backdrops';
+import {WALLS} from '../../../studios/virtualset/walls';
 import {AS_OF, CAPTION_FIXTURE, DATE_STRAP, DEV_BADGE, HOW_IT_WORKED, STORIES, type Story} from './fixtures';
 import {Bug, CaptionPlate, DateStrap, DevBadge, DevelopingBadge, KickerTab, Lockup, NameSuper, OnAir, Row} from './graphics/parts';
-import {BUG, CAPTION_LANE, REVIEW_BADGE, SHORT_HEAD, THIRD, thirdRows} from './graphics/lanes';
+import {BUG, CAPTION_LANE, REVIEW_BADGE, SHORT_HEAD, THIRD, thirdRows} from '../../../studios/virtualset/graphics/lanes';
 import {LowerThird} from './graphics/LowerThird';
 import {StoryWall} from './graphics/StoryWall';
 

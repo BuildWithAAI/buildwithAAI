@@ -2,7 +2,7 @@
  * Screen layout of the graphics package as pure numbers (frame px), shared by graphics.tsx (which draws with them)
  * and checks.ts (which tests them), so the checks measure what is drawn.
  */
-import type {Rect} from './studio.ts';
+import type {Rect} from '../../../studios/newsroom/studio.ts';
 
 export type Fmt = 'landscape' | 'vertical';
 
