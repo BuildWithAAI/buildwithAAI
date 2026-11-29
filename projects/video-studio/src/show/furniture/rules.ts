@@ -4,6 +4,8 @@
  *    incoming scene wins), so during a fade, slide or wipe the outgoing scene shows no second tag row or DEVELOPING.
  *  - F1-F3: the topic tag on every frame of a scene whose staging has one; DEVELOPING exactly once (developingSite);
  *    the headline plate only on headline scenes and only with THIS scene's publishers (never without them).
+ *  - A backdrop wipe keeps the outgoing tag until the picture swaps (WIPE_SWAP); the render's first headline plate is
+ *    there from frame 0.
  *  - F4: landscape with captions on: the lower third collapses to the tag row at tagRowCaptioned, no headline.
  *  - F6: worst-case row boxes for the layout tests. Heights are §6.3's fixed heights; widths are the slots' maxW.
  * Podcast mode (or a camera without slots) returns null: HeaderRow draws as today.
@@ -11,16 +13,12 @@
 import type {Format, ShowStoryboard} from '../types.ts';
 import type {Box} from '../diagram/layout.ts';
 import {spanAt} from '../timing.ts';
-import {segmentTag, str} from '../segments.ts';
+import {newsSegmentTag, str} from '../segments.ts';
 import {scenePublishers} from '../sources.ts';
 import {showLabel} from '../ui.ts';
-import type {FurniturePlacement, FurnitureTone, LowerThirdSlot, PlannedScene, Staged, StudioId, TagRowSlot} from '../studio/types.ts';
-
-/**
- * F7 tones per studio. StudioSpec.furnitureTone carries the same value; this copy keeps the rules free of the studio
- * registry (U6 depends on U0 only). The podcast set never reaches the kit.
- */
-export const FURNITURE_TONE: Record<StudioId, FurnitureTone> = {podcast: 'onLight', newsroom: 'onLight', virtualset: 'onDark', opsroom: 'onDark'};
+import type {FurniturePlacement, LowerThirdSlot, PlannedScene, Staged, TagLabelKey, TagRowSlot} from '../studio/types.ts';
+import {STUDIO_SPECS} from '../studio/registry.ts';
+import {WIPE_SWAP} from '../studio/wipe.ts';
 
 /** Fixed row heights (px, §6.3 and F6). The DEVELOPING tab is 84 tall with "as of" on its own line, 56 without. */
 export const FURNITURE_ROWS = {
@@ -90,6 +88,24 @@ export const lowerThirdRows = (slot: LowerThirdSlot, lines: 1 | 2, developing: b
 	return [...(r.tier ? [r.tier] : []), r.plate, r.source];
 };
 
+/**
+ * The worst-case boxes a placement draws (rows at their slots' maxW, as tall as DEVELOPING makes them, stacked when the
+ * row may stack): what set dressing such as the hosts' name plates must stay clear of.
+ */
+export const placementBoxes = (p: FurniturePlacement, format: Format): Box[] => {
+	const out: Box[] = [];
+	if (p.lowerThird) out.push(...lowerThirdRows(p.lowerThird, 2, !!p.developing, format));
+	if (p.tagRow) out.push(tagRowBox(p.tagRow, !!p.developing, format, true));
+	if (p.developingRight) out.push(developingRightBox(p.developingRight));
+	if (p.segmentTag && p.segmentTagSlot) out.push({x: p.segmentTagSlot.x, y: p.segmentTagSlot.y, w: p.segmentTagSlot.maxW, h: 60});
+	return out;
+};
+
+const hits = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The desk signs (name plates) may show only where no furniture box or card covers any of them. */
+export const signsClear = (signs: Box[], drawn: Box[]): boolean => !signs.some((s) => drawn.some((d) => hits(s, d)));
+
 /** Where the one DEVELOPING of a placement is drawn (F2); null when the frame is not developing. */
 export const developingSite = (p: FurniturePlacement): 'tagTier' | 'tagRow' | 'right' | null => {
 	if (!p.developing) return null;
@@ -115,6 +131,17 @@ export const opensSegmentAt = (staged: Staged, k: number): boolean => {
 };
 
 /**
+ * The topic tag of scene k at scene-local frame `local`. A backdrop wipe swaps the picture whole at WIPE_SWAP: until
+ * then the outgoing story's tag stays, so a tag never names one story over another story's picture (only tag for
+ * tag: a head or tail scene never shows one).
+ */
+export const tagKeyAt = (staged: Staged, k: number, local: number): TagLabelKey | null => {
+	const st = staged.scenes[k];
+	const outgoing = st.tag && st.wipeFrom !== null && k > 0 && local < WIPE_SWAP ? staged.scenes[k - 1].tag : null;
+	return outgoing ?? st.tag;
+};
+
+/**
  * What the furniture layer draws at composition frame `frame` (§7.2). `planned` is parallel to `staged.spans`
  * (ScenePlan satisfies PlannedScene). Null: podcast mode, no scene at this frame, or a camera without slots.
  */
@@ -130,7 +157,8 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 	if (!slots) return null;
 	const sc = sb.scenes[span.index];
 	const vertical = plan.cam.format === 'vertical';
-	const tag = staging.tag ? showLabel(sb, staging.tag) : null;
+	const tagKey = tagKeyAt(staged, k, frame - span.from);
+	const tag = tagKey ? showLabel(sb, tagKey) : null;
 	const developing = staging.developing;
 	// D9/D19: the lower third only on headline scenes; a vertical headline with `rekt` carries its title in the card
 	const lower = span.segment === 'headline' && slots.lowerThird !== null && !(vertical && sc.rekt);
@@ -154,12 +182,12 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 	const tagRow = mode === 'tagRow' || (mode === 'lowerThird' && vertical && (tag || (developing && !developingRight))) ? rowSlot : null;
 	// vertical: the segment tag gives way to whatever the header row carries (the topic tag, or DEVELOPING when the
 	// camera has no developingRight), since both sit at its left (§6.3); it needs a slot
-	const segKey = segmentTag(span.segment, sc);
+	const segKey = newsSegmentTag(span.segment, sc, staging, sb.news?.stages);
 	const segmentTagSlot = segKey && slots.segmentTag && !(vertical && tagRow) ? slots.segmentTag : null;
 	return {
 		sceneId: span.id,
 		mode,
-		tone: FURNITURE_TONE[staging.studio],
+		tone: STUDIO_SPECS[staging.studio].furnitureTone, // F7
 		tag,
 		developing,
 		headline,
@@ -169,6 +197,7 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 		developingRight,
 		segmentTagSlot,
 		// §8.3: the plate wipes in only where the headline opens its segment; a continuing headline is simply there
-		plateEnterAt: mode === 'lowerThird' && opensSegmentAt(staged, k) ? PLATE_IN : null,
+		// (the render's first scene is simply there: a Short never opens on a tag with no headline)
+		plateEnterAt: mode === 'lowerThird' && k > 0 && opensSegmentAt(staged, k) ? PLATE_IN : null,
 	};
 };

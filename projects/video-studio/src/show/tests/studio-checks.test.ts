@@ -185,8 +185,9 @@ test('studio contract: the §3 table, categoryFromIncident, topicFor and the wip
 		scam: ['opsroom', 'neutral', 'tagScam', false, null],
 		'ai-security': ['opsroom', 'neutral', 'tagAiSecurity', false, null],
 		'opsec-tip': ['virtualset', 'opsec', 'tagOpsecTip', true, null],
-		regulation: ['newsroom', 'courts', 'tagRegulation', true, ['passed', 'in-force']],
-		enforcement: ['newsroom', 'courts', 'tagEnforcement', true, ['decided', 'settled']],
+		// repair round 2: a rule is not a ruling (no courthouse); a settlement is not a ruling either
+		regulation: ['newsroom', 'neutral', 'tagRegulation', true, null],
+		enforcement: ['newsroom', 'courts', 'tagEnforcement', true, ['decided']],
 		launch: ['virtualset', 'launch', 'tagLaunch', true, ['announced', 'live']],
 		company: ['newsroom', 'neutral', 'tagCompany', false, null],
 		correction: ['newsroom', 'neutral', 'tagCorrection', false, null],
@@ -215,7 +216,7 @@ test('studio contract: the §3 table, categoryFromIncident, topicFor and the wip
 	assert.equal(categoryFromIncident({lane: 'crypto', type: 'toString'}), 'neutral');
 	assert.equal(categoryFromIncident({}), 'neutral');
 	// courts and launch art only at a final stage; a missing or unknown stage is the least final
-	const final: Record<string, [string[], string]> = {regulation: [['passed', 'in-force'], 'courts'], enforcement: [['decided', 'settled'], 'courts'], launch: [['announced', 'live'], 'launch']};
+	const final: Record<string, [string[], string]> = {regulation: [[], 'courts'], enforcement: [['decided'], 'courts'], launch: [['announced', 'live'], 'launch']};
 	for (const [cat, [stages, art]] of Object.entries(final))
 		for (const s of [...STORY_STAGES, undefined, 'soon']) assert.equal(topicFor(cat as StoryCategory, s), s && stages.includes(s) ? art : 'neutral', `${cat}/${s}`);
 	assert.equal(topicFor('hack'), 'hack');

@@ -10,14 +10,14 @@
  */
 import type {Issue, ShowScene, ShowStoryboard, ShowUiLabels, Timeline} from './types.ts';
 import {BADGER_REACTIONS, DIAGRAM_KINDS} from './types.ts';
-import {list, onScreenStrings, SEGMENT_SPECS, segmentOf, segmentTag, str} from './segments.ts';
+import {list, newsSegmentTag, onScreenStrings, SEGMENT_SPECS, segmentOf, segmentTag, str} from './segments.ts';
 import {lossAgrees} from './money.ts';
 import {conceptProblems} from './concept.ts';
 import {citedSourceIds, parseIso, scenePublishers, sceneSourceIds} from './sources.ts';
 import {parseMarkup, MarkupError} from '../episode/markup.ts';
 import {EN_SHOW_UI} from './ui.ts';
 import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, TIMED_CODES} from './studio/resolve.ts';
-import {HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
+import {BUTTON_MAX_CHARS, HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, SEGMENT_MAX_CHARS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
 import {TAG_LABEL_EN} from './studio/categories.ts';
 
 export const SHOW_CHANNELS = ['zoora-security', '_dev'] as const;
@@ -91,10 +91,17 @@ export const neededLabels = (sb: ShowStoryboard): Array<keyof ShowUiLabels> => {
 		}
 		if (seg === 'outroEndScreen') ['explainer', 'latest', 'subscribe', 'linkedBelow'].forEach((k) => need.add(k as keyof ShowUiLabels));
 	}
-	// news mode: the topic tags on air, and DEVELOPING wherever D18 draws it (outside news mode the list is unchanged)
-	const staged = newsStaging(sb, null);
-	for (const st of staged?.scenes ?? []) {
+	// news mode: the topic tags on air, and DEVELOPING wherever D18 draws it (outside news mode the list is unchanged),
+	// in the episode and in every Short: a Short can stage a scene with a tag the episode never shows
+	const stagings = [null, ...(Array.isArray(sb.shorts) ? sb.shorts.map((x) => x?.id).filter((id): id is string => typeof id === 'string') : [])].map((id) => newsStaging(sb, id));
+	for (const st of stagings.flatMap((x) => x?.scenes ?? [])) {
 		if (st.tag) need.add(st.tag);
+		// the explainer's segment label follows the story (How it worked / works / will work)
+		const sc = sb.scenes.find((x) => x.id === st.sceneId);
+		if (sc && segmentOf(sc) === 'howItWorked') {
+			const key = newsSegmentTag('howItWorked', sc, st, sb.news?.stages);
+			if (key) need.add(key);
+		}
 		if (st.developing) {
 			need.add('developing');
 			need.add('asOf');
@@ -190,6 +197,32 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 		const text = typeof own === 'string' && own.trim() ? own.trim() : TAG_LABEL_EN[key];
 		if (text.length > TAG_MAX_CHARS) out.push((onAir.has(key) ? err : warn)('tag.long', `storyboard.showUi.${key}`, `tag "${text}" is ${text.length} characters; the tag row is sized for ${TAG_MAX_CHARS}`));
 	}
+	// a segment name on air over the budget is an error too: the segment tag slots are probed (T5b) for SEGMENT_MAX_CHARS
+	if (staged) {
+		const segKeys = new Set<keyof ShowUiLabels>();
+		for (const st of staged.scenes) {
+			const sc = sb.scenes.find((x) => x.id === st.sceneId);
+			if (!sc) continue;
+			let key: keyof ShowUiLabels | null = null;
+			try {
+				key = newsSegmentTag(segmentOf(sc), sc, st, sb.news?.stages);
+			} catch {
+				continue; // a scene without a valid segment: scene.segment reports it
+			}
+			if (key) segKeys.add(key);
+		}
+		for (const key of segKeys) {
+			const own = sb.showUi?.[key];
+			const text = typeof own === 'string' && own.trim() ? own.trim() : EN_SHOW_UI[key];
+			if (text.length > SEGMENT_MAX_CHARS) out.push(err('segment.long', `storyboard.showUi.${key}`, `segment name "${text}" is ${text.length} characters; the segment tag is sized for ${SEGMENT_MAX_CHARS}`));
+		}
+	}
+	// the sign-off button chip draws its text on one line (desk scenes, news mode): probed (T5b) at BUTTON_MAX_CHARS
+	if (staged)
+		sb.scenes.forEach((sc, i) => {
+			const text = isPlainObject(sc) && typeof sc.onScreen?.button === 'string' ? sc.onScreen.button.trim() : '';
+			if (text.length > BUTTON_MAX_CHARS) out.push(err('button.long', `scenes[${i}] ${sc.id}`, `sign-off button "${text}" is ${text.length} characters; the chip is sized for ${BUTTON_MAX_CHARS}`));
+		});
 	if (!staged || (o.short && !o.shortId)) return;
 	out.push(...staged.issues.filter((i) => !TIMED_CODES.has(i.code)));
 	const bare = staged.scenes.find((st) => st.developing && !st.developing.asOf);

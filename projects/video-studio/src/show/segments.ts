@@ -5,7 +5,8 @@
  * scene's title and bullets). Chart scenes are refused: the security show has no price charts.
  */
 import type {SceneType} from '../episode/types.ts';
-import type {ShowScene, ShowSegment} from './types.ts';
+import type {ShowScene, ShowSegment, ShowUiLabels} from './types.ts';
+import type {SceneStaging} from './studio/types.ts';
 import {SHOW_SEGMENTS} from './types.ts';
 
 const BY_TYPE: Record<Exclude<SceneType, 'chart'>, ShowSegment> = {
@@ -62,6 +63,21 @@ export const SEGMENT_SPECS: Record<ShowSegment, SegmentSpec> = {
  * invented figure.
  */
 export const segmentTag = (seg: ShowSegment, sc: Pick<ShowScene, 'rekt'>): SegmentSpec['tag'] => (seg === 'headline' && !sc.rekt ? null : SEGMENT_SPECS[seg].tag);
+
+/** Categories whose explainer describes something that happened ("How it worked"). */
+const PAST_CATEGORIES: ReadonlySet<string> = new Set(['hack', 'scam', 'ai-security', 'correction']);
+
+/**
+ * The segment tag key of a news scene. An explainer is labelled by what it explains: "How it worked" only for an
+ * incident (or a story with no category); a launch that is not live yet "How it will work"; anything else "How it works".
+ * Every other segment keeps its podcast tag.
+ */
+export const newsSegmentTag = (seg: ShowSegment, sc: Pick<ShowScene, 'rekt'>, staging: Pick<SceneStaging, 'category' | 'storyKey'>, stages?: Record<string, string>): keyof ShowUiLabels | null => {
+	const key = segmentTag(seg, sc);
+	if (key !== 'howItWorked' || staging.category === null || PAST_CATEGORIES.has(staging.category)) return key;
+	if (staging.category === 'launch' && (staging.storyKey === null || stages?.[staging.storyKey] !== 'live')) return 'howItWillWork';
+	return 'howItWorks';
+};
 
 /** Every onScreen string of a scene, with its key ("bullets[1]"), for the text checks. */
 export const onScreenStrings = (sc: Pick<ShowScene, 'onScreen'>): Array<{key: string; value: string}> => {

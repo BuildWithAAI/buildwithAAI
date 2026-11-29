@@ -58,7 +58,7 @@ export const LowerThird: React.FC<{
 	const tier = rows.tier;
 	return (
 		<>
-			{tier && tagFit ? <TopicTagAt fit={tagFit} x={tier.x} y={tier.y + tier.h - tagFit.h} tone={tone} lang={lang} /> : null}
+			{tier && tagFit ? <TopicTagAt fit={tagFit} x={tier.x} y={dev ? tier.y : tier.y + tier.h - tagFit.h} tone={tone} lang={lang} /> : null}
 			{tier && dev ? <DevelopingTabAt fit={dev} x={tier.x + (tagFit ? tagFit.w + ROW_GAP : 0)} y={tier.y + tier.h - dev.h} lang={lang} /> : null}
 			{p > 0 ? (
 				<>

@@ -10,7 +10,7 @@ import type {Format, ShowScene, ShowStoryboard, Timeline} from '../types.ts';
 import {episodeSpans, shortSpans, spanAt, type ShowSpan} from '../timing.ts';
 import {lowerThirdEnvelope, tagRowEnvelope} from '../studio/checks.ts';
 import type {CameraSlots, CameraSpec, DevelopingText, FurniturePlacement, PlannedScene, SceneStaging, Staged, StudioId, TagLabelKey, TopicId} from '../studio/types.ts';
-import {developingSite, FURNITURE_ROWS, FURNITURE_TONE, lowerThirdRows, placementAt, tagRowBox, tagRowLayout, tagSite} from '../furniture/rules.ts';
+import {developingSite, FURNITURE_ROWS, lowerThirdRows, placementAt, tagRowBox, tagRowLayout, tagSite} from '../furniture/rules.ts';
 
 const FPS = 30;
 
@@ -256,19 +256,13 @@ test('vertical Short: DEVELOPING at the header row right, the segment tag gives 
 	assert.deepEqual([h03r.tagRow, developingSite(h03r), h03r.segmentTag, h03r.segmentTagSlot], [null, 'right', 'How it worked', V_SLOTS.segmentTag]);
 });
 
-test('FURNITURE_TONE equals each landed studio spec furnitureTone (F7)', async () => {
-	const specs: Record<string, string> = {podcast: 'podcastSpec', newsroom: 'newsroomSpec', virtualset: 'virtualsetSpec', opsroom: 'opsroomSpec'};
-	for (const [id, name] of Object.entries(specs)) {
-		let spec: {furnitureTone: string} | undefined;
-		try {
-			spec = (await import(`../studios/${id}/spec.ts`))[name];
-		} catch (e) {
-			console.log(`skip ${id}: spec.ts did not load (${(e as Error).message.split('\n')[0]})`);
-			continue;
-		}
-		assert.ok(spec, `${id}: spec.ts exports no ${name}`);
-		assert.equal(FURNITURE_TONE[id as StudioId], spec.furnitureTone, `${id}: furniture tone`);
-	}
+test('F7: the tone is the studio spec furnitureTone (newsroom on light, ops desk and virtual set on dark)', () => {
+	const spans = episodeSpans(sb, tl, FPS);
+	const {staged, planned} = stagedFor(spans, false);
+	assert.equal((placementAt(sb, staged, planned, spans[1].from + 5, false) as FurniturePlacement).tone, 'onDark');
+	assert.equal((placementAt(sb, staged, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onLight');
+	const vs = {...staged, scenes: staged.scenes.map((g) => ({...g, studio: 'virtualset' as StudioId}))};
+	assert.equal((placementAt(sb, vs, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onDark');
 });
 
 test('podcast mode, slot-less cameras and frames past the end draw no furniture', () => {

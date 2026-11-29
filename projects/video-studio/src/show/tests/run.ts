@@ -16,3 +16,6 @@ import './studio-opsroom.test.ts';
 import './studio-contract.test.ts';
 import './studio-plan.test.ts';
 import './studio-lint.test.ts';
+import './studio-review.test.ts';
+import './studio-repair.test.ts';
+import './studio-repair2.test.ts';

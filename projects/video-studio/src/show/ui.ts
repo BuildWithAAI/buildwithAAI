@@ -18,6 +18,7 @@ export const EN_SHOW_UI: ShowUiLabels = {
 	oneFix: "Zoo's One Fix",
 	scamOfTheWeek: 'Scam of the Week',
 	howItWorks: 'How it works',
+	howItWillWork: 'How it will work',
 	tell: 'The tell',
 	fix: 'The fix',
 	correction: 'Correction',

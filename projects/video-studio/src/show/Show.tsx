@@ -27,7 +27,7 @@ import {loadLangFonts} from '../episode/i18n/fonts';
 import {EASE} from '../episode/motion';
 import {G} from './graphics/theme';
 import {ReviewBadges} from './graphics/parts';
-import {REVIEW_POS} from './layout/boxes';
+import {REVIEW_NEWS, REVIEW_POS} from './layout/boxes';
 import {FRAME} from './layout/shots';
 import {captionPages, ShowCaptions} from './captions/ShowCaptions';
 import type {SceneCtx} from './scenes/common';
@@ -124,9 +124,13 @@ const ShowBody: React.FC<{r: ResolvedShow; channelName: string | null}> = ({r, c
 					</Sequence>
 				);
 			})}
-			{staged.news ? <FurnitureLayer sb={sb} staged={staged} planned={plan.scenes} captions={r.captions} drawSegmentTag={false} /> : null}
+			{staged.news ? <FurnitureLayer sb={sb} staged={staged} planned={plan.scenes} captions={r.captions} /> : null}
 			{r.captions ? <ShowCaptions pages={pages} format={format} lang={sb.lang} spans={lanes ? spans : undefined} lanes={lanes} /> : null}
-			<ReviewBadges items={review} right={REVIEW_POS[format].right} bottom={REVIEW_POS[format].bottom} frameWidth={width} />
+			{staged.news ? (
+				<ReviewBadges items={review} right={REVIEW_NEWS[format].right} bottom={REVIEW_NEWS[format].bottom} frameWidth={width} row={REVIEW_NEWS[format].row} />
+			) : (
+				<ReviewBadges items={review} right={REVIEW_POS[format].right} bottom={REVIEW_POS[format].bottom} frameWidth={width} />
+			)}
 			{r.narration && format === 'landscape' ? <Html5Audio src={staticFile(r.narration)} name="narration" /> : null}
 			{r.narration && format === 'vertical'
 				? spans.map((s) => (

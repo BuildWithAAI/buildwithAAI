@@ -8,7 +8,7 @@ import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {DiagramKind, Lang} from '../types';
 import {Arrow, DiagramIcon} from './icons';
-import {layoutDiagram, type Box} from './layout';
+import {layoutDiagram, NODE_GROW as GROW, NODE_LABEL_DELAY, type Box} from './layout';
 import {FitText, t} from '../graphics/text';
 import {G} from '../graphics/theme';
 import {EASE, track} from '../../episode/motion';
@@ -21,12 +21,13 @@ export type DiagramProps = {
 	box: Box;
 	orientation: 'row' | 'column';
 	lang: Lang;
+	/** Grey slots where later nodes will land (podcast); news draws none, so a card never reads as still loading. */
+	slots?: boolean;
 };
 
-const GROW = 8;
 const DRAW = 10;
 
-export const Diagram: React.FC<DiagramProps> = ({kinds, labels, links, reveals, box, orientation, lang}) => {
+export const Diagram: React.FC<DiagramProps> = ({kinds, labels, links, reveals, box, orientation, lang, slots = true}) => {
 	const frame = useCurrentFrame();
 	const L = layoutDiagram(kinds.length, box, orientation);
 	const row = orientation === 'row';
@@ -41,7 +42,7 @@ export const Diagram: React.FC<DiagramProps> = ({kinds, labels, links, reveals, 
 				})}
 				{/* slots: where the nodes will land, so the card shows the shape of the story before each part is named */}
 				{L.nodes.map((nd, i) =>
-					frame < (reveals[i] ?? 0) + GROW ? <rect key={`s${i}`} x={nd.icon.x} y={nd.icon.y} width={nd.icon.w} height={nd.icon.h} rx={nd.icon.w * 0.16} fill={G.shadow} /> : null,
+					slots && frame < (reveals[i] ?? 0) + GROW ? <rect key={`s${i}`} x={nd.icon.x} y={nd.icon.y} width={nd.icon.w} height={nd.icon.h} rx={nd.icon.w * 0.16} fill={G.shadow} /> : null,
 				)}
 				{L.nodes.map((nd, i) => {
 					const g = track(frame, [[reveals[i] ?? 0, 0], [(reveals[i] ?? 0) + GROW, 1]], EASE.decel);
@@ -56,7 +57,7 @@ export const Diagram: React.FC<DiagramProps> = ({kinds, labels, links, reveals, 
 				})}
 			</svg>
 			{L.nodes.map((nd, i) => {
-				const p = track(frame, [[(reveals[i] ?? 0) + 3, 0], [(reveals[i] ?? 0) + 3 + GROW, 1]], EASE.decel);
+				const p = track(frame, [[(reveals[i] ?? 0) + NODE_LABEL_DELAY, 0], [(reveals[i] ?? 0) + NODE_LABEL_DELAY + GROW, 1]], EASE.decel);
 				if (p <= 0 || !labels[i]) return null;
 				return (
 					<div key={`l${i}`} style={{position: 'absolute', inset: 0, clipPath: p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`}}>

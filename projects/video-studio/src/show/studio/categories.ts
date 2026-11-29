@@ -5,18 +5,22 @@
  *  - Tag words name the kind of story, never a verdict (D15): a `rug` is an INCIDENT, not SCAM WATCH, because its
  *    sources may call it alleged.
  *  - Courts and launch art only for final stages: a missing or unknown stage counts as the least final, so
- *    regulation, enforcement and launch fall back to `neutral` (§3 "Stage", Q4).
+ *    enforcement and launch fall back to `neutral` (§3 "Stage", Q4).
+ *  - The courthouse and gavel say a court ruled (standards review, repair round 2): only an enforcement story at
+ *    `decided` gets them. A settlement (no ruling) and every regulation story (a rule passed by a legislature is not
+ *    a ruling) get the plain wall until a drawing of their own exists (owner question Q4).
  *  - No market imagery in any studio: trading and listing stories are `launch` or `company`.
  */
 import {HOME_STUDIO, HOME_TOPIC, STORY_STAGES, type CategoryDefault, type StoryCategory, type StoryStage, type TagLabelKey, type TopicId} from './types.ts';
 
 export const CATEGORY_DEFAULTS: Record<StoryCategory, CategoryDefault> = {
-	hack: {studio: 'opsroom', topic: 'hack', tag: 'tagHack', drawn: true},
+	// the open vault says funds were taken: an alleged incident (an alleged rug, a disputed vote) gets the plain wall
+	hack: {studio: 'opsroom', topic: 'hack', tag: 'tagHack', drawn: true, notFinalStages: ['alleged']},
 	scam: {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', drawn: false},
 	'ai-security': {studio: 'opsroom', topic: 'neutral', tag: 'tagAiSecurity', drawn: false},
 	'opsec-tip': {studio: 'virtualset', topic: 'opsec', tag: 'tagOpsecTip', drawn: true},
-	regulation: {studio: 'newsroom', topic: 'courts', tag: 'tagRegulation', drawn: true, finalStages: ['passed', 'in-force']},
-	enforcement: {studio: 'newsroom', topic: 'courts', tag: 'tagEnforcement', drawn: true, finalStages: ['decided', 'settled']},
+	regulation: {studio: 'newsroom', topic: HOME_TOPIC, tag: 'tagRegulation', drawn: true},
+	enforcement: {studio: 'newsroom', topic: 'courts', tag: 'tagEnforcement', drawn: true, finalStages: ['decided']},
 	launch: {studio: 'virtualset', topic: 'launch', tag: 'tagLaunch', drawn: true, finalStages: ['announced', 'live']},
 	company: {studio: 'newsroom', topic: 'neutral', tag: 'tagCompany', drawn: false},
 	correction: {studio: 'newsroom', topic: 'neutral', tag: 'tagCorrection', drawn: false},
@@ -76,6 +80,7 @@ export const isStoryStage = (s: unknown): s is StoryStage => typeof s === 'strin
 export const topicFor = (c: StoryCategory, stage?: string): TopicId => {
 	const d = CATEGORY_DEFAULTS[c];
 	if (!d.drawn) return HOME_TOPIC;
+	if (d.notFinalStages && isStoryStage(stage) && d.notFinalStages.includes(stage)) return HOME_TOPIC;
 	if (!d.finalStages) return d.topic;
 	return isStoryStage(stage) && d.finalStages.includes(stage) ? d.topic : HOME_TOPIC;
 };

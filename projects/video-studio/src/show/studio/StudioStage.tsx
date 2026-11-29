@@ -13,6 +13,8 @@ import {FRAME} from '../layout/shots';
 import type {BadgerState, ZooState} from '../perf/state';
 import type {SetFrame, StudioLayers} from './types';
 import {Cast} from './Cast';
+import {G} from '../graphics/theme';
+import {WIPE_BAR_W} from './wipe';
 
 /** The push-in an Overlay must apply: factor k about `anchor` (screen px). */
 export type Push = {anchor: {x: number; y: number}; k: number};
@@ -26,9 +28,11 @@ export type StudioStageProps = {
 	badger: BadgerState | null;
 	/** Push-in factor at this frame (1 = none). */
 	push: number;
+	/** News backdrop wipe: the bar's left edge (screen px), drawn over the backdrop and behind the hosts; null: none. */
+	wipeBarX?: number | null;
 };
 
-export const StudioStage: React.FC<StudioStageProps> = ({layers: L, set, zoo, badger, push}) => {
+export const StudioStage: React.FC<StudioStageProps> = ({layers: L, set, zoo, badger, push, wipeBarX = null}) => {
 	const {cam} = set;
 	const podcast = cam.studio === 'podcast';
 	if (cam.full) {
@@ -47,6 +51,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({layers: L, set, zoo, ba
 			<svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{position: 'absolute', left: 0, top: 0}}>
 				<g transform={outer}>
 					<L.Back {...set} />
+					{wipeBarX !== null ? <rect x={wipeBarX} y={0} width={WIPE_BAR_W} height={height} fill={G.slate} /> : null}
 					<Cast cam={cam} zoo={zoo} badger={badger} breathFrame={set.frame} />
 					<L.Front {...set} />
 				</g>

@@ -15,6 +15,7 @@ import {BADGER_HEAD, STAGE, ZOO_HEAD} from '../layout/stage.ts';
 import {BASE_SHOT} from '../perf/plan.ts';
 import {checkBoxes, checkCamera, checkSlots, lowerThirdEnvelope, slotItems, segmentTagBox, developingRightBox, tokenLightness, type Labeled} from '../studio/checks.ts';
 import {TOPIC_IDS, ZOO_SINGLE_SIDE, type CameraSlots, type CameraSpec, type TopicId} from '../studio/types.ts';
+import {SETS} from '../studios/virtualset/backdrops/neutralCity.ts';
 import {deskSurfaceBottom, FRAMES_HERO, PUSH, SLOT_CHANGES, torsoProblems, virtualsetSpec as spec, vsCamera} from '../studios/virtualset/spec.ts';
 import {CAMS, CAM_IDS} from '../studios/virtualset/cameras.ts';
 import {WALLS} from '../studios/virtualset/walls.ts';
@@ -181,7 +182,7 @@ test('virtualset: boxes are the podcast objects where the side holds, mirrored w
 	assert.deepEqual(spec.boxes('landscape', 'headline', anchorR), {card: {x: 1000, y: 138, w: 824, h: 598}, source: {x: 1000, y: 748, w: 824, h: 44}, from: 'right'});
 	assert.deepEqual(spec.boxes('landscape', 'badgerRedFlag', spec.camera('landscape', 'badgerR', ctx)), {card: {x: 1190, y: 138, w: 634, h: 700}, source: {x: 1190, y: 850, w: 634, h: 44}, from: 'right'});
 	assert.equal(spec.boxes('landscape', 'outroEndScreen', spec.camera('landscape', 'wideL', ctx)), L.outroEndScreen);
-	assert.equal(spec.boxes('landscape', 'coldOpen', spec.camera('landscape', 'wide', ctx)), L.coldOpen);
+	assert.deepEqual(spec.boxes('landscape', 'coldOpen', spec.camera('landscape', 'wide', ctx)), {card: {x: 1264, y: 930, w: 560, h: 72}, source: null, from: 'right'});
 	assert.equal(spec.boxes('landscape', 'sources', spec.camera('landscape', 'none', ctx)), L.sources);
 	const short = spec.camera('vertical', 'badger', ctx);
 	const red: SegmentBoxes = spec.boxes('vertical', 'badgerRedFlag', short);
@@ -252,7 +253,8 @@ const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: 
 	Object.fromEntries((['landscape', 'vertical'] as Format[]).flatMap((f) => spec.cameras(f).map((c) => [`${f}/${c.intent}:${c.id}`, spec.slots(f, c)])));
 
 test('virtualset: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
-	const two = (maxW: number) => ({lowerThird: lt(96, 1026, 'bottom', 1196, 'left', 1196), tagRow: row(1824, 54, maxW, 'right'), tagRowCaptioned: row(1824, 54, maxW, 'right'), developingRight: null, segmentTag: null, captions: LANE_L});
+	// repair round 1: the uncaptioned tag row on the desk band, bottom left, as on anchor and badger (the kicker moves right)
+	const two = (maxW: number) => ({lowerThird: lt(96, 1026, 'bottom', 1196, 'left', 1196), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(1824, 54, maxW, 'right'), developingRight: null, segmentTag: null, captions: LANE_L});
 	const anchor = {lowerThird: lt(96, 1026, 'bottom', 880, 'left', 880), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(96, 784, 880, 'left', 'up'), developingRight: null, segmentTag: seg(1000, 54, 824), captions: LANE_L};
 	const badger = {lowerThird: null, tagRow: row(96, 922, 1000, 'left', 'up'), tagRowCaptioned: row(96, 784, 1000, 'left', 'up'), developingRight: null, segmentTag: seg(1190, 54, 634), captions: LANE_L};
 	const lane = {x: 130, y: 1312, w: 820, h: 188};
@@ -273,5 +275,14 @@ test('virtualset: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and
 		'vertical/badger:short': short,
 		'vertical/none:full': {...short, lowerThird: null},
 	});
-	assert.equal(SLOT_CHANGES.length, 4);
+	assert.equal(SLOT_CHANGES.length, 5);
+});
+
+test('virtualset neutral city: no three neighbouring towers step one way (a rising run reads as a bar chart)', () => {
+	for (const [set, towers] of Object.entries(SETS)) {
+		for (let i = 0; i + 2 < towers.length; i++) {
+			const [a, b, c] = [towers[i].h, towers[i + 1].h, towers[i + 2].h];
+			assert.ok(!((a < b && b < c) || (a > b && b > c)), `set ${set}: towers ${i}-${i + 2} run ${a}, ${b}, ${c}`);
+		}
+	}
 });

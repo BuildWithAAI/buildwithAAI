@@ -6,7 +6,7 @@
 import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {Lang} from '../types';
-import {G, OUTLINE, R} from './theme';
+import {ENTER_FRAMES, G, OUTLINE, R} from './theme';
 import {FitText, t, useFit} from './text';
 import {fontFor} from '../../episode/i18n/fonts';
 import {EASE} from '../../episode/motion';
@@ -14,7 +14,7 @@ import {EASE} from '../../episode/motion';
 export type Box = {x: number; y: number; w: number; h: number};
 
 /** Entry progress (0..1) of a graphic that starts entering at frame `at` (decelerate: UI entering, ART_GUIDE MO2). */
-export const enter = (frame: number, at: number, len = 10): number => (frame < at ? 0 : frame >= at + len ? 1 : EASE.decel((frame - at) / len));
+export const enter = (frame: number, at: number, len = ENTER_FRAMES): number => (frame < at ? 0 : frame >= at + len ? 1 : EASE.decel((frame - at) / len));
 
 export type From = 'left' | 'right' | 'top' | 'bottom';
 
@@ -22,7 +22,7 @@ export type From = 'left' | 'right' | 'top' | 'bottom';
  * Slides its content in from just outside the frame edge on `from` (no opacity: P1/CV1). `box` is where the content
  * rests; `frameSize` the composition size.
  */
-export const Enter: React.FC<{at: number; from: From; box: Box; frameSize: {width: number; height: number}; len?: number; children: React.ReactNode}> = ({at, from, box, frameSize, len = 10, children}) => {
+export const Enter: React.FC<{at: number; from: From; box: Box; frameSize: {width: number; height: number}; len?: number; children: React.ReactNode}> = ({at, from, box, frameSize, len = ENTER_FRAMES, children}) => {
 	const frame = useCurrentFrame();
 	const p = enter(frame, at, len);
 	if (p <= 0) return null;
@@ -115,7 +115,17 @@ export const SourceLine: React.FC<{label: string; publishers: string[]; box: Box
 };
 
 /** Review badges: never part of a published video (a mock timeline, a dev fixture or an unreviewed translation). */
-export const ReviewBadges: React.FC<{items: string[]; right: number; bottom: number; frameWidth: number}> = ({items, right, bottom, frameWidth}) => (
+export const ReviewBadges: React.FC<{items: string[]; right: number; bottom: number; frameWidth: number; row?: boolean}> = ({items, right, bottom, frameWidth, row = false}) =>
+	row ? (
+		// one row from the right edge, right to left (news studios: the band under SAFE)
+		<div style={{position: 'absolute', right: frameWidth - right, top: bottom - 44, display: 'flex', flexDirection: 'row-reverse', gap: 12}}>
+			{items.map((label) => (
+				<div key={label} data-badge="review" style={{height: 44, lineHeight: '44px', padding: '0 16px', backgroundColor: G.ink, color: G.onDark, borderRadius: R.m, fontFamily: 'Inter', fontWeight: 800, fontSize: 24, whiteSpace: 'nowrap'}}>
+					{label}
+				</div>
+			))}
+		</div>
+	) : (
 	<>
 		{items.map((label, i) => (
 			<div
@@ -141,7 +151,7 @@ export const ReviewBadges: React.FC<{items: string[]; right: number; bottom: num
 			</div>
 		))}
 	</>
-);
+	);
 
 /** A slate header strip inside a card (the segment's own title). */
 export const CardHeader: React.FC<{text: string; box: Box; lang: Lang}> = ({text, box, lang}) => (

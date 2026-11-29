@@ -98,3 +98,24 @@ export const FitText: React.FC<{
 
 /** Height a fitted block will take (for stacking blocks in a column). */
 export const useFitHeight = (text: string, spec: TextSpec, lang: Lang, w: number, h: number, what: string): number => useFit(text, spec, lang, w, h, what).height;
+
+/**
+ * One size for a set of texts (a column of names): the largest size at which every text fits its box under `spec`.
+ * Throws like useFit when one cannot fit even at the floor.
+ */
+export const useCommonSize = (texts: string[], spec: TextSpec, lang: Lang, w: number, h: number, what: string): number => {
+	const font = fontFor(lang, spec.role, spec.weight);
+	const key = texts.join('\u0000');
+	return useMemo(() => {
+		const measure = measureFor(font);
+		let size = spec.maxSize;
+		for (const text of texts) {
+			const s = prepText(text, spec, lang);
+			const r = fitText(s, {maxWidth: w, maxHeight: h, maxSize: spec.maxSize, minSize: spec.minSize, maxLines: spec.maxLines, lineHeight: spec.lineHeight * lineFactor(lang), unspaced: UNSPACED.has(lang), lang, balance: spec.balance}, measure);
+			if (r.overflow) throw new Error(`${what}: text does not fit its ${Math.round(w)}x${Math.round(h)} px box even at ${spec.minSize} px: "${s.slice(0, 120)}". Shorten it in the storyboard.`);
+			size = Math.min(size, r.fontSize);
+		}
+		return size;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [key, lang, w, h, spec.maxSize, spec.minSize, spec.maxLines, spec.lineHeight, spec.uppercase, spec.balance, font.fontFamily, font.fontWeight, what]);
+};

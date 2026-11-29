@@ -133,8 +133,12 @@ const RED_FLAG: SegmentBoxes = {card: {x: 1190, y: 138, w: 634, h: 700}, source:
 /** Vertical red flag on the substituted two-shot: V_TWO and its source (V_BADGER would reach Zoo's clear zone). */
 const V_RED_FLAG: SegmentBoxes = {card: V.headline.card, source: V.headline.source, from: 'top'};
 
+/** The two-shots' cold-open kicker (and sign-off button chip) bottom right: the tag row holds the desk band's left. */
+export const KICKER_RIGHT: SegmentBoxes = {card: {x: 1264, y: 930, w: 560, h: 72}, source: null, from: 'right'};
+
 const vsBoxes = (format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxes => {
 	if (format === 'vertical') return !cam.full && seg === 'badgerRedFlag' ? V_RED_FLAG : V[seg];
+	if ((cam.id === 'wide' || cam.id === 'two') && seg === 'coldOpen') return KICKER_RIGHT;
 	if (cam.id === 'anchor') {
 		if (seg === 'headline') return METER;
 		// the podcast draws these left of a zooR Zoo; here Zoo is on the left, so they move right
@@ -162,6 +166,7 @@ export const SLOT_CHANGES = [
 	'wide tagRow.maxW 900 -> 880 (Zoo clear zone)',
 	'wide/two segmentTag -> null (never drawn on a two-shot; Zoo clear zone)',
 	'short lowerThird source right 440 -> left 972 (the source tier must hold a 40-character publisher)',
+	'wide/two tagRow {1824, 54, right} -> {96, 922, left, stack up} and the kicker to the right {1264, 930} (repair round 1: one tag place on the desk band, as anchor and badger)',
 ] as const;
 
 const LANE_L = CAPTION_LANE.landscape;
@@ -170,7 +175,7 @@ const LANE_V = CAPTION_LANE.vertical;
 const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 	wide: {
 		lowerThird: {x: 96, y: 1026, edge: 'bottom', maxW: 1196, sourceAlign: 'left', sourceMaxW: 1196},
-		tagRow: {x: 1824, y: 54, maxW: 880, align: 'right'},
+		tagRow: {x: 96, y: 922, maxW: 880, align: 'left', stack: 'up'},
 		tagRowCaptioned: {x: 1824, y: 54, maxW: 880, align: 'right'},
 		developingRight: null,
 		segmentTag: null,
@@ -178,7 +183,7 @@ const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 	},
 	two: {
 		lowerThird: {x: 96, y: 1026, edge: 'bottom', maxW: 1196, sourceAlign: 'left', sourceMaxW: 1196},
-		tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'},
+		tagRow: {x: 96, y: 922, maxW: 880, align: 'left', stack: 'up'},
 		tagRowCaptioned: {x: 1824, y: 54, maxW: 900, align: 'right'},
 		developingRight: null,
 		segmentTag: null,

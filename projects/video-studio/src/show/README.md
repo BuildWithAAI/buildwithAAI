@@ -142,7 +142,7 @@ storyboard, is mock outside `_dev`, or is not voiced with im_nicola.
 
 ## Weekly broadcast and crypto-news stories (2026-11-29)
 
-The weekly broadcast is a `ShowEpisode` storyboard with the existing segments and no `shorts` key (`news.format: weekly-roundup`, `news.stories` for the claim gate; the validator ignores both). A crypto-news story uses a `headline` scene without `loss` or `rekt` (no Rekt Meter, no tag) and `desk` scenes; there is no diagram icon for regulators, courts or companies yet. `news.developing` still draws one badge on every frame: a developing story in a broadcast keeps "developing" in the title and every thumbnail. One test pins this (`tests/validate.test.ts`, the weekly broadcast). No set or layout code changed.
+The weekly broadcast is a `ShowEpisode` storyboard with the existing segments and no `shorts` key (`news.format: weekly-roundup`, `news.stories` for the claim gate; outside news mode the validator ignores both). A crypto-news story uses a `headline` scene without `loss` or `rekt` (no Rekt Meter, no tag) and `desk` scenes; there is no diagram icon for regulators, courts or companies yet. Outside news mode (no `news.categories`) `news.developing` still draws one badge on every frame: a developing story in a broadcast keeps "developing" in the title and every thumbnail. One test pins this (`tests/validate.test.ts`, the weekly broadcast), and outside news mode no set or layout code changed. In news mode (next section) stories are validated (`stories.scene`, `stories.overlap`) and DEVELOPING is per story (D18).
 
 ## News studios (wired 2026-11-29)
 
@@ -168,3 +168,37 @@ the podcast set, the plan equals the pre-studio snapshots and the 173-frame pixe
 - Tests: `tests/studio-*.test.ts` and `tests/furniture.test.ts`, all in `tests/run.ts`; `dev/planSnapshot.ts --check`
   compares podcast plans with the T0 snapshots.
 - The pipeline does not write `news.categories` yet, so generated storyboards still render on the podcast set.
+- Repair round 1 (after the art, standards and engineering reviews of the demo):
+  - The review badges (DEV FIXTURE, SILENT PREVIEW, MACHINE TRANSLATION) sit in one row under the safe area in news
+    mode (`layout/boxes.ts` `REVIEW_NEWS`), so they never cover "as of" or a source line (`tests/studio-review.test.ts`).
+  - The story picture stays up until a card has landed over it, then goes; the cold-open kicker never hides it. A
+    studio change that would jump Zoo across the frame opens on the new studio's two-shot while the picture holds
+    (`perf/plan.ts` `heroCoveredFrom`, `openingCam`). The plain wall is not held before a card.
+  - One tag place per studio on the desk band (newsroom and virtual set bottom left, the kicker moved right; ops desk
+    bottom right except Badger's close-up). A desk scene with only `onScreen.button` (the writer's cta) draws a
+    button chip in news mode. Name plates drop when a furniture row would cover them (`StudioSpec.signBoxes`).
+  - Staging: a Short's unlisted head or tail scene has no topic tag (only a beat borrows the lead story's); an
+    all-full-frame story keeps the studio but takes its own backdrop; a correction is never part of a story (CORRECTION,
+    never DEVELOPING); a `hack` story at stage `alleged` gets the plain wall. An arrest or charge after a hack is a
+    separate `enforcement` incident (stage `alleged` until decided, so the plain wall), filed by the writer; the renderer sees only categories and stages.
+  - The explainer's label follows the story: "How it worked" for incidents, "How it will work" for a launch that is
+    not live, else "How it works" (showUi `howItWillWork`, `howItWorks`); segment names over 24 characters are refused
+    in news mode (`segment.long`, the T5b probe measures every segment slot in en and es).
+- Repair round 2 (`tests/studio-repair2.test.ts`):
+  - No news card lands empty: its first node, bullet or row comes with it (`plan.ts` `firstItemWithCard`); a
+    full-frame news card is there from the scene's first frame (`staticCard`). A card's source line rides in on the
+    card's slide; a Rekt Meter under a lower third with the same source draws no second source line.
+  - Short cards slide in from the right at their resting height (`cardEntrySide`), never through the header row. A
+    render's first headline plate is up at frame 0.
+  - A backdrop change inside one studio swaps the whole picture at `WIPE_SWAP` behind a slate bar that crosses the
+    frame in `WIPE_BAR_FRAMES` (`studio/wipe.ts`); the outgoing tag stays until the swap (`furniture/rules.ts`
+    `tagKeyAt`). `WIPE_FRAMES` stays the hold allowance.
+  - The courthouse only for an `enforcement` story at `decided`; `regulation` and a settlement get the plain wall.
+  - A desk card under the same title and sources as the desk scene before it keeps that scene's bullets
+    (`carriedBullets`). A correction shows "Correct" within 30 frames of its card.
+  - Validation: `neededLabels` covers every Short's staging; `button.long` (BUTTON_MAX_CHARS, probed in T5b).
+- Dev tools: the demo fixture `dev/fixtures/news-studios-demo/` (made-up stories, `_dev` channel);
+  `dev/newsChecks.ts` (T9 DOM check of every news rule on rendered frames, plan warnings, review-badge overlap, a
+  card's source line only with its card's content; writes to `<tmpdir>/news-checks/<slug>` unless `--out`;
+  `--selftest` proves each rule with a planted defect); `dev/furnitureProbe.ts` (T5b widths); `ShowStudioProbe`
+  stills (`dev/Probe.tsx`); `dev/contactSheet.ts --by-studio` and `--probes`.

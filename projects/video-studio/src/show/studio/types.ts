@@ -48,6 +48,10 @@ export type StoryStage = (typeof STORY_STAGES)[number];
 export type TagLabelKey = 'tagHack' | 'tagScam' | 'tagAiSecurity' | 'tagOpsecTip' | 'tagRegulation' | 'tagEnforcement' | 'tagLaunch' | 'tagCompany' | 'tagCorrection';
 /** Tag labels longer than this (English default or a showUi override) raise `tag.long`; §6.3's tag-row widths assume it. */
 export const TAG_MAX_CHARS = 12;
+/** News segment names (showUi rektMeter, howItWorked, ...) are probed (T5b) and validated to this length (segment.long). */
+export const SEGMENT_MAX_CHARS = 24;
+/** News mode: the sign-off button's text (onScreen.button) is probed (T5b) and validated to this length (button.long). */
+export const BUTTON_MAX_CHARS = 16;
 /** News mode: a headline title over this many characters raises `headline.long` (it may need two lines at the floor). */
 export const HEADLINE_LONG_CHARS = 70;
 /** News mode, landscape: more than `max` studio changes starting inside any `windowSec` window raises `staging.changes`. */
@@ -58,7 +62,8 @@ export const STUDIO_CHANGES = {max: 2, windowSec: 60} as const;
  * `finalStages` is absent); a story whose stage is not in `finalStages` gets `neutral`. `drawn` false: the category
  * has no art of its own yet (`staging.fallbackBackdrop`), so `topic` is `neutral`.
  */
-export type CategoryDefault = {studio: NewsStudioId; topic: TopicId; tag: TagLabelKey | null; drawn: boolean; finalStages?: readonly StoryStage[]};
+/** finalStages: the art only at these stages; notFinalStages: never at these (the art otherwise). */
+export type CategoryDefault = {studio: NewsStudioId; topic: TopicId; tag: TagLabelKey | null; drawn: boolean; finalStages?: readonly StoryStage[]; notFinalStages?: readonly StoryStage[]};
 // categories.ts: export const CATEGORY_DEFAULTS: Record<StoryCategory, CategoryDefault>  (the §3 table)
 // categories.ts: export const categoryFromIncident = (i: {lane?: string; type?: string; category?: string}): StoryCategory
 // categories.ts: export const topicFor = (c: StoryCategory, stage?: string): TopicId
@@ -123,6 +128,8 @@ export type StudioSpec = {
 	boxes(format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxes; // podcast: SEGMENT_BOXES[format][seg] BY REFERENCE
 	slots(format: Format, cam: CameraSpec): CameraSlots | null; // podcast: null (HeaderRow as today)
 	captionBand(format: Format, cam: CameraSpec): Box; // podcast: CAPTION_BAND[format] BY REFERENCE
+	/** The desk signs (hosts' name plates) this camera shows, screen px; none when absent. */
+	signBoxes?(format: Format, cam: CameraSpec): Box[];
 	/** The look's own geometry checks, moved without their furniture rules. [] = clean. */
 	problems(format: Format, cam: CameraSpec, topic: TopicId): string[];
 };
@@ -141,6 +148,8 @@ export type SetFrame = {
 	 */
 	deskSigns: boolean;
 	frame: number; // global frame
+	/** News: this scene's card has started to enter (the ops desk darkens the monitor column beside it). */
+	cardUp?: boolean;
 	channelName: string | null;
 	lang: string;
 };

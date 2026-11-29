@@ -28,3 +28,5 @@ export const G = {
 /** House line and corner scale at 1080p (SL4, SL12). */
 export const OUTLINE = 4;
 export const R = {s: 4, m: 8, l: 16} as const;
+/** Frames a card takes to slide in (parts.tsx enter/Enter); the plan's card timing reads the same constant. */
+export const ENTER_FRAMES = 10;

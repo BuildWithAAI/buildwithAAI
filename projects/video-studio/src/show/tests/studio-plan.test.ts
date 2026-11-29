@@ -117,7 +117,7 @@ test('news: the glance sign follows the camera graphic side; a Badger single get
 	assert.equal(opsDesk.cam.studio, 'opsroom');
 	assert.equal(opsDesk.cam.graphic, 'left');
 	assert.deepEqual(cardGlances(ops, 'st1b').map((g) => g.lookX), [-0.8]);
-	const nr = planNews(weeklyLike([{id: 'g-example-court', category: 'regulation', stage: 'passed'}]), {def: 150});
+	const nr = planNews(weeklyLike([{id: 'g-example-court', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	const nrDesk = sceneOf(nr, 'st1b');
 	assert.equal(nrDesk.cam.studio, 'newsroom');
 	assert.equal(nrDesk.cam.graphic, 'right');
@@ -176,8 +176,8 @@ test('news: Zoo points only where the camera has point; elsewhere he glances', (
 test('news: held cards enter at 36, at 48 after a wipe, and Zoo looks when they enter', () => {
 	// newsroom: a courts story, then a neutral one in the same studio (a backdrop wipe on its first scene)
 	const sb = weeklyLike([
-		{id: 'g-example-court', category: 'regulation', stage: 'passed', rekt: true},
-		{id: 'g-example-co', category: 'company', rekt: true},
+		{id: 'g-example-court', category: 'enforcement', stage: 'decided', rekt: true},
+		{id: 'g-example-co', category: 'company', rekt: true, backdrop: 'opsec'},
 	]);
 	const p = planNews(sb, {frames: {st1h: 81, st2h: 93}, def: 150});
 	const a = sceneOf(p, 'st1h');
@@ -194,25 +194,28 @@ test('news: held cards enter at 36, at 48 after a wipe, and Zoo looks when they 
 	// a scene too short to hold for 36: the card still stays up CARD_MIN_UP (45) frames
 	const short = planNews(sb, {frames: {st1h: 60}, def: 150});
 	assert.equal(sceneOf(short, 'st1h').cardEnterAt, 15);
-	// desk items follow the held card (10 + 4 i after it)
+	// desk items after the first follow the held card (10 + 4 i after it)
 	const desk = sceneOf(p, 'st1a');
 	assert.equal(desk.cardEnterAt, null, 'the rekt headline was the story\'s first card scene');
-	const p2 = planNews(weeklyLike([{id: 'g-example-court', category: 'regulation', stage: 'passed'}]), {def: 150});
+	const p2 = planNews(weeklyLike([{id: 'g-example-court', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	const d2 = sceneOf(p2, 'st1a');
 	assert.equal(d2.cardEnterAt, 36);
-	assert.deepEqual(d2.reveals.items.slice(0, 2).map((x) => x >= 46), [true, true]);
+	// repair round 2: the first bullet comes with the held card (never an empty card); the next ones follow it
+	assert.equal(d2.reveals.items[0], 36);
 	assert.ok(d2.reveals.items[1] >= 50);
 });
 
 test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, single-scene stories, framesHero only)', () => {
-	const p = planNews(weeklyLike([{id: 'g-example-court', category: 'regulation', stage: 'passed'}]), {def: 150});
+	const p = planNews(weeklyLike([{id: 'g-example-court', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	const held = (id: string) => sceneOf(p, id).cardEnterAt !== null;
 	assert.equal(sceneOf(p, 'st1h').hasCard, false);
 	assert.equal(held('st1a'), true, 'first card scene of the story');
 	assert.equal(held('st1b'), false, 'second card scene');
 	assert.equal(sceneOf(p, 'st1b').heroHidden, true);
 	assert.equal(held('fix'), true, 'R4 One Fix');
-	assert.equal(held('cor'), true, 'R4 correction');
+	// the correction is on the plain wall: there is no story picture to hold, so its card enters as authored
+	assert.equal(held('cor'), false, 'R4 correction on the neutral backdrop');
+	assert.equal(sceneOf(p, 'cor').staging.topic, 'neutral');
 	assert.equal(held('s02'), false, 'head scene');
 	assert.equal(held('src'), false, 'full frame');
 	assert.equal(sceneOf(p, 'src').heroHidden, true);
@@ -227,10 +230,11 @@ test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, sing
 				{incidentId: 'inc-x', sceneIds: ['h', 'rf', 'd']},
 			],
 			categories: {'g-one': 'company', 'inc-x': 'hack'},
+			staging: {'g-one': {backdrop: 'opsec'}},
 		},
 	);
 	const q = planNews(sb, {def: 150});
-	assert.equal(sceneOf(q, 'one').cardEnterAt, 36, 'the only scene of a single-scene story');
+	assert.equal(sceneOf(q, 'one').cardEnterAt, 48, 'the only scene of a single-scene story (after its wipe from the cold open)');
 	assert.equal(sceneOf(q, 'rf').cam.framesHero, false);
 	assert.equal(sceneOf(q, 'rf').cardEnterAt, null, 'opsroom badger does not frame the picture');
 	assert.equal(sceneOf(q, 'd').cardEnterAt, null, 'not the first card scene of its story');
@@ -247,7 +251,7 @@ test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, sing
 test('news: every story of a weekly shows its picture for at least 30 frames, in every studio', () => {
 	const stories = (studio: Story['studio']): Story[] => [
 		{id: 'inc-a', category: 'hack', studio, rekt: true, developing: true},
-		{id: 'g-b', category: 'regulation', stage: 'passed', studio},
+		{id: 'g-b', category: 'enforcement', stage: 'decided', studio},
 		{id: 'g-c', category: 'launch', stage: 'announced', studio},
 		{id: 'g-d', category: 'company', studio, backdrop: 'opsec'},
 	];
@@ -295,7 +299,7 @@ test('news: every story of a weekly shows its picture for at least 30 frames, in
 });
 
 test('news: pushAt is 1 on cameras at push 1 and on full frames; a pushed camera still pushes', () => {
-	const p = planNews(weeklyLike([HACK, {id: 'g-b', category: 'regulation', stage: 'passed'}]), {def: 150});
+	const p = planNews(weeklyLike([HACK, {id: 'g-b', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	let flat = 0;
 	p.scenes.forEach((s, k) => {
 		const sp = p.spans[k];
@@ -315,7 +319,7 @@ test('news: pushAt is 1 on cameras at push 1 and on full frames; a pushed camera
 });
 
 test('news: two plans of the same storyboard are identical', () => {
-	const sb = weeklyLike([{...HACK, rekt: true}, {id: 'g-b', category: 'regulation', stage: 'passed'}], {shorts: true});
+	const sb = weeklyLike([{...HACK, rekt: true}, {id: 'g-b', category: 'enforcement', stage: 'decided'}], {shorts: true});
 	assert.deepEqual(JSON.parse(JSON.stringify(planNews(sb, {def: 150}))), JSON.parse(JSON.stringify(planNews(sb, {def: 150}))));
 	assert.deepEqual(JSON.parse(JSON.stringify(planNews(sb, {format: 'vertical', shortId: 'short1'}))), JSON.parse(JSON.stringify(planNews(sb, {format: 'vertical', shortId: 'short1'}))));
 });

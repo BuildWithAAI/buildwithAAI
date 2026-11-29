@@ -20,11 +20,17 @@ import {openBrowser, renderStill, selectComposition} from '@remotion/renderer';
 import type {Format, Lang} from '../types.ts';
 import type {Box} from '../diagram/layout.ts';
 import type {CameraSlots, DevelopingText, FurnitureTone, NewsStudioId, StudioSpec} from '../studio/types.ts';
-import {NEWS_STUDIO_IDS, TAG_MAX_CHARS} from '../studio/types.ts';
+import {BUTTON_MAX_CHARS, NEWS_STUDIO_IDS, SEGMENT_MAX_CHARS, TAG_MAX_CHARS} from '../studio/types.ts';
+import {buttonChipBox} from '../perf/plan.ts';
+import {EN_SHOW_UI} from '../ui.ts';
+import type {ShowUiLabels} from '../types.ts';
 import {TAG_LABEL_EN} from '../studio/categories.ts';
 import {formatAsOf} from '../sources.ts';
-import {developingRightBox, lowerThirdEnvelope, tagRowEnvelope} from '../studio/checks.ts';
+import {developingRightBox, lowerThirdEnvelope, segmentTagBox, tagRowEnvelope} from '../studio/checks.ts';
 import type {ProbeCase} from './furnitureProbe.tsx';
+
+/** The segment names a news scene can show (segments.ts SEGMENT_SPECS tags plus the explainer's news wordings). */
+const SEGMENT_KEYS: Array<keyof ShowUiLabels> = ['rektMeter', 'howItWorked', 'howItWorks', 'howItWillWork', 'redFlag', 'oneFix', 'scamOfTheWeek', 'correction', 'sources'];
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..', '..');
@@ -46,7 +52,7 @@ const browserPath = (): string | null => {
 };
 
 // ---- the strings: made-up names only, each the longest of its kind
-type Words = {tags: string[]; developing: string; asOf: string; source: string; headline: string};
+type Words = {tags: string[]; developing: string; asOf: string; source: string; headline: string; segments: string[]};
 /** Spanish stand-ins for a dubbed storyboard's showUi (each tag within TAG_MAX_CHARS). */
 const ES_TAGS = ['INCIDENTE', 'ESTAFAS', 'SEGURIDAD IA', 'TIP OPSEC', 'REGULACIÓN', 'SANCIONES', 'LANZAMIENTOS', 'INDUSTRIA', 'CORRECCIÓN'];
 const longest = (xs: string[]): string => xs.reduce((a, b) => (b.length > a.length ? b : a));
@@ -59,6 +65,7 @@ const WORDS: Record<'en' | 'es', Words> = {
 		asOf: `as of ${longestAsOf('en')}`,
 		source: 'Source',
 		headline: 'FixtureSwap and Example Court settle the FixtureChain bridge disputes!', // 70 characters (headline.long bound)
+		segments: SEGMENT_KEYS.map((k) => EN_SHOW_UI[k]),
 	},
 	es: {
 		tags: ES_TAGS,
@@ -66,6 +73,8 @@ const WORDS: Record<'en' | 'es', Words> = {
 		asOf: `a fecha de ${longestAsOf('es')}`,
 		source: 'Fuente',
 		headline: 'FixtureSwap y Example Court cierran la disputa del puente FixtureChain', // 70 characters
+		// Spanish stand-ins for the segment names, plus one at the segment.long budget
+		segments: ['Medidor Rekt', 'Cómo funcionó', 'Cómo funciona', 'Cómo funcionará', 'Alerta roja de Badger', 'El único arreglo de Zoo', 'La estafa de la semana', 'Corrección', 'Fuentes', 'Señal de alarma de Badger'.slice(0, SEGMENT_MAX_CHARS)],
 	},
 };
 const PUBLISHERS = ['Example Wire International Security Desk', 'Example Ledger']; // the first is the 40-character stress name
@@ -78,7 +87,7 @@ type SlotSet = {studio: NewsStudioId; format: Format; camera: string; intents: s
 const isSpec = (v: unknown): v is StudioSpec => typeof v === 'object' && v !== null && typeof (v as StudioSpec).slots === 'function' && typeof (v as StudioSpec).cameras === 'function';
 
 /** A studio's slots (every camera of both formats) and tone, from its spec.ts. */
-const studioSlots = async (id: NewsStudioId): Promise<{sets: SlotSet[]; tone: FurnitureTone}> => {
+const studioSlots = async (id: NewsStudioId): Promise<{sets: SlotSet[]; tone: FurnitureTone; chips: Array<{format: Format; box: Box}>}> => {
 	const file = join(ROOT, 'src', 'show', 'studios', id, 'spec.ts');
 	const mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
 	const spec = Object.values(mod).find((v): v is StudioSpec => isSpec(v) && v.id === id);
@@ -98,7 +107,12 @@ const studioSlots = async (id: NewsStudioId): Promise<{sets: SlotSet[]; tone: Fu
 			byId.set(key, list);
 		}
 	const sets = [...byId.values()].flatMap((list) => (list.length > 1 ? list.map((x) => ({...x, camera: `${x.camera}.${x.intents.join('+')}`})) : list));
-	return {sets, tone: spec.furnitureTone};
+	// the sign-off chip: a desk scene with only a button, on the studio's establishing camera (plan.ts buttonChipBox)
+	const chips = (['landscape', 'vertical'] as Format[]).flatMap((format) => {
+		const box = buttonChipBox(format, spec.camera(format, format === 'landscape' ? 'wide' : 'two', {seg: 'desk', topic: 'neutral', hasCard: false}));
+		return box ? [{format, box}] : [];
+	});
+	return {sets, tone: spec.furnitureTone, chips};
 };
 
 /** R5: the end-screen camera (intent wideL) only ever shows the outro, which has no topic tag. */
@@ -116,6 +130,8 @@ const casesFor = (set: SlotSet, tone: FurnitureTone, lang: 'en' | 'es'): ProbeCa
 	const right = vertical && s.developingRight ? {developingRight: s.developingRight} : {};
 	const headline = {text: w.headline, publishers: PUBLISHERS};
 	out.push({...base, id: `${id}/tagRow`, tagRow: s.tagRow, ...right});
+	// the segment tag at its slot, with the language's longest segment name (validation keeps them to SEGMENT_MAX_CHARS)
+	if (s.segmentTag) out.push({...base, id: `${id}/segmentTag`, tag: null, developing: null, segment: {label: longest(w.segments), slot: s.segmentTag}});
 	if (!vertical && JSON.stringify(s.tagRowCaptioned) !== JSON.stringify(s.tagRow)) out.push({...base, id: `${id}/tagRowCaptioned`, tagRow: s.tagRowCaptioned});
 	if (s.lowerThird) out.push({...base, id: `${id}/lowerThird`, lowerThird: s.lowerThird, headline, ...(vertical ? {tag: null, developing: null} : {})});
 	// stress: a TAG_MAX_CHARS tag of the widest capital beside DEVELOPING, in each row and tag tier that carries a tag
@@ -129,13 +145,15 @@ const casesFor = (set: SlotSet, tone: FurnitureTone, lang: 'en' | 'es'): ProbeCa
 
 type Rect = {x: number; y: number; w: number; h: number};
 type M = {w: number | null; maxW: number} | null;
-type Measured = {id: string; lang: string; row: M; tier: M; plate: (NonNullable<M> & {h: number | null}) | null; source: M; developingRight: M; stacked: boolean; rects: Array<{kind: string; r: Rect}>};
+type Measured = {id: string; lang: string; row: M; tier: M; segment: M; plate: (NonNullable<M> & {h: number | null}) | null; source: M; developingRight: M; chip: M; stacked: boolean; rects: Array<{kind: string; r: Rect}>};
 
 /** The worst-case envelopes (T2's boxes) a case's elements must lie inside. */
 const envelopes = (c: ProbeCase, format: Format): Box[] => [
 	...(c.tagRow ? [tagRowEnvelope(format, c.tagRow)] : []),
 	...(c.developingRight ? [developingRightBox(format, c.developingRight)] : []),
 	...(c.lowerThird ? lowerThirdEnvelope(format, c.lowerThird).map((l) => l.box) : []),
+	...(c.segment ? [segmentTagBox(c.segment.slot)] : []),
+	...(c.chip ? [c.chip.box] : []),
 ];
 const within = (r: Rect, b: Box): boolean => r.x >= b.x - 0.5 && r.y >= b.y - 0.5 && r.x + r.w <= b.x + b.w + 0.5 && r.y + r.h <= b.y + b.h + 0.5;
 
@@ -145,13 +163,19 @@ const main = async () => {
 	mkdirSync(join(out, 'stills'), {recursive: true});
 	const sets: SlotSet[] = [];
 	const tones: Record<string, FurnitureTone> = {};
+	const chips: Array<{studio: NewsStudioId; format: Format; box: Box}> = [];
 	for (const id of NEWS_STUDIO_IDS) {
 		const landed = await studioSlots(id);
 		sets.push(...landed.sets);
 		tones[id] = landed.tone;
+		chips.push(...landed.chips.map((c) => ({studio: id, ...c})));
 	}
 	const cases: Record<Format, ProbeCase[]> = {landscape: [], vertical: []};
 	for (const set of sets) for (const lang of ['en', 'es'] as const) cases[set.format].push(...casesFor(set, tones[set.studio], lang));
+	// the sign-off chip at the button.long budget, in the widest capital (no language has a wider one-line button)
+	for (const c of chips)
+		for (const lang of ['en', 'es'] as const)
+			cases[c.format].push({id: `${c.studio}/${c.format}/chip`, format: c.format, lang, tone: tones[c.studio], tag: null, developing: null, sourceLabel: WORDS[lang].source, headline: null, chip: {text: 'W'.repeat(BUTTON_MAX_CHARS), box: c.box}});
 	const all = [...cases.landscape, ...cases.vertical];
 	const still = (c: ProbeCase) => join(out, 'stills', `${c.id.replace(/\//g, '_')}_${c.lang}.png`);
 	const names = all.map(still);
@@ -203,7 +227,7 @@ const main = async () => {
 			throws.push(`${r.c.id} ${r.c.lang}: ${msg}`);
 			continue;
 		}
-		const parts: Array<[string, M]> = [['tag row', r.m.row], ['tag tier', r.m.tier], ['headline plate', r.m.plate], ['source tier', r.m.source], ['developingRight', r.m.developingRight]];
+		const parts: Array<[string, M]> = [['segment tag', r.m.segment], ['tag row', r.m.row], ['tag tier', r.m.tier], ['headline plate', r.m.plate], ['source tier', r.m.source], ['developingRight', r.m.developingRight], ['button chip', r.m.chip]];
 		for (const [part, v] of parts) {
 			if (!v) continue;
 			const fits = v.w !== null && v.w <= v.maxW;

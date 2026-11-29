@@ -24,7 +24,7 @@ import {OpsIcon, type IconName} from './icons';
 import {Board, SplitBoard} from './backdrops/Board';
 import type {ChannelSign} from './backdrops/heroes';
 import {MOTIFS} from './motifs';
-import {DESK_TOP, type Layout} from './studio';
+import {DESK_TOP, PLATE, type Layout} from './studio';
 
 /** A wall monitor: slate housing, lit off-white screen, one icon. The housing is thicker at the foot. */
 export const SmallMonitor: React.FC<{r: Rect; icon: IconName}> = ({r, icon}) => {
@@ -55,6 +55,8 @@ export type WallProps = {
 	onAir: boolean;
 	/** A story graphic drawn on the main board in place of the picture (stage units). */
 	graphic?: React.ReactNode;
+	/** Monitor groups left dark (wall only): a card on that side covers most of them, so no piece of one peeks out. */
+	hidden?: ReadonlyArray<'L' | 'R' | 'R2' | 'top'>;
 };
 
 /** Where each group of monitors starts in the topic's motif list, so neighbouring monitors never repeat. */
@@ -69,7 +71,7 @@ const switchOrder = (monitors: Layout['monitors']): number[] => {
 };
 
 /** The wall behind the anchors: the studio wall, the main board and the small monitors. */
-export const MonitorWall: React.FC<WallProps> = ({layout, backdrop, heroHidden, sign, snap, onAir, graphic}) => {
+export const MonitorWall: React.FC<WallProps> = ({layout, backdrop, heroHidden, sign, snap, onAir, graphic, hidden = []}) => {
 	const {to, from, local} = backdrop;
 	const seen: Record<string, number> = {};
 	const order = switchOrder(layout.monitors);
@@ -93,6 +95,7 @@ export const MonitorWall: React.FC<WallProps> = ({layout, backdrop, heroHidden, 
 				// each monitor keeps the old topic's motif until its own switch frame (a hard switch, no fade)
 				const topic = from !== null && from !== to && local < monitorSwitchFrame(order[i], layout.monitors.length) ? from : to;
 				const motifs = MOTIFS[topic];
+				if (hidden.includes(m.group)) return null;
 				return <SmallMonitor key={i} r={m} icon={motifs[(MOTIF_START[m.group] + k) % motifs.length]} />;
 			})}
 			{layout.onAir ? <OnAirSign x={layout.onAir.x} y={layout.onAir.y} h={layout.onAir.h} on={onAir} /> : null}
@@ -110,7 +113,7 @@ export const Chairs: React.FC<{layout: Layout; zoo: boolean; badger: boolean}> =
 const WORKTOP = 50;
 const LIP = 28;
 /** Where a host's name plate hangs on the front (below the lip). */
-const PLATE_Y = DESK_TOP + 86;
+const PLATE_Y = PLATE.y;
 
 /** The console front's two finishes: the light one (the look's own) and the darker equipment grey (the alternative). */
 export type Front = 'silver' | 'steel';
@@ -174,8 +177,8 @@ export const Console: React.FC<ConsoleProps> = ({layout, zoo, badger, onAir, fro
 			<P d={rr(x0, lipY, w, LIP, LIP / 2)} fill={C.slate} />
 			{layout.console.plates && plates ? (
 				<>
-					{zoo ? <Plate x={0} y={PLATE_Y} w={176} name="Zoo" /> : null}
-					{badger ? <Plate x={layout.badgerX} y={PLATE_Y} w={236} name="Badger" /> : null}
+					{zoo ? <Plate x={0} y={PLATE_Y} w={PLATE.zoo} name="Zoo" /> : null}
+					{badger ? <Plate x={layout.badgerX} y={PLATE_Y} w={PLATE.badger} name="Badger" /> : null}
 				</>
 			) : null}
 		</g>
@@ -185,7 +188,7 @@ export const Console: React.FC<ConsoleProps> = ({layout, zoo, badger, onAir, fro
 /** A host's name plate on the console front (names keep their case: "Zoo", never upper-cased). */
 const Plate: React.FC<{x: number; y: number; w: number; name: string}> = ({x, y, w, name}) => (
 	<g data-part="nameplate">
-		<P d={rr(x - w / 2, y, w, 48, RS.m)} fill={C.slate} />
+		<P d={rr(x - w / 2, y, w, PLATE.h, RS.m)} fill={C.slate} />
 		<text x={x} y={y + 25} textAnchor="middle" dominantBaseline="central" fontFamily={F.heading} fontWeight={900} fontSize={29} letterSpacing={0.6} fill={C.offWhite}>
 			{name}
 		</text>

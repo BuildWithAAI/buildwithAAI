@@ -20,12 +20,17 @@ const inner = (c: Cam) => `translate(${c.tx} ${c.ty}) scale(${c.S})`;
 /** Stage x -> the stage x of the nearest whole screen px at rest (the wipe's edge, §8.2). */
 const snapper = (c: Cam) => (x: number) => (Math.round(c.tx + x * c.S) - c.tx) / c.S;
 
-const Back: React.FC<SetFrame> = ({cam, backdrop, heroHidden, onAir, channelName, lang}) => {
+/** The small-monitor column beside a card goes dark while the card is up. */
+const columnDark = (cam: SetFrame['cam'], up: boolean): Array<'L' | 'R' | 'R2'> => (!up || cam.graphic === null ? [] : cam.graphic === 'left' ? ['L'] : ['R', 'R2']);
+
+const Back: React.FC<SetFrame> = ({cam, backdrop, heroHidden, onAir, channelName, lang, cardUp}) => {
 	const c = lookCam(cam);
 	if (!c) return null;
 	return (
 		<g transform={inner(c)}>
-			<MonitorWall layout={c.layout} backdrop={backdrop} heroHidden={heroHidden} sign={{name: channelName, lang: lang as Lang}} snap={snapper(c)} onAir={onAir} />
+			{/* a card covers the monitor column on its side but for its edges: the column goes dark on the frame the card
+			    starts to enter (news), so no bezel or icon shows around it */}
+			<MonitorWall layout={c.layout} backdrop={backdrop} heroHidden={heroHidden} sign={{name: channelName, lang: lang as Lang}} snap={snapper(c)} onAir={onAir} hidden={columnDark(cam, cardUp ?? heroHidden)} />
 			<Chairs layout={c.layout} zoo={cam.cast.includes('zoo')} badger={cam.cast.includes('badger')} />
 		</g>
 	);

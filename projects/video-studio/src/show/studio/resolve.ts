@@ -170,7 +170,8 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 	const segmentPlace = (cat: StoryCategory): Place => ({studio: explainer ? 'virtualset' : CATEGORY_DEFAULTS[cat].studio, topic: topicFor(cat), tag: CATEGORY_DEFAULTS[cat].tag, category: cat, storyKey: null});
 
 	// R2 / R2f key and R4 category of each span (both formats)
-	const keyOf = spans.map((s) => listedKey.get(s.id) ?? null);
+	// a correction is never part of a story, even when listed: it always shows CORRECTION and never DEVELOPING (R4)
+	const keyOf = spans.map((s) => (s.segment === 'correction' ? null : (listedKey.get(s.id) ?? null)));
 	const segCat = spans.map((s, k) => (keyOf[k] === null ? (SEGMENT_CATEGORY[s.segment] ?? null) : null));
 
 	const rule: StagingRule[] = [];
@@ -185,8 +186,10 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 		const leadPlace = lead ? placeOf(lead) : HOME;
 		spans.forEach((s, k) => {
 			const mine = own[k] ? placeOf(own[k] as string) : segCat[k] ? segmentPlace(segCat[k] as StoryCategory) : null;
+			// only a beat borrows the lead story's tag; an unlisted head or tail scene (cold open, sources, sign-off) has none
+			const borrowed = s.segment === 'beat' ? leadPlace : null;
 			rule.push('short');
-			res.push({studio: leadPlace.studio, topic: leadPlace.topic, tag: mine?.tag ?? leadPlace.tag, category: mine?.category ?? leadPlace.category, storyKey: own[k]});
+			res.push({studio: leadPlace.studio, topic: leadPlace.topic, tag: mine ? mine.tag : (borrowed?.tag ?? null), category: mine ? mine.category : (borrowed?.category ?? null), storyKey: own[k]});
 		});
 		const listed = new Set(keyOf.filter((x): x is string => x !== null));
 		if (listed.size > 1) issues.push(warn('staging.short', 'storyboard.shorts', `the Short holds scenes of ${listed.size} stories (${[...listed].join(', ')}); it is staged for ${lead}`));
@@ -210,7 +213,8 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 			if (rule[k] !== 'head') return;
 			rule[k] = first < 0 || k < first ? 'head' : k > last ? 'tail' : 'middle';
 		});
-		// an all-full-frame story keeps the previous span's studio and backdrop (no change the viewer never sees)
+		// an all-full-frame story keeps the previous span's studio (no change the viewer never sees) but takes its own
+		// backdrop, so a beat after it shows a picture that matches the tag it inherits
 		const fullOnly = new Set<string>();
 		for (const key of new Set(keyOf.filter((x): x is string => x !== null))) if (spans.every((_, k) => keyOf[k] !== key || baseIntent[k] === 'none')) fullOnly.add(key);
 		const own = (k: number): Place => {
@@ -229,7 +233,7 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 				return;
 			}
 			const p = own(k);
-			res.push(story(k) && fullOnly.has(keyOf[k] as string) && k > 0 ? {...p, studio: res[k - 1].studio, topic: res[k - 1].topic} : p);
+			res.push(story(k) && fullOnly.has(keyOf[k] as string) && k > 0 ? {...p, studio: res[k - 1].studio} : p);
 		});
 	}
 

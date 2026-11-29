@@ -166,7 +166,7 @@ test('newsroom matrix (8): §6.3 boxes: podcast objects by reference where the s
 	const badger = cam('landscape', 'badgerR');
 	const two = cam('landscape', 'wide');
 	const full = cam('landscape', 'none');
-	assert.equal(NR.boxes('landscape', 'coldOpen', two), L.coldOpen, 'the cold-open kicker is the podcast box');
+	assert.deepEqual(NR.boxes('landscape', 'coldOpen', two), {card: {x: 1264, y: 930, w: 560, h: 72}, source: null, from: 'right'}, 'the cold-open kicker sits bottom right, clear of the tag row');
 	assert.equal(NR.boxes('landscape', 'badgerRedFlag', badger), L.badgerRedFlag);
 	assert.equal(NR.boxes('landscape', 'scamOfTheWeek', full), L.scamOfTheWeek);
 	assert.equal(NR.boxes('landscape', 'sources', full), L.sources);
@@ -186,7 +186,7 @@ test('newsroom matrix (8): §6.3 boxes: podcast objects by reference where the s
 	assert.equal(NR.boxes('vertical', 'badgerRedFlag', cam('vertical', 'badger')), V.badgerRedFlag);
 	assert.equal(NR.boxes('vertical', 'howItWorked', cam('vertical', 'none')), V.howItWorked);
 	assert.deepEqual(NR.boxes('vertical', 'zooOneFix', cam('vertical', 'zoo')), {card: {x: 54, y: 300, w: 972, h: 216}, source: {x: 54, y: 528, w: 972, h: 44}, from: 'top'});
-	assert.equal(SLOT_CHANGES.length, 4);
+	assert.equal(SLOT_CHANGES.length, 5);
 });
 
 test('newsroom matrix (9) CV4b: the tokens behind Zoo\'s torso keep L* >= 60', () => {
@@ -230,10 +230,10 @@ test('newsroom planted defects fail with exact messages', () => {
 	const sTwo = NR.slots('landscape', two)!;
 	assert.deepEqual(setProblems(two, {...sTwo, lowerThird: {...sTwo.lowerThird!, y: 960}}), ['newsroom/landscape/two: the tallest lower third (top 718) overlaps the desk top (bottom 732)']);
 	// §6.3's starting tag row width (900) covers the ON AIR sign
-	assert.deepEqual(setProblems(two, {...sTwo, tagRow: {...sTwo.tagRow, maxW: 900}, tagRowCaptioned: {...sTwo.tagRowCaptioned, maxW: 900}}), [
-		'newsroom/landscape/two: the tag row covers the ON AIR sign',
-		'newsroom/landscape/two: the tag row covers the ON AIR sign',
-	]);
+	// (the captioned row still hangs top right; the uncaptioned row now sits on the desk band, clear of the sign)
+	assert.deepEqual(setProblems(two, {...sTwo, tagRow: {...sTwo.tagRow, maxW: 900}, tagRowCaptioned: {...sTwo.tagRowCaptioned, maxW: 900}}), ['newsroom/landscape/two: the tag row covers the ON AIR sign']);
+	// the old top-right row (repair round 1 moved it) covers the sign at 900
+	assert.deepEqual(setProblems(two, {...sTwo, tagRow: {x: 1824, y: 54, maxW: 900, align: 'right', stack: 'down'}}), ['newsroom/landscape/two: the tag row covers the ON AIR sign']);
 	// the podcast V_ZOO on this set's Zoo single reaches his clear zone (§6.3's starting box)
 	const shortZoo = cam('vertical', 'zoo');
 	assert.deepEqual(checkBoxes(shortZoo, 'zooOneFix', SEGMENT_BOXES.vertical.zooOneFix), [
@@ -283,7 +283,8 @@ test('newsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and t
 	const vert = (lower: ReturnType<typeof lt> | null, captions = {x: 130, y: 1348, w: 820, h: 188}) => ({lowerThird: lower, tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions});
 	assert.deepEqual(slotTable(NR), {
 		// two: lower third y 960 -> 1000, tag row and segment tag maxW 900/800 -> 740 (recorded); stacks down
-		'landscape/wide:two': {lowerThird: lt(96, 1000, 'bottom', 1300, 'left', 1300), tagRow: row(1824, 54, 740, 'right', 'down'), tagRowCaptioned: row(1824, 54, 740, 'right', 'down'), developingRight: null, segmentTag: seg(96, 54, 740), captions: LANE_L},
+		// repair round 1: the uncaptioned tag row on the desk band, bottom left (the kicker moves right)
+		'landscape/wide:two': {lowerThird: lt(96, 1000, 'bottom', 1300, 'left', 1300), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(1824, 54, 740, 'right', 'down'), developingRight: null, segmentTag: seg(96, 54, 740), captions: LANE_L},
 		'landscape/zooR:zoo': {lowerThird: lt(96, 1000, 'bottom', 880, 'left', 880), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(96, 784, 880, 'left', 'up'), developingRight: null, segmentTag: seg(1000, 54, 824), captions: LANE_L},
 		'landscape/zooL:point': {lowerThird: null, tagRow: row(96, 922, 780, 'left', 'up'), tagRowCaptioned: row(96, 784, 780, 'left', 'up'), developingRight: null, segmentTag: seg(900, 54, 924), captions: LANE_L},
 		'landscape/badgerR:badger': {lowerThird: null, tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(1824, 784, 760, 'right', 'up'), developingRight: null, segmentTag: seg(96, 54, 500), captions: LANE_L},
@@ -293,5 +294,5 @@ test('newsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and t
 		'vertical/badger:shortBadger': vert(null),
 		'vertical/none:full': vert(null),
 	});
-	assert.equal(SLOT_CHANGES.length, 4);
+	assert.equal(SLOT_CHANGES.length, 5);
 });

@@ -25,7 +25,7 @@ import {BADGER_EYES, ZOO_EYES} from '../../layout/stage.ts';
 import {camWhere, lowerThirdEnvelope, slotItems, tokenLightness, type Labeled} from '../../studio/checks.ts';
 import type {CameraSlots, CameraSpec, GraphicSide, StudioSpec, TopicId} from '../../studio/types.ts';
 import {TOPIC_IDS} from '../../studio/types.ts';
-import {BADGER_Y, BEZEL, CAMS, clearZone, DESK_TOP, HERO, headsOnScreen, rectToScreen, type Cam, type Layout} from './studio.ts';
+import {BADGER_Y, BEZEL, CAMS, clearZone, DESK_TOP, HERO, headsOnScreen, PLATE, rectToScreen, type Cam, type Layout} from './studio.ts';
 import {C} from './tokens.ts';
 
 /** The look's cameras the engine uses (`shortBoard` is the vertical full frame's ground, not a camera). */
@@ -187,6 +187,7 @@ export const SLOT_CHANGES = [
 	'anchor lowerThird.y 1000 -> 1024 (above the desk top)',
 	'wide tagRow {1824, 54, right} -> {96, 54, left} (covers the ON AIR sign)',
 	'wide segmentTag -> null (never drawn on a two-shot)',
+	'wide tagRow {96, 54, left} -> {1824, 922, right, stack up} (repair round 1: the anchor\'s place on the console, not over the crown monitors)',
 ] as const;
 
 /** The news caption lanes: landscape §6.3's lane over the console; vertical the show's own band (it lies on the console). */
@@ -198,7 +199,7 @@ const LANE_V = CAPTION_LANE.vertical;
 const SLOTS: Record<OpsCamId | 'fullL' | 'fullV', CameraSlots> = {
 	wide: {
 		lowerThird: {x: 96, y: 1000, edge: 'bottom', maxW: 1150, sourceAlign: 'left', sourceMaxW: 1150},
-		tagRow: {x: 96, y: 54, maxW: 900, align: 'left'},
+		tagRow: {x: 1824, y: 922, maxW: 760, align: 'right', stack: 'up'},
 		tagRowCaptioned: {x: 96, y: 54, maxW: 900, align: 'left'},
 		developingRight: null,
 		segmentTag: null,
@@ -413,6 +414,16 @@ export const torsoProblems = (cam: CameraSpec, topic: TopicId, o: {layout?: Layo
 	];
 };
 
+/** The hosts' name plates on the console front in this camera (screen px; set.tsx Console draws them). */
+export const plateBoxes = (cam: CameraSpec): Box[] => {
+	const c = lookCam(cam);
+	if (!c || !c.layout.console.plates) return [];
+	const out: Box[] = [];
+	if (cam.cast.includes('zoo')) out.push(rectToScreen(c, {x: -PLATE.zoo / 2, y: PLATE.y, w: PLATE.zoo, h: PLATE.h}));
+	if (cam.cast.includes('badger')) out.push(rectToScreen(c, {x: c.layout.badgerX - PLATE.badger / 2, y: PLATE.y, w: PLATE.badger, h: PLATE.h}));
+	return out;
+};
+
 export const opsroomSpec: StudioSpec = {
 	id: 'opsroom',
 	topics: TOPIC_IDS,
@@ -430,6 +441,7 @@ export const opsroomSpec: StudioSpec = {
 	boxes: opsBoxes,
 	slots: slotsOf,
 	captionBand: (format) => CAPTION_LANE[format],
+	signBoxes: (_format, cam) => plateBoxes(cam),
 	problems: (format, cam, topic) => opsProblems(format, cam, topic),
 };
 

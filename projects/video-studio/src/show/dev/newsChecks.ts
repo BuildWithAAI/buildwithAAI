@@ -7,15 +7,20 @@
  *  - F3: a headline plate only on a headline scene, only with its source tier, and both from THIS scene (its title,
  *    every publisher it cites); a landscape headline scene shows its plate from the plate's entry frame on (vertical:
  *    unless its card carries the title, D9);
- *  - every furniture element lies inside the frame.
+ *  - every furniture element lies inside the frame;
+ *  - a card's source line (data-part="sourceLine") only with its card: never before the card enters, and never over a
+ *    card whose first node, bullet or row is not up yet (repair round 2).
  * Frames: the first 40 of every scene (every cut, wipe and authored transition starts there, and the outgoing scene's
  * tail is drawn under them), the last 2 of every scene, and every 15th frame.
+ *  - no news element lies under a review badge (data-badge="review");
+ *  - plan-time warnings (plan.issues, staging.heroShort) are printed and counted as violations.
  *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/show/dev/newsChecks.ts [--slug news-studios-demo] \
- *     [--channel _dev] [--renders episode,<shortId>,...] [--out <dir>] [--concurrency 2] [--every 15]
+ *     [--channel _dev] [--renders episode,<shortId>,...] [--out <dir>, default <tmpdir>/news-checks/<slug>] [--concurrency 2] [--every 15]
+ *   ... newsChecks.ts --selftest   planted DOM facts, each with its exact message (no browser)
  * The bundle gets one extra entry module (written to the temp dir, never into src/) that logs the data-news elements
  * each time Remotion marks a frame ready. Writes <out>/news-checks.json; exit 0 = no violation, 1 = violations, 2 = error.
  */
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -24,11 +29,12 @@ import {openBrowser, renderFrames, selectComposition} from '@remotion/renderer';
 import type {ShowStoryboard, Timeline} from '../types.ts';
 import {showMockTimeline} from './mockTimeline.ts';
 import {stageShow} from '../studio/resolve.ts';
-import {spanAt} from '../timing.ts';
+import {spanAt, spansFrames} from '../timing.ts';
+import {carriedBullets, opensSegmentIn, planShow, staticCard, type ShowPlan} from '../perf/plan.ts';
 import {showLabel} from '../ui.ts';
 import {scenePublishers} from '../sources.ts';
 import {str} from '../segments.ts';
-import {PLATE_IN} from '../furniture/rules.ts';
+import {PLATE_IN, tagKeyAt} from '../furniture/rules.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..', '..');
@@ -44,9 +50,16 @@ const PROBE = `(() => {
   let frame = null, ready = false, setFrame;
   const report = () => {
     const f = frame ?? window.remotion_initialFrame ?? 0;
-    const items = [...document.querySelectorAll('[data-news]')].map((el) => {
-      const r = el.getBoundingClientRect();
-      return {kind: el.getAttribute('data-news'), text: (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim(), x: r.x, y: r.y, w: r.width, h: r.height};
+    const items = [...document.querySelectorAll('[data-news],[data-badge="review"],[data-part="sourceLine"]')].map((el) => {
+      // a wrapper of absolutely placed children has no box of its own: take the union of every box inside it
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of [el, ...el.querySelectorAll('*')]) {
+        const r = n.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height);
+      }
+      const box = x0 === Infinity ? {x: 0, y: 0, w: 0, h: 0} : {x: x0, y: y0, w: x1 - x0, h: y1 - y0};
+      return {kind: el.getAttribute('data-news') ?? (el.getAttribute('data-part') === 'sourceLine' ? 'cardSource' : 'review'), text: (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim(), ...box};
     });
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const texts = [];
@@ -56,7 +69,9 @@ const PROBE = `(() => {
   Object.defineProperty(window, 'remotion_setFrame', {configurable: true, get: () => setFrame,
     set: (fn) => { setFrame = (f, ...rest) => { frame = f; return fn(f, ...rest); }; }});
   Object.defineProperty(window, 'remotion_renderReady', {configurable: true, get: () => ready,
-    set: (v) => { ready = v; if (v === true) report(); }});
+    // React may commit the new frame just after Remotion marks it ready: read the DOM one task later, and only if
+    // the page is still ready on the same frame (the renderer takes its screenshot after a round trip, so it is)
+    set: (v) => { ready = v; if (v === true) { const f = frame; setTimeout(() => { if (ready && frame === f) report(); }, 0); } }});
 })();
 `;
 
@@ -77,7 +92,7 @@ export const checkFrames = (spans: Array<{from: number; durationInFrames: number
 };
 
 /** The F1-F3 rules on one frame's DOM facts. */
-export const frameViolations = (render: string, sb: ShowStoryboard, staged: ReturnType<typeof stageShow>, vertical: boolean, facts: Facts, size: {w: number; h: number}): Violation[] => {
+export const frameViolations = (render: string, sb: ShowStoryboard, staged: ReturnType<typeof stageShow>, vertical: boolean, facts: Facts, size: {w: number; h: number}, plan?: ShowPlan): Violation[] => {
 	const out: Violation[] = [];
 	const span = spanAt(staged.spans, facts.frame);
 	if (!span) return [{render, frame: facts.frame, scene: '-', rule: 'span', msg: 'no scene at this frame'}];
@@ -101,8 +116,10 @@ export const frameViolations = (render: string, sb: ShowStoryboard, staged: Retu
 
 	const tags = of('tag');
 	if (tags.length > 1) bad('F1', `${tags.length} topic tags on one frame`);
-	if (st.tag) {
-		const want = showLabel(sb, st.tag);
+	// the tag the furniture rules give this frame (a backdrop wipe keeps the outgoing tag until the picture swaps)
+	const tagKey = tagKeyAt(staged, k, local);
+	if (tagKey) {
+		const want = showLabel(sb, tagKey);
 		if (tags.length !== 1) bad('F1', `scene has tag ${want} but ${tags.length} tag elements are drawn`);
 		else if (tags[0].text !== want) bad('F1', `tag reads "${tags[0].text}", want "${want}"`);
 	} else if (tags.length) bad('F1', `a tag ("${tags[0].text}") on a scene with no tag`);
@@ -116,22 +133,101 @@ export const frameViolations = (render: string, sb: ShowStoryboard, staged: Retu
 	const title = str(sc, 'title');
 	if (heads.length && title && heads[0].text !== title) bad('F3', `the plate reads "${heads[0].text}", not this scene's title "${title}"`);
 	if (srcs.length) for (const p of scenePublishers(sb, sc)) if (!srcs[0].text.includes(p)) bad('F3', `the source tier "${srcs[0].text}" lacks this scene's publisher "${p}"`);
-	const wantPlate = span.segment === 'headline' && !!title && !(vertical && sc.rekt) && local >= PLATE_IN;
+	// the plate's wipe starts at PLATE_IN with nothing shown yet, so it is on screen from the next frame
+	const wantPlate = span.segment === 'headline' && !!title && !(vertical && sc.rekt) && local > PLATE_IN;
 	if (wantPlate && !heads.length) bad('F3', 'a headline scene shows no headline plate');
 
+	// a card's source line comes only with its card, and never over a card with nothing on it yet
+	const cardSrc = of('cardSource').filter((i) => i.w > 0 && i.h > 0 && i.x < size.w && i.x + i.w > 0);
+	if (plan && cardSrc.length) {
+		const p = plan.scenes[k];
+		const still = staticCard({news: true, full: p.cam.full, vertical, k, segmentStart: opensSegmentIn(staged.spans, k), held: p.cardEnterAt !== null});
+		const cardAt = still ? 0 : p.reveals.card;
+		// a desk card that keeps the bullets before it has content from its first frame
+		const kept = carriedBullets(sb, staged.spans, k, vertical ? 'vertical' : 'landscape').length > 0;
+		const first = !kept && ['howItWorked', 'desk', 'scamOfTheWeek'].includes(span.segment) ? p.reveals.items[0] : undefined;
+		if (!p.hasCard) bad('source', 'a card source line on a scene with no card');
+		else if (local < cardAt) bad('source', `a card source line before its card (card enters at local ${cardAt}, frame is local ${local})`);
+		else if (first !== undefined && local < first) bad('source', `a card source line over a card with no content yet (first item at local ${first}, frame is local ${local})`);
+	}
+
+	// no news element under a review badge (DEV FIXTURE, SILENT PREVIEW, MACHINE TRANSLATION sit in a reserved band)
+	const sized = (i: Item) => i.w > 0 && i.h > 0;
+	const meets = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	for (const r of of('review').filter(sized))
+		for (const i of facts.items.filter((x) => x.kind !== 'review' && sized(x) && meets(x, r))) bad('review', `data-news="${i.kind}" ("${i.text}") is under the review badge "${r.text}"`);
+
 	for (const i of facts.items) {
-		if (i.w <= 0 || i.h <= 0) bad('bounds', `data-news="${i.kind}" has no size`);
+		// a card's source line slides in with its card from beyond the frame edge: not furniture
+		if (i.kind === 'review' || i.kind === 'cardSource') continue;
+		// a segment tag before its entrance frame draws nothing; a rule-bearing element with no size is not on screen
+		if (i.w <= 0 || i.h <= 0) {
+			if (i.kind !== 'segment') bad('bounds', `data-news="${i.kind}" has no size`);
+		}
 		else if (i.x < -0.5 || i.y < -0.5 || i.x + i.w > size.w + 0.5 || i.y + i.h > size.h + 0.5) bad('bounds', `data-news="${i.kind}" leaves the frame (${Math.round(i.x)},${Math.round(i.y)} ${Math.round(i.w)}x${Math.round(i.h)})`);
 	}
 	return out;
 };
 
+/**
+ * --selftest: planted DOM facts on the demo fixture, each with the exact message T9 must give (proof that T9 can fail).
+ * Pure: no browser. Exit 0 when every planted case gives exactly its messages.
+ */
+export const selfTest = (): string[] => {
+	const sb = JSON.parse(readFileSync(join(ROOT, 'src', 'show', 'dev', 'fixtures', 'news-studios-demo', 'storyboard.json'), 'utf8')) as ShowStoryboard;
+	const st = stageShow(sb, showMockTimeline(sb), 'landscape', null, 30);
+	const at = (id: string, local = 20) => (st.spans.find((s) => s.id === id) as {from: number}).from + local;
+	const box = {x: 100, y: 900, w: 300, h: 40};
+	const dev: Item = {kind: 'developing', text: 'DEVELOPING as of Nov 29, 06:00 UTC', ...box};
+	const tag = (text: string, o: Partial<Item> = {}): Item => ({kind: 'tag', text, ...box, ...o});
+	const plate: Item = {kind: 'headline', text: 'Example Court orders FixtureVault to return deposits', ...box, y: 950};
+	const src: Item = {kind: 'source', text: 'Source: Example Wire International Security Desk', ...box, y: 1000};
+	const badge: Item = {kind: 'review', text: 'DEV FIXTURE · not real news', x: 1456, y: 982, w: 368, h: 44};
+	const cases: Array<[string, Facts, string[]]> = [
+		['two DEVELOPING on s04', {frame: at('s04'), items: [dev, dev, tag('INCIDENT')], texts: ['DEVELOPING', 'DEVELOPING']}, ['[F2] 2 data-news="developing" elements on a developing frame (want exactly 1)', '[F2] the label "DEVELOPING" is drawn 2 times on the frame (want 1)']],
+		['DEVELOPING on s07', {frame: at('s07'), items: [dev, tag('ENFORCEMENT'), plate, src], texts: ['DEVELOPING']}, ['[F2] 1 data-news="developing" on a frame that is not developing']],
+		['no tag on s04', {frame: at('s04'), items: [dev], texts: ['DEVELOPING']}, ['[F1] scene has tag INCIDENT but 0 tag elements are drawn']],
+		['plate on desk s08', {frame: at('s08'), items: [tag('ENFORCEMENT'), plate, src], texts: []}, ['[F3] a headline plate ("Example Court orders FixtureVault to return deposits") on a desk scene', '[F3] the plate reads "Example Court orders FixtureVault to return deposits", not this scene\'s title "What happened"']],
+		['plate without source on s07', {frame: at('s07'), items: [tag('ENFORCEMENT'), plate], texts: []}, ['[F3] a headline plate without its source tier']],
+		['tag off frame on s07', {frame: at('s07'), items: [tag('ENFORCEMENT', {x: 1900}), plate, src], texts: []}, ['[bounds] data-news="tag" leaves the frame (1900,900 300x40)']],
+		['DEVELOPING under the review badge on s04', {frame: at('s04'), items: [{...dev, x: 1475, y: 922, w: 347, h: 84}, tag('INCIDENT'), badge], texts: ['DEVELOPING']}, ['[review] data-news="developing" ("DEVELOPING as of Nov 29, 06:00 UTC") is under the review badge "DEV FIXTURE · not real news"']],
+		['clean s07', {frame: at('s07', 30), items: [tag('ENFORCEMENT'), plate, src, {...badge, y: 1031}], texts: []}, []],
+	];
+	// a card's source line: before the card, over an empty card, on a scene with no card; and the wipe's tag rule
+	const tl = showMockTimeline(sb);
+	const plan = planShow({sb, tl, spans: st.spans, format: 'landscape', fps: 30, frames: spansFrames(st.spans), seed: 'selftest', staged: st});
+	const pk = (id: string) => plan.scenes[st.spans.findIndex((x) => x.id === id)];
+	const srcLine = (text: string): Item => ({kind: 'cardSource', text, x: 96, y: 966, w: 500, h: 44});
+	const s04 = pk('s04');
+	cases.push(
+		['source before the s04 card', {frame: at('s04', s04.reveals.card - 1), items: [dev, tag('INCIDENT'), srcLine('Source: FixtureSwap')], texts: ['DEVELOPING']}, [`[source] a card source line before its card (card enters at local ${s04.reveals.card}, frame is local ${s04.reveals.card - 1})`]],
+		['source on the card-less s10', {frame: at('s10', 10), items: [tag('INDUSTRY'), srcLine('Source: FixtureChain')], texts: []}, ['[source] a card source line on a scene with no card']],
+		['clean s18: its card keeps the bullets of s17', {frame: at('s18', 2), items: [dev, tag('REGULATION'), srcLine('Source: Example Wire')], texts: ['DEVELOPING']}, []],
+		['clean s04 with its card', {frame: at('s04', s04.reveals.card + 12), items: [dev, tag('INCIDENT'), srcLine('Source: FixtureSwap')], texts: ['DEVELOPING']}, []],
+		['the new tag before the s09 swap', {frame: at('s09', 1), items: [tag('INDUSTRY')], texts: []}, ['[F1] tag reads "INDUSTRY", want "ENFORCEMENT"']],
+		['the new tag after the s09 swap', {frame: at('s09', 6), items: [tag('INDUSTRY'), {...plate, text: 'FixtureChain says it has completed the move of its customer support desk'}, {...src, text: 'Source: FixtureChain'}], texts: []}, []],
+	);
+	const fails: string[] = [];
+	for (const [name, facts, want] of cases) {
+		const got = frameViolations('episode', sb, st, false, facts, {w: 1920, h: 1080}, plan).map((v) => `[${v.rule}] ${v.msg}`);
+		if (JSON.stringify(got) !== JSON.stringify(want)) fails.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+	}
+	return fails;
+};
+
 const main = async () => {
+	if (process.argv.includes('--selftest')) {
+		const fails = selfTest();
+		for (const f of fails) console.log(`FAIL ${f}`);
+		console.log(`T9 self-test: ${fails.length ? `${fails.length} planted case(s) wrong` : 'every planted defect gives its exact message'}`);
+		process.exit(fails.length ? 1 : 0);
+	}
 	const channel = arg('channel', '_dev') as string;
 	const slug = arg('slug', 'news-studios-demo') as string;
 	const every = Number(arg('every', '15'));
 	const concurrency = Number(arg('concurrency', '2'));
-	const out = resolve(arg('out', join(ROOT, 'out', 'show', 'news-checks', slug)) as string);
+	// scratch by default: a reviewer's run never writes under out/
+	const out = resolve(arg('out', join(tmpdir(), 'news-checks', slug)) as string);
 	mkdirSync(out, {recursive: true});
 	const sbFile = channel === '_dev' ? join(ROOT, 'src', 'show', 'dev', 'fixtures', slug, 'storyboard.json') : join(ROOT, 'content', channel, slug, 'storyboard.json');
 	const sb = JSON.parse(readFileSync(sbFile, 'utf8')) as ShowStoryboard;
@@ -158,6 +254,12 @@ const main = async () => {
 		const vertical = render !== 'episode';
 		const shortId = vertical ? render : null;
 		const staged = stageShow(sb, tl, vertical ? 'vertical' : 'landscape', shortId, 30);
+		// plan-time warnings (staging.heroShort): printed and counted, a weekly must have none
+		const plan = planShow({sb, tl, spans: staged.spans, format: vertical ? 'vertical' : 'landscape', fps: 30, frames: spansFrames(staged.spans), seed: 'news-checks', staged});
+		for (const i of plan.issues) {
+			console.log(`${render}: plan ${i.level} ${i.code} ${i.where}: ${i.msg}`);
+			violations.push({render, frame: -1, scene: i.where, rule: 'plan', msg: `${i.code}: ${i.msg}`});
+		}
 		const id = vertical ? 'ShowShort' : 'ShowEpisode';
 		const inputProps = {channel, slug, lang: 'en', ...(shortId ? {shortId} : {})};
 		const composition = await selectComposition({serveUrl, id, inputProps, puppeteerInstance: browser, logLevel: 'error', timeoutInMilliseconds: 120_000});
@@ -184,7 +286,7 @@ const main = async () => {
 		for (const f of frames) {
 			const fa = facts.get(f);
 			if (!fa) continue;
-			const v = frameViolations(render, sb, staged, vertical, fa, size);
+			const v = frameViolations(render, sb, staged, vertical, fa, size, plan);
 			n += v.length;
 			violations.push(...v);
 			if (fa.items.some((i) => i.kind === 'developing')) devFrames++;
@@ -193,6 +295,7 @@ const main = async () => {
 		console.log(`${render}: ${frames.length - still.length}/${frames.length} frames checked, ${devFrames} with DEVELOPING, ${n + still.length} violation(s)`);
 	}
 	await browser.close({silent: true});
+	rmSync(probeDir, {recursive: true, force: true});
 	writeFileSync(join(out, 'news-checks.json'), JSON.stringify({slug, renders: summary, violations}, null, 1));
 	for (const v of violations.slice(0, 40)) console.log(`  ${v.render} f${v.frame} ${v.scene} [${v.rule}] ${v.msg}`);
 	console.log(`T9: ${summary.reduce((a, s) => a + s.checked, 0)} frames checked, ${violations.length} violation(s) -> ${join(out, 'news-checks.json')}`);

@@ -2,8 +2,8 @@
  * NEUTRAL, the layout part (pure data): the towers of the channel's own city and its low sun, placed for one wall.
  * An invented skyline: no real building, sign or landmark. backdrops/Neutral.tsx draws what this returns.
  *
- * Towers are listed from the frame edge inward: the tallest and darkest first, then lower and hazier ones, so a
- * narrow bay shows a dense edge cluster and a wide bay thins out toward the anchor instead of becoming a wall of
+ * Towers are listed from the frame edge inward: the tallest first, then mixed heights that never step one way (a run
+ * of rising towers reads as a bar chart), lower and hazier further in, so a narrow bay shows a dense edge cluster and a wide bay thins out toward the anchor instead of becoming a wall of
  * dark towers. Everything is scaled by the wall's `cityS`, so the tallest crown stays inside the frame in every
  * camera (review 2026-11-29: in Zoo's single three towers ran out of the top of the frame).
  */
@@ -13,28 +13,30 @@ export type Tone = 'near' | 'dark' | 'mid' | 'haze';
 export type Tower = {w: number; h: number; tone: Tone; gap?: number; beacon?: boolean; crown?: 'step' | 'flat'};
 
 export const SETS: Record<'a' | 'b', Tower[]> = {
+	// heights never run in one direction across a cluster (tall, short, mid, tall, ...): towers stepping up toward
+	// the edge read as a rising bar chart at phone size (review, repair round 2)
 	a: [
 		{w: 118, h: CITY.towerMax, tone: 'near', gap: -34, crown: 'step'},
-		{w: 76, h: 352, tone: 'dark', gap: -8, beacon: true},
-		{w: 86, h: 268, tone: 'mid', gap: -8, crown: 'step'},
 		{w: 74, h: 196, tone: 'haze', gap: -8},
+		{w: 76, h: 352, tone: 'dark', gap: -8, beacon: true},
 		{w: 60, h: 128, tone: 'haze', gap: -6},
+		{w: 86, h: 268, tone: 'mid', gap: -8, crown: 'step'},
 		// further in: lower and hazier
-		{w: 92, h: 232, tone: 'mid', gap: 22},
-		{w: 70, h: 164, tone: 'haze', gap: -8, crown: 'step'},
-		{w: 58, h: 104, tone: 'haze', gap: -6},
-		{w: 84, h: 146, tone: 'haze', gap: 34},
+		{w: 58, h: 104, tone: 'haze', gap: 22},
+		{w: 92, h: 232, tone: 'mid', gap: -8},
 		{w: 60, h: 84, tone: 'haze', gap: -6},
+		{w: 70, h: 164, tone: 'haze', gap: 34, crown: 'step'},
+		{w: 84, h: 146, tone: 'haze', gap: -6},
 	],
 	b: [
 		{w: 106, h: 384, tone: 'near', gap: -30},
-		{w: 84, h: 300, tone: 'mid', gap: -8, crown: 'step'},
-		{w: 70, h: 340, tone: 'dark', gap: -8},
-		{w: 78, h: 214, tone: 'haze', gap: -8, crown: 'step'},
 		{w: 56, h: 140, tone: 'haze', gap: -6},
-		{w: 88, h: 226, tone: 'mid', gap: 22},
-		{w: 72, h: 158, tone: 'haze', gap: -8},
-		{w: 56, h: 98, tone: 'haze', gap: -6},
+		{w: 84, h: 300, tone: 'mid', gap: -8, crown: 'step'},
+		{w: 78, h: 214, tone: 'haze', gap: -8, crown: 'step'},
+		{w: 70, h: 340, tone: 'dark', gap: -8},
+		{w: 56, h: 98, tone: 'haze', gap: 22},
+		{w: 88, h: 226, tone: 'mid', gap: -8},
+		{w: 72, h: 158, tone: 'haze', gap: -6},
 	],
 };
 

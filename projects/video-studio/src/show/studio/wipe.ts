@@ -9,6 +9,20 @@
 import {EASE} from '../../episode/motion.ts';
 
 export const WIPE_FRAMES = 12;
+/**
+ * The drawn wipe (repair round 2): a flat bar crosses the frame behind the hosts over WIPE_BAR_FRAMES, and the whole
+ * picture swaps on one frame, WIPE_SWAP, as the bar passes the middle. No frame shows half of two pictures; the tag
+ * changes on the same frame (furniture/rules.ts). WIPE_FRAMES stays the hold allowance (the bar is done by then).
+ */
+export const WIPE_BAR_FRAMES = 8;
+export const WIPE_SWAP = 4;
+/** Width of the wipe bar (screen px). */
+export const WIPE_BAR_W = 160;
+/** Left edge of the wipe bar at scene-local frame `local` (screen px, whole), or null when no bar is drawn. */
+export const wipeBarX = (local: number, frameW: number): number | null =>
+	local < 0 || local >= WIPE_BAR_FRAMES ? null : Math.round(-WIPE_BAR_W + ((local + 0.5) / WIPE_BAR_FRAMES) * (frameW + WIPE_BAR_W));
+/** The picture a backdrop wipe shows at `local`: the outgoing one before WIPE_SWAP, then the new one, whole. */
+export const wipeTopic = <T>(local: number, from: T | null, to: T): T => (from !== null && local < WIPE_SWAP ? from : to);
 /** No wipe on a scene shorter than this (frames): the switch happens on the cut. */
 export const WIPE_MIN_SCENE = 24;
 export const HERO_HOLD = 36;

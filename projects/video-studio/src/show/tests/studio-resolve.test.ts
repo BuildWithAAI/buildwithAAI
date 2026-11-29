@@ -9,7 +9,7 @@ import {applyForcedCuts, episodeSpans, shortSpans, spansFrames} from '../timing.
 import {neededLabels, validateShowStoryboard} from '../validate.ts';
 import {EN_SHOW_UI} from '../ui.ts';
 import {stageShow} from '../studio/resolve.ts';
-import {CATEGORY_DEFAULTS, categoryFromIncident, topicFor} from '../studio/categories.ts';
+import {categoryFromIncident, topicFor} from '../studio/categories.ts';
 import {STORY_CATEGORIES, STORY_STAGES, type SceneStaging, type Staged, type StoryCategory} from '../studio/types.ts';
 import {clone, fixture, mock} from './helpers.ts';
 
@@ -94,7 +94,7 @@ const TABLE: Array<[StoryCategory, string, string, string | null, string | undef
 	['scam', 'opsroom', 'neutral', 'tagScam', undefined],
 	['ai-security', 'opsroom', 'neutral', 'tagAiSecurity', undefined],
 	['opsec-tip', 'virtualset', 'opsec', 'tagOpsecTip', undefined],
-	['regulation', 'newsroom', 'courts', 'tagRegulation', 'passed'],
+	['regulation', 'newsroom', 'neutral', 'tagRegulation', 'passed'],
 	['enforcement', 'newsroom', 'courts', 'tagEnforcement', 'decided'],
 	['launch', 'virtualset', 'launch', 'tagLaunch', 'live'],
 	['company', 'newsroom', 'neutral', 'tagCompany', undefined],
@@ -123,9 +123,9 @@ test('resolve: every §3 row routes a listed story to its studio, backdrop and t
 });
 
 test('resolve: topicFor gives courts and launch art only at a final stage; a missing or unknown stage is the least final', () => {
-	const finals: Partial<Record<StoryCategory, string[]>> = {regulation: ['passed', 'in-force'], enforcement: ['decided', 'settled'], launch: ['announced', 'live']};
-	for (const [cat, fin] of Object.entries(finals) as Array<[StoryCategory, string[]]>) {
-		const art = CATEGORY_DEFAULTS[cat].topic;
+	// repair round 2: only a court's decision gets the courthouse; a passed rule and a settlement get the plain wall
+	const finals: Partial<Record<StoryCategory, [string[], string]>> = {regulation: [[], 'courts'], enforcement: [['decided'], 'courts'], launch: [['announced', 'live'], 'launch']};
+	for (const [cat, [fin, art]] of Object.entries(finals) as Array<[StoryCategory, [string[], string]]>) {
 		for (const st of STORY_STAGES) assert.equal(topicFor(cat, st), fin.includes(st) ? art : 'neutral', `${cat} ${st}`);
 		assert.equal(topicFor(cat), 'neutral', `${cat} without a stage`);
 		assert.equal(topicFor(cat, 'rumoured'), 'neutral', `${cat} unknown stage`);
@@ -200,12 +200,12 @@ test('resolve: a weekly-roundup without stories never falls back; the no-stories
 	for (const x of st.scenes) assert.deepEqual(x.developing, {label: 'DEVELOPING', asOf: 'as of Nov 24, 08:00 UTC'}, x.sceneId);
 });
 
-test('resolve: overrides and the explainer format; an all-full-frame story keeps the previous studio', () => {
+test('resolve: overrides and the explainer format; an all-full-frame story keeps the previous studio and takes its own backdrop', () => {
 	const o = by(stage(weekly([['inc-a', 'hack']], {staging: {'inc-a': {studio: 'newsroom', backdrop: 'courts'}}})));
 	assert.deepEqual(pick(o.s1h), {studio: 'newsroom', topic: 'courts', tag: 'tagHack', rule: 'listed'});
-	const e = by(stage(weekly([['inc-a', 'hack'], ['inc-b', 'regulation', 'passed']], {format: 'explainer'})));
+	const e = by(stage(weekly([['inc-a', 'hack'], ['inc-b', 'enforcement', 'decided']], {format: 'explainer'})));
 	assert.deepEqual(pick(e.s1h), {studio: 'virtualset', topic: 'hack', tag: 'tagHack', rule: 'listed'});
-	assert.deepEqual(pick(e.s2h), {studio: 'virtualset', topic: 'courts', tag: 'tagRegulation', rule: 'listed'});
+	assert.deepEqual(pick(e.s2h), {studio: 'virtualset', topic: 'courts', tag: 'tagEnforcement', rule: 'listed'});
 	assert.equal(e.fix.studio, 'virtualset');
 
 	const sb = board([scene('s01', 'coldOpen'), scene('s02', 'headline'), scene('s03', 'scamOfTheWeek'), scene('s04', 'headline')], {
@@ -216,7 +216,8 @@ test('resolve: overrides and the explainer format; an all-full-frame story keeps
 		stages: {'inc-a': 'settled'},
 	});
 	const f = by(stage(sb));
-	assert.deepEqual(pick(f.s03), {studio: 'newsroom', topic: 'courts', tag: 'tagScam', rule: 'listed'});
+	// its own backdrop (scam: the plain wall), so a beat after it shows a picture that matches SCAM WATCH
+	assert.deepEqual(pick(f.s03), {studio: 'newsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
 	assert.equal(f.s03.studioChange, false);
 	assert.equal(f.s04.studioChange, true);
 });
@@ -251,7 +252,8 @@ test('resolve: a Short takes the lead story\'s studio and backdrop from frame 0,
 		assert.equal(x.rule, 'short');
 		assert.deepEqual([x.studio, x.topic, x.studioChange, x.wipeFrom, x.intent], ['opsroom', 'hack', false, null, null], x.sceneId);
 	}
-	assert.deepEqual([s.s05.tag, s.s04.tag, s.s02.tag, s.s03.tag, s.s01.tag], ['tagRegulation', 'tagOpsecTip', 'tagHack', 'tagHack', 'tagHack']);
+	// the unlisted cold open is not part of the lead story: no tag (only a beat borrows the lead story's)
+	assert.deepEqual([s.s05.tag, s.s04.tag, s.s02.tag, s.s03.tag, s.s01.tag], ['tagRegulation', 'tagOpsecTip', 'tagHack', 'tagHack', null]);
 	assert.deepEqual(msgs(val(sb, {short: true, shortId: 'sh'}), 'staging.short'), ['storyboard.shorts: the Short holds scenes of 2 stories (inc-b, inc-a); it is staged for inc-a']);
 	// a tie goes to the earliest story in the Short
 	const tie = by(stage(shortBoard(['s05', 's02']), {format: 'vertical', shortId: 'sh'}));
@@ -275,7 +277,8 @@ test('resolve: the dev fixture Short is staged by scene id under reordering', ()
 		st.scenes.map((x) => x.sceneId),
 		['s04', 's02', 's05', 's01', 's09'],
 	);
-	assert.deepEqual([s.s04.tag, s.s02.tag, s.s05.tag, s.s01.tag, s.s09.tag], ['tagHack', 'tagHack', 'tagOpsecTip', 'tagHack', 'tagHack']);
+	// the unlisted cold open (s01) and end screen (s09) are not the lead story's: no tag in the Short
+	assert.deepEqual([s.s04.tag, s.s02.tag, s.s05.tag, s.s01.tag, s.s09.tag], ['tagHack', 'tagHack', 'tagOpsecTip', null, null]);
 	assert.ok(st.scenes.every((x) => x.studio === 'opsroom' && x.topic === 'hack'));
 	assert.deepEqual([s.s04.storyKey, s.s05.storyKey], ['inc-fixtureswap', null]);
 	assert.deepEqual([s.s05.holdHero, s.s02.holdHero, s.s04.holdHero], [true, false, false], 'vertical: only tip, correction and scam scenes are candidates');
@@ -291,8 +294,8 @@ const sameStudio = (o: {between?: ShowScene; transition?: 'fade'} = {}): ShowSto
 			format: 'weekly-roundup',
 			incidentIds: ['inc-a', 'inc-b'],
 			stories: [{incidentId: 'inc-a', sceneIds: ['s02', 's03', ...(o.between ? [o.between.id] : [])]}, {incidentId: 'inc-b', sceneIds: ['s04', 's05']}],
-			categories: {'inc-a': 'regulation', 'inc-b': 'company'},
-			stages: {'inc-a': 'passed'},
+			categories: {'inc-a': 'enforcement', 'inc-b': 'company'},
+			stages: {'inc-a': 'decided'},
 		},
 	);
 
@@ -594,4 +597,57 @@ test('validate: the 4 existing storyboards stage on the podcast set with no new 
 			assert.ok(st.scenes.every((x) => x.rule === 'podcast'), input);
 		}
 	}
+});
+
+// --- repair round 1 (review findings) ---------------------------------------------------------------------------
+
+test('resolve: a Short that ends on the sign-off shows no topic tag there; only a beat borrows the lead story\'s tag', () => {
+	const sb = board([scene('s01', 'headline'), scene('s02', 'desk'), scene('s03', 'beat'), scene('cta', 'desk', {type: 'cta', onScreen: {button: 'Subscribe'}})], {
+		format: 'weekly-roundup',
+		incidentIds: ['inc-b'],
+		stories: [{incidentId: 'inc-b', sceneIds: ['s01', 's02']}],
+		categories: {'inc-b': 'enforcement'},
+		stages: {'inc-b': 'decided'},
+	}, {shorts: [{id: 'sh', sceneIds: ['s01', 's02', 's03', 'cta'], title: 'Example Short'}]});
+	const s = by(stage(sb, {format: 'vertical', shortId: 'sh'}));
+	assert.deepEqual([s.s01.tag, s.s02.tag, s.s03.tag, s.cta.tag], ['tagEnforcement', 'tagEnforcement', 'tagEnforcement', null]);
+	assert.deepEqual([s.cta.studio, s.cta.topic], ['newsroom', 'courts'], 'the sign-off stays in the Short\'s one studio and backdrop');
+});
+
+test('resolve: a beat after an all-full-frame story shows that story\'s own backdrop with its tag (no SCAM WATCH over the tip art)', () => {
+	const sb = board([scene('s01', 'coldOpen'), scene('s02', 'zooOneFix'), scene('s03', 'scamOfTheWeek'), scene('s04', 'beat'), scene('s05', 'headline')], {
+		format: 'weekly-roundup',
+		incidentIds: ['inc-s', 'inc-c'],
+		stories: [{incidentId: 'inc-s', sceneIds: ['s03']}, {incidentId: 'inc-c', sceneIds: ['s05']}],
+		categories: {'inc-s': 'scam', 'inc-c': 'company'},
+	});
+	const s = by(stage(sb));
+	assert.deepEqual(pick(s.s02), {studio: 'virtualset', topic: 'opsec', tag: 'tagOpsecTip', rule: 'segment'});
+	assert.deepEqual(pick(s.s03), {studio: 'virtualset', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
+	assert.deepEqual(pick(s.s04), {studio: 'virtualset', topic: 'neutral', tag: 'tagScam', rule: 'beat'});
+	// the full frame between them means no wipe on the beat: the backdrop switches on the cut
+	assert.equal(s.s04.wipeFrom, null);
+});
+
+test('resolve: a correction listed under a developing story still shows CORRECTION and never DEVELOPING', () => {
+	const sb = board([scene('s01', 'headline', {onScreen: {title: 'FixtureSwap reports a drain', developing: 'DEVELOPING'}}), scene('s02', 'desk'), scene('s03', 'correction')], {
+		format: 'weekly-roundup',
+		incidentIds: ['inc-a'],
+		stories: [{incidentId: 'inc-a', sceneIds: ['s01', 's02', 's03']}],
+		categories: {'inc-a': 'hack'},
+		developing: {label: 'DEVELOPING', asOf: '2026-11-29T06:00:00Z'},
+	});
+	const s = by(stage(sb));
+	assert.ok(s.s01.developing && s.s02.developing, 'the story itself is developing');
+	assert.deepEqual([s.s03.tag, s.s03.category, s.s03.developing, s.s03.rule], ['tagCorrection', 'correction', null, 'segment']);
+	const v = by(stage(sb, {format: 'vertical', shortId: null}));
+	assert.equal(v.s03.tag, 'tagCorrection');
+});
+
+test('categories: an alleged incident gets the plain wall, not the open vault', () => {
+	assert.equal(topicFor('hack', 'alleged'), 'neutral');
+	assert.equal(topicFor('hack'), 'hack');
+	assert.equal(topicFor('hack', 'reported'), 'hack');
+	const sb = weekly([['inc-a', 'hack']], {stages: {'inc-a': 'alleged'}});
+	assert.deepEqual(pick(by(stage(sb)).s1h), {studio: 'opsroom', topic: 'neutral', tag: 'tagHack', rule: 'listed'});
 });

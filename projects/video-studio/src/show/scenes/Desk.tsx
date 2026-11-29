@@ -5,29 +5,42 @@
 import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import {boxesOf, CardIn, SceneSource, SceneStage, type SceneCtx} from './common';
-import {HeaderRow} from './cards';
+import {ButtonChip, HeaderRow} from './cards';
 import {list, str} from '../segments';
 import {Card, enter} from '../graphics/parts';
 import {FitText, t} from '../graphics/text';
 import {G, R} from '../graphics/theme';
+import {buttonChipBox, carriedBullets, deskButton, ITEM_AT_ONCE} from '../perf/plan';
 
 export const Desk: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 	const {sc, lang, format} = ctx;
 	const frame = useCurrentFrame();
 	const plan = ctx.plan.scenes[ctx.k];
-	if (!plan.hasCard)
+	if (!plan.hasCard) {
+		const button = deskButton(sc, ctx.seg, ctx.staged.news);
+		const chip = button ? buttonChipBox(format, ctx.cam) : null;
 		return (
 			<>
 				<SceneStage ctx={ctx} />
+				{button && chip ? (
+					<CardIn ctx={ctx} box={chip} at={plan.reveals.card}>
+						<ButtonChip text={button} box={chip} lang={lang} />
+					</CardIn>
+				) : null}
 				<HeaderRow ctx={ctx} />
 			</>
 		);
+	}
 	const card = boxesOf(ctx).card!;
 	const land = format === 'landscape';
 	const pad = land ? 40 : 28;
 	const title = str(sc, 'title');
 	const quote = str(sc, 'quote');
-	const items = list(sc, 'bullets').length ? list(sc, 'bullets') : list(sc, 'steps');
+	// news: a desk card under the same title as the scene before keeps that scene's bullets, drawn at once (plan.ts)
+	const kept = ctx.staged.news ? carriedBullets(ctx.sb, ctx.plan.spans, ctx.k, format) : [];
+	const own = list(sc, 'bullets').length ? list(sc, 'bullets') : list(sc, 'steps');
+	const items = [...kept, ...own];
+	const revealAt = (i: number): number => (i < kept.length ? ITEM_AT_ONCE : (plan.reveals.items[i - kept.length] ?? 10 + (i - kept.length) * 14));
 	const titleH = title ? (land ? 170 : 100) : 0;
 	const top = card.y + pad + titleH + (title ? 16 : 0);
 	const avail = card.y + card.h - pad - top;
@@ -41,7 +54,7 @@ export const Desk: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 				{quote ? <FitText text={`“${quote}”`} spec={t('heading', 800, land ? 48 : 36, 28, 5, 1.15)} lang={lang} box={{x: card.x + pad, y: top, w: card.w - 2 * pad, h: avail - 50}} color={G.ink} what={`${sc.id} quote`} /> : null}
 				{quote && str(sc, 'attribution') ? <FitText text={`— ${str(sc, 'attribution')}`} spec={t('body', 700, 30, 24, 1, 1.0)} lang={lang} box={{x: card.x + pad, y: card.y + card.h - pad - 40, w: card.w - 2 * pad, h: 40}} color={G.inkMuted} align="right" what={`${sc.id} attribution`} /> : null}
 				{items.map((item, i) => {
-					const p = enter(frame, plan.reveals.items[i] ?? 10 + i * 14, 8);
+					const p = enter(frame, revealAt(i), 8);
 					if (p <= 0) return null;
 					const y = top + i * rowH;
 					return (

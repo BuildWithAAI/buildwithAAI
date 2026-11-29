@@ -140,12 +140,16 @@ const SHORT_ZOO_SRC: Box = {x: 54, y: 528, w: 972, h: 44};
 const shortZoo = (b: SegmentBoxes): SegmentBoxes => (b.card === PV.zooOneFix.card ? {card: SHORT_ZOO_CARD, source: b.source ? SHORT_ZOO_SRC : null, from: b.from} : b);
 const SHORT_ZOO_BOXES = Object.fromEntries(Object.entries(PV).map(([seg, b]) => [seg, shortZoo(b)])) as Record<ShowSegment, SegmentBoxes>;
 
+/** The two-shot's cold-open kicker (and sign-off button chip) bottom right: the tag row holds the desk band's left. */
+export const KICKER_RIGHT: SegmentBoxes = {card: {x: 1264, y: 930, w: 560, h: 72}, source: null, from: 'right'};
+
 export const newsroomBoxes = (format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxes => {
 	if (format === 'vertical') {
 		if (cam.id === 'short') return SHORT_BOXES[seg];
 		if (cam.id === 'shortZoo') return SHORT_ZOO_BOXES[seg];
 		return PV[seg];
 	}
+	if (cam.id === 'two' && seg === 'coldOpen') return KICKER_RIGHT;
 	if (cam.id === 'zoo') {
 		if (seg === 'headline') return HEADLINE_METER;
 		if (seg === 'correction' || seg === 'desk') return L_RIGHT_MIRROR;
@@ -173,7 +177,7 @@ const V_SEG = {x: 54, y: 204, maxW: 500};
 const SLOTS: Record<NewsroomCamId, CameraSlots> = {
 	two: {
 		lowerThird: {x: 96, y: 1000, edge: 'bottom', maxW: 1300, sourceAlign: 'left', sourceMaxW: 1300},
-		tagRow: {x: 1824, y: 54, maxW: 740, align: 'right', stack: 'down'},
+		tagRow: {x: 96, y: 922, maxW: 880, align: 'left', stack: 'up'},
 		tagRowCaptioned: {x: 1824, y: 54, maxW: 740, align: 'right', stack: 'down'},
 		developingRight: null,
 		segmentTag: {x: 96, y: 54, maxW: 740},
@@ -216,6 +220,7 @@ export const SLOT_CHANGES = [
 	'two: tag row maxW 900 -> 740 (wider, it would cover the ON AIR sign, which ends at x 1079; 740 still holds the 732 px estimate)',
 	'two: segment tag maxW 800 -> 740 (wider, it would reach the ON AIR sign, which starts at x 840; no news scene on this camera draws one today)',
 	'shortZoo: V_ZOO {54,300,972,320} + source at 632 -> card {54,300,972,216} + source {54,528,972,44} (Zoo clear zone starts at y 576)',
+	'two: tag row {1824, 54, right} -> {96, 922, left} and the kicker to the right {1264, 930} (repair round 1: one tag place on the desk band, as the singles; not hung from the light rail)',
 ] as const;
 
 export const newsroomSlots = (format: Format, cam: CameraSpec): CameraSlots => (cam.full && format === 'vertical' ? FULL_V : SLOTS[cam.id as NewsroomCamId]);

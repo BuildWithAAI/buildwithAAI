@@ -124,7 +124,8 @@ export type ShowUiLabels = {
 	redFlag: string;
 	oneFix: string;
 	scamOfTheWeek: string;
-	howItWorks: string; // Scam of the Week row label
+	howItWorks: string; // Scam of the Week row label; news explainer label for a story that is not an incident
+	howItWillWork: string; // news explainer label for a launch that is not live yet
 	tell: string; // Scam of the Week: the warning sign
 	fix: string; // Scam of the Week: the fix
 	correction: string;

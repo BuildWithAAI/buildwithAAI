@@ -177,7 +177,7 @@ test('opsroom: boxes are the podcast objects where the side holds, mirrored with
 	assert.equal(spec.boxes('vertical', 'howItWorked', spec.camera('vertical', 'none', ctx)), SEGMENT_BOXES.vertical.howItWorked);
 	assert.equal(spec.captionBand('vertical', short), CAPTION_BAND.vertical);
 	assert.deepEqual(spec.captionBand('landscape', anchorR), {x: 460, y: 876, w: 1000, h: 144});
-	assert.equal(SLOT_CHANGES.length, 4);
+	assert.equal(SLOT_CHANGES.length, 5);
 });
 
 test('opsroom: CV4b from token values behind Zoo in every camera; every topic has its nine motifs', () => {
@@ -237,7 +237,8 @@ const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: 
 
 test('opsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
 	// wide: lower third y 958 -> 1000, tag row top right -> {96, 54, left}, segment tag -> null (recorded)
-	const wide = {lowerThird: lt(96, 1000, 'bottom', 1150, 'left', 1150), tagRow: row(96, 54, 900, 'left'), tagRowCaptioned: row(96, 54, 900, 'left'), developingRight: null, segmentTag: null, captions: LANE_L};
+	// repair round 1: the uncaptioned row on the console, bottom right, as on the anchor camera
+	const wide = {lowerThird: lt(96, 1000, 'bottom', 1150, 'left', 1150), tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(96, 54, 900, 'left'), developingRight: null, segmentTag: null, captions: LANE_L};
 	// anchor: lower third y 1000 -> 1024 (recorded)
 	const anchor = {lowerThird: lt(96, 1024, 'bottom', 900, 'left', 900), tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(1824, 784, 760, 'right', 'up'), developingRight: null, segmentTag: seg(96, 54, 900), captions: LANE_L};
 	const badger = {lowerThird: null, tagRow: row(96, 922, 1000, 'left', 'up'), tagRowCaptioned: row(96, 784, 1000, 'left', 'up'), developingRight: null, segmentTag: seg(1200, 54, 624), captions: LANE_L};
@@ -255,5 +256,5 @@ test('opsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and th
 		'vertical/badger:short': short,
 		'vertical/none:full': {...short, lowerThird: null},
 	});
-	assert.equal(SLOT_CHANGES.length, 4);
+	assert.equal(SLOT_CHANGES.length, 5);
 });

@@ -24,6 +24,8 @@ import type {Rect} from './kit';
 import {BADGER_HEAD, ZOO_HEAD} from '../../layout/stage.ts';
 
 export const DESK_TOP = -545;
+/** The hosts' name plates on the console front (stage units): top, height and each plate's width. */
+export const PLATE = {y: DESK_TOP + 86, h: 48, zoo: 176, badger: 236} as const;
 /** Badger's ground point: the desk top meets him at his chest (as in src/show/layout/stage.ts). */
 export const BADGER_Y = DESK_TOP + 205;
 

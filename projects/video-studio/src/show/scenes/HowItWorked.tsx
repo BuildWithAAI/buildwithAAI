@@ -34,7 +34,7 @@ export const HowItWorked: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 			<SceneStage ctx={ctx} />
 			<CardIn ctx={ctx} box={card} at={r.card}>
 				<PanelCard box={card} title={title} lang={lang} format={format}>
-					<Diagram kinds={kinds} labels={labels} links={links} reveals={reveals} box={box} orientation={orientation} lang={lang} />
+					<Diagram kinds={kinds} labels={labels} links={links} reveals={reveals} box={box} orientation={orientation} lang={lang} slots={!ctx.staged.news} />
 					<FitText
 						text={showLabel(sb, 'conceptOnly')}
 						spec={t('body', 600, 24, 24, 1, 1.0)}

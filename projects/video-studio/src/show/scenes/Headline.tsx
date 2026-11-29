@@ -7,7 +7,7 @@
  * card in vertical; without `rekt` there is no card at all (plan hasCard false).
  */
 import React from 'react';
-import {boxesOf, CardIn, SceneSource, SceneStage, type SceneCtx} from './common';
+import {boxesOf, CardIn, SceneSource, SceneStage, scenePlacement, type SceneCtx} from './common';
 import {HeaderRow, Pill} from './cards';
 import {str} from '../segments';
 import {Card} from '../graphics/parts';
@@ -61,7 +61,8 @@ const NewsHeadline: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 				<Card box={card} />
 				<Meter ctx={ctx} box={{x: card.x + pad, y: card.y + pad, w: card.w - 2 * pad, h: card.h - 2 * pad}} />
 			</CardIn>
-			<SceneSource ctx={ctx} />
+			{/* the lower third already carries this scene's source: no second, identical line under the meter */}
+			{scenePlacement(ctx)?.mode === 'lowerThird' ? null : <SceneSource ctx={ctx} />}
 			<HeaderRow ctx={ctx} />
 		</>
 	);

@@ -11,6 +11,12 @@ export type NodeBox = {icon: Box; label: Box};
 export type ArrowBox = {x1: number; y1: number; x2: number; y2: number; label: Box};
 export type DiagramLayout = {orientation: 'row' | 'column'; nodes: NodeBox[]; arrows: ArrowBox[]};
 
+/** A node's icon grows in over NODE_GROW frames from its reveal; its label starts 3 frames later (Diagram.tsx). */
+export const NODE_GROW = 8;
+export const NODE_LABEL_DELAY = 3;
+/** Frames from a node's reveal until icon and label are fully drawn. */
+export const NODE_SETTLE = NODE_LABEL_DELAY + NODE_GROW;
+
 export const LINK_BAND = 64; // row layout: room for arrow labels above the icons (2 lines at 26 px)
 export const LABEL_H = 100; // row layout: room for node labels under the icons (3 lines at 28 px)
 

@@ -34,8 +34,9 @@ const Back: React.FC<SetFrame> = (f) => {
 				backdrop={backdrop}
 				hero={heroCell(SHOTS[cam.id as ShotName])}
 				heroHidden={heroHidden}
-				// the channel name goes on the wall only where the desk plaque does not already carry it
-				wallName={signsUp(f) ? null : channelName}
+				// the channel name goes on the wall only where the desk plaque does not already carry it, and never
+				// behind a card (it would peek out above it)
+				wallName={signsUp(f) || f.cardUp || heroHidden ? null : channelName}
 				lang={f.lang as Lang}
 				cam={cam}
 			/>

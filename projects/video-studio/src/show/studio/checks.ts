@@ -175,6 +175,10 @@ export const checkSlots = (cam: CameraSpec, items: Labeled[], o: {against?: Labe
 	return out;
 };
 
+/** No furniture row, card or source line enters the review badges' band (news mode, layout/boxes.ts REVIEW_NEWS). */
+export const checkReviewBand = (cam: CameraSpec, items: Labeled[], band: Box): string[] =>
+	items.filter((t) => overlap(t.box, band)).map((t) => `${camWhere(cam)}: ${t.what} overlaps the review badges`);
+
 /** CIE L* (D65) of a palette token '#RRGGBB' (sRGB). */
 export const tokenLightness = (token: string): number => {
 	const m = /^#([0-9a-f]{6})$/i.exec(token);

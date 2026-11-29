@@ -27,6 +27,15 @@ export const headerSlots = (format: Format, shot: ShotName): HeaderSlots => {
 };
 /** Review badges (silent preview, dev fixture, machine translation): bottom right, never published. */
 export const REVIEW_POS: Record<Format, {right: number; bottom: number}> = {landscape: {right: 1824, bottom: 1026}, vertical: {right: 1026, bottom: 1880}};
+/**
+ * News studios: the review badges' reserved band, which no furniture slot, card or source may enter (tests/
+ * studio-review.test.ts). Landscape: one row in the margin under SAFE (every slot and card stays inside SAFE), so a
+ * badge never covers DEVELOPING's "as of" or a card's source line. Vertical: the podcast position (a stack of up to 3).
+ */
+export const REVIEW_NEWS: Record<Format, {right: number; bottom: number; row: boolean; band: Box}> = {
+	landscape: {right: 1824, bottom: 1075, row: true, band: {x: 96, y: 1031, w: 1728, h: 44}},
+	vertical: {...REVIEW_POS.vertical, row: false, band: {x: 54, y: REVIEW_POS.vertical.bottom - 44 - 2 * 52, w: REVIEW_POS.vertical.right - 54, h: 44 + 2 * 52}},
+};
 
 /** Burned-in captions: a plate in this band, centred (vertical: clear of the Shorts buttons, x <= 950). */
 export const CAPTION_BAND: Record<Format, Box> = {

@@ -14,6 +14,8 @@ import {loadLangFonts} from '../../episode/i18n/fonts';
 import {TagRow} from '../furniture/TagRow';
 import {DevelopingTab} from '../furniture/DevelopingTab';
 import {LowerThird} from '../furniture/LowerThird';
+import {SegmentTag, type Box} from '../graphics/parts';
+import {ButtonChip} from '../scenes/cards';
 
 export type ProbeCase = {
 	id: string; // studio/format/camera/slot
@@ -27,6 +29,9 @@ export type ProbeCase = {
 	tagRow?: TagRowSlot;
 	lowerThird?: LowerThirdSlot;
 	developingRight?: {right: number; y: number; maxW: number};
+	segment?: {label: string; slot: {x: number; y: number; maxW: number}};
+	/** The news sign-off button chip at its box (scenes/Desk.tsx), with a BUTTON_MAX_CHARS text. */
+	chip?: {text: string; box: Box};
 };
 
 export type ProbeProps = {format: Format; cases: ProbeCase[]};
@@ -37,6 +42,11 @@ const widthOf = (root: HTMLElement, kinds: string[]): number | null => {
 	if (!els.length) return null;
 	const rs = els.map((e) => e.getBoundingClientRect());
 	return Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)));
+};
+
+const segBox = (root: HTMLElement): DOMRect | null => {
+	const el = root.querySelector<HTMLElement>('[data-news="segment"] > div');
+	return el ? el.getBoundingClientRect() : null;
 };
 
 const rows = (root: HTMLElement, kinds: string[]): DOMRect[] => kinds.flatMap((k) => Array.from(root.querySelectorAll<HTMLElement>(`[data-news="${k}"]`)).map((e) => e.getBoundingClientRect()));
@@ -50,15 +60,18 @@ const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, 
 		const out = {
 			id: c.id,
 			lang: c.lang,
-			row: c.tagRow ? {w: widthOf(root, c.developingRight ? ['tag'] : ['tag', 'developing']), maxW: c.tagRow.maxW} : null, // vertical: DEVELOPING is at the right, not in the row
+			// the segment tag's wrapper spans the frame; its drawn box is the tag inside it
+			segment: c.segment ? {w: segBox(root)?.width ?? null, maxW: c.segment.slot.maxW} : null,
+			row: c.tagRow && !c.segment ? {w: widthOf(root, c.developingRight ? ['tag'] : ['tag', 'developing']), maxW: c.tagRow.maxW} : null, // vertical: DEVELOPING is at the right, not in the row
 			tier: c.lowerThird && format === 'landscape' ? {w: widthOf(root, ['tag', 'developing']), maxW: c.lowerThird.maxW} : null,
 			plate: c.lowerThird ? {w: widthOf(root, ['headline']), maxW: c.lowerThird.maxW, h: plate ? Math.round(plate.getBoundingClientRect().height) : null} : null,
 			source: c.lowerThird ? {w: widthOf(root, ['source']), maxW: c.lowerThird.sourceMaxW} : null,
 			developingRight: c.developingRight ? {w: widthOf(root, ['developing']), maxW: c.developingRight.maxW} : null,
+			chip: c.chip ? {w: widthOf(root, ['button']), maxW: c.chip.box.w} : null,
 			// a tag row is stacked when its tag and DEVELOPING tops differ (TagRowSlot.stack)
 			stacked: !!c.tagRow && rows(root, ['tag']).length > 0 && rows(root, ['developing']).length > 0 && Math.round(rows(root, ['tag'])[0].top) !== Math.round(rows(root, ['developing'])[0].top),
 			rects: Array.from(root.querySelectorAll<HTMLElement>('[data-news]')).map((e) => {
-				const r = e.getBoundingClientRect();
+				const r = e.dataset.news === 'segment' ? (e.firstElementChild as HTMLElement).getBoundingClientRect() : e.getBoundingClientRect();
 				return {kind: e.dataset.news ?? '', r: {x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height)}};
 			}),
 		};
@@ -67,7 +80,13 @@ const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, 
 	}, [c, format, onDone]);
 	return (
 		<div ref={ref} style={{position: 'absolute', inset: 0}}>
-			{c.tagRow ? <TagRow slot={c.tagRow} tag={c.tag} developing={c.developingRight ? null : c.developing} tone={c.tone} format={format} lang={c.lang} /> : null}
+			{c.segment ? (
+				<div data-news="segment">
+					<SegmentTag label={c.segment.label} x={c.segment.slot.x} y={c.segment.slot.y} maxW={c.segment.slot.maxW} lang={c.lang} at={-100} />
+				</div>
+			) : null}
+			{c.chip ? <ButtonChip text={c.chip.text} box={c.chip.box} lang={c.lang} /> : null}
+			{c.tagRow && !c.segment && !c.chip ? <TagRow slot={c.tagRow} tag={c.tag} developing={c.developingRight ? null : c.developing} tone={c.tone} format={format} lang={c.lang} /> : null}
 			{c.developingRight && c.developing ? <DevelopingTab dev={c.developing} right={c.developingRight.right} y={c.developingRight.y} maxW={c.developingRight.maxW} lang={c.lang} /> : null}
 			{c.lowerThird && c.headline ? (
 				<LowerThird
