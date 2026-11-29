@@ -70,6 +70,10 @@ class LaneSnapshots(unittest.TestCase):
 
     def test_security_document_is_byte_identical(self):
         doc = {k: v for k, v in self.before.items() if k != "general"}
+        # the hash was pinned at parser version 2026-11-25.2; a later parser version changes only that label here (a
+        # version that changed anything else in this document would still fail)
+        self.assertIn("parserVersion", doc)
+        doc["parserVersion"] = "2026-11-25.2"
         text = json.dumps(doc, sort_keys=True, ensure_ascii=False)
         self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), BASELINE_SHA256)
         self.assertEqual(len(text.encode("utf-8")), 84255)

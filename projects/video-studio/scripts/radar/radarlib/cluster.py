@@ -416,6 +416,12 @@ def build_mentions(source_results, sources_by_id, run_date, seen_keys=None, has_
         source = sources_by_id.get(sid) or {}
         source_lane = source.get("lane") or "crypto"
         for index, item in enumerate(result.get("items", [])):
+            # a person an incident database lists as its record's subject ("Name (@handle)"): the parser already took
+            # the name out of that record; here the run learns it, whatever the record's age, so that every other
+            # source's text and link about the same person loses it too
+            withheld = [(name, True) for name in item.get("withheldNames") or ()]
+            found_all.extend(withheld)
+            found_crypto.extend(withheld)
             when = _item_when(item)
             if when is not None and when < oldest:
                 continue

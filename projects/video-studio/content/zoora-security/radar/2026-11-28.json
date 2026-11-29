@@ -1,12 +1,12 @@
 {
   "schema": "zoora-security/radar@1",
   "radarVersion": "0.1",
-  "parserVersion": "2026-11-25.2",
+  "parserVersion": "2026-11-29.1",
   "runDate": "2026-11-28",
-  "generatedUtc": "2026-11-29T01:23:23Z",
+  "generatedUtc": "2026-11-29T02:46:01Z",
   "mode": "live",
   "userAgent": "NewsRadar/0.1",
-  "httpRequests": 0,
+  "httpRequests": 27,
   "window": {
     "freshFrom": "2026-11-26T00:00:00Z",
     "freshTo": "2026-11-29T00:00:00Z",
@@ -45,14 +45,14 @@
     "sourcesTotal": 26,
     "sourcesOk": 25,
     "items": 981,
-    "securityRelevant": 401,
+    "securityRelevant": 400,
     "incidentsBuilt": 247,
-    "candidates": 12,
+    "candidates": 13,
     "unclustered": 13,
     "listedOnly": 0,
     "ownerReview": 0,
     "candidatesByLane": {
-      "crypto": 11,
+      "crypto": 12,
       "ai": 1,
       "both": 0
     }
@@ -65,9 +65,9 @@
       "lane": "crypto",
       "kind": "json-api",
       "url": "https://api.llama.fi/hacks",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 168,
       "relevant": 168,
       "relevantByLane": {
@@ -84,9 +84,9 @@
       "lane": "crypto",
       "kind": "html",
       "url": "https://hacked.slowmist.io/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 20,
       "relevant": 20,
       "relevantByLane": {
@@ -103,9 +103,9 @@
       "lane": "crypto",
       "kind": "html",
       "url": "https://rekt.news/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 12,
       "relevant": 9,
       "relevantByLane": {
@@ -122,9 +122,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://www.chainalysis.com/blog/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 2,
       "relevantByLane": {
@@ -141,9 +141,9 @@
       "lane": "crypto",
       "kind": "html",
       "url": "https://www.certik.com/blog",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 9,
       "relevant": 2,
       "relevantByLane": {
@@ -160,9 +160,9 @@
       "lane": "crypto",
       "kind": "html",
       "url": "https://www.trmlabs.com/resources/blog",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 6,
       "relevant": 0,
       "relevantByLane": {},
@@ -177,9 +177,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 25,
       "relevant": 5,
       "relevantByLane": {
@@ -196,9 +196,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://decrypt.co/feed",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 36,
       "relevant": 6,
       "relevantByLane": {
@@ -215,9 +215,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://cointelegraph.com/rss",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 30,
       "relevant": 4,
       "relevantByLane": {
@@ -234,9 +234,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://www.theblock.co/rss.xml",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 20,
       "relevant": 0,
       "relevantByLane": {},
@@ -251,15 +251,15 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://thedefiant.io/feed",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 100,
-      "relevant": 20,
+      "relevant": 19,
       "relevantByLane": {
-        "crypto": 20
+        "crypto": 19
       },
-      "incidentItems": 10,
+      "incidentItems": 9,
       "heldForOwner": 0,
       "warnings": []
     },
@@ -270,9 +270,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://www.dlnews.com/arc/outboundfeeds/rss/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 40,
       "relevant": 8,
       "relevantByLane": {
@@ -308,9 +308,9 @@
       "lane": "crypto",
       "kind": "atom",
       "url": "https://www.web3isgoinggreat.com/feed.xml",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 20,
       "relevant": 15,
       "relevantByLane": {
@@ -327,9 +327,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://crypto.news/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 50,
       "relevant": 4,
       "relevantByLane": {
@@ -346,9 +346,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://coinedition.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 0,
       "relevantByLane": {},
@@ -363,9 +363,9 @@
       "lane": "crypto",
       "kind": "rss",
       "url": "https://protos.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 0,
       "relevantByLane": {},
@@ -380,9 +380,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://unit42.paloaltonetworks.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 15,
       "relevant": 5,
       "relevantByLane": {
@@ -399,9 +399,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://www.microsoft.com/en-us/security/blog/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 2,
       "relevantByLane": {
@@ -418,9 +418,9 @@
       "lane": "ai",
       "kind": "rss",
       "url": "https://embracethered.com/blog/index.xml",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 200,
       "relevant": 98,
       "relevantByLane": {
@@ -428,7 +428,9 @@
       },
       "incidentItems": 74,
       "heldForOwner": 0,
-      "warnings": []
+      "warnings": [
+        "hidden characters removed from 1 item(s) (possible prompt injection)"
+      ]
     },
     {
       "id": "bleepingcomputer",
@@ -437,9 +439,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://www.bleepingcomputer.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 15,
       "relevant": 0,
       "relevantByLane": {},
@@ -454,9 +456,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://therecord.media/feed",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 5,
       "relevant": 0,
       "relevantByLane": {},
@@ -471,9 +473,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://www.securityweek.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 1,
       "relevantByLane": {
@@ -490,9 +492,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://www.darkreading.com/rss.xml",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 50,
       "relevant": 9,
       "relevantByLane": {
@@ -511,9 +513,9 @@
       "lane": "both",
       "kind": "rss",
       "url": "https://krebsonsecurity.com/feed/",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 10,
       "relevant": 1,
       "relevantByLane": {
@@ -530,9 +532,9 @@
       "lane": "ai",
       "kind": "rss",
       "url": "https://incidentdatabase.ai/rss.xml",
-      "status": "cached",
+      "status": "ok",
       "httpStatus": 200,
-      "fetchedUtc": "2026-11-29T00:59:34Z",
+      "fetchedUtc": "2026-11-29T02:46:01Z",
       "items": 100,
       "relevant": 22,
       "relevantByLane": {
@@ -552,7 +554,7 @@
       "2026-10-09-ledger",
       "2026-11-28-binance",
       "2026-11-21-chainflip",
-      "2026-11-24-person-withheld"
+      "2026-11-27-atoshi-bridge"
     ],
     "ai": [
       "2026-11-26-mitel-micollab-zero-days"
@@ -1834,220 +1836,6 @@
       }
     },
     {
-      "id": "2026-11-24-person-withheld",
-      "title": "[named person]: reported key compromise (suspected, per DefiLlama) (developing)",
-      "protocol": "[named person]",
-      "subjectKnown": true,
-      "personRisk": false,
-      "lane": "crypto",
-      "chains": [
-        "Solana"
-      ],
-      "type": "key-compromise",
-      "dateUtc": "2026-11-24",
-      "firstSeenUtc": "2026-11-28",
-      "reportedLosses": [
-        {
-          "amountUsd": 2570000.0,
-          "by": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "reported loss $2,570,000",
-          "field": "excerpt",
-          "tier": "A"
-        },
-        {
-          "amountUsd": 2570000.0,
-          "by": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "quote": "reported loss $2,570,000",
-          "field": "excerpt",
-          "tier": "A"
-        }
-      ],
-      "status": "developing",
-      "statusReason": "developing: no unhedged primary statement or tier-B outlet; incident databases (defillama-hacks, slowmist-hacked) seed and size an incident but never confirm it alone",
-      "sources": [
-        {
-          "id": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "title": "DefiLlama hacks: Bullpen (2026-11-24)",
-          "excerpt": "Bullpen · 2026-11-24 · reported loss $2,570,000 · Protocol Logic / Unknown · target: DeFi Protocol · chains: Solana · Bullpen disclosed unauthorized transfers affecting approximately 18–19 accounts created during its April–June 2024 early beta. One affected user, [named person]…",
-          "publishedUtc": null,
-          "tier": "A",
-          "publisher": "DefiLlama",
-          "kind": "structured",
-          "tracker": true,
-          "eventDate": "2026-11-24",
-          "eventDateFrom": "structured",
-          "mechanismStatus": "suspected",
-          "qualifier": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
-          "lane": "crypto"
-        },
-        {
-          "id": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "title": "SlowMist Hacked: [named person] (2026-11-24)",
-          "excerpt": "[named person] · 2026-11-24 · reported loss $2,570,000 · attack method: Private Key Leakage · Prominent Solana trader and KOL [named person] had his Solana wallet (Pump.fun label [label withheld]) compromised. The attacker sold large amounts of memecoins including [token withheld]…",
-          "publishedUtc": null,
-          "tier": "A",
-          "publisher": "SlowMist",
-          "kind": "structured",
-          "tracker": true,
-          "eventDate": "2026-11-24",
-          "eventDateFrom": "structured",
-          "referenceUrl": "https://x.com/lookonchain/status/2125166373362102312",
-          "referenceNote": "link cited by the source; not fetched by the radar",
-          "unverified": true,
-          "unverifiedReason": "the record's only reference is an X post, which the radar cannot read",
-          "mechanismStatus": "suspected",
-          "qualifier": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
-          "lane": "crypto"
-        }
-      ],
-      "postMortemUrl": null,
-      "evergreenTopic": "key-management",
-      "notes": [
-        "Also reported as: Bullpen.",
-        "Label as developing. Attribute every line to its source.",
-        "Mechanism suspected per DefiLlama: say it only with that qualifier and attribution, never as fact.",
-        "slowmist-hacked cites only an X post for this record; the radar cannot read it (unverified)."
-      ],
-      "typeReason": "SlowMist attack method 'Private Key Leakage' via slowmist-hacked; tier-A votes: exploit (defillama-hacks), key-compromise (slowmist-hacked)",
-      "mechanismStatus": "suspected",
-      "mechanismKnown": false,
-      "userSide": false,
-      "facts": [
-        {
-          "text": "DefiLlama lists a loss of $2,570,000.",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "reported loss $2,570,000",
-          "field": "excerpt"
-        },
-        {
-          "text": "DefiLlama classifies it as Protocol Logic / Unknown.",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "Protocol Logic / Unknown",
-          "field": "excerpt"
-        },
-        {
-          "text": "DefiLlama dates it 2026-11-24.",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "2026-11-24",
-          "field": "excerpt"
-        },
-        {
-          "text": "DefiLlama lists the chains as Solana.",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "chains: Solana",
-          "field": "excerpt"
-        },
-        {
-          "text": "DefiLlama lists the target type as DeFi Protocol.",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "target: DeFi Protocol",
-          "field": "excerpt"
-        },
-        {
-          "text": "DefiLlama only suspects the mechanism:",
-          "sourceId": "defillama-hacks",
-          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
-          "field": "qualifier"
-        },
-        {
-          "text": "SlowMist Hacked lists a loss of $2,570,000.",
-          "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "quote": "reported loss $2,570,000",
-          "field": "excerpt"
-        },
-        {
-          "text": "SlowMist Hacked lists the attack method as Private Key Leakage.",
-          "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "quote": "attack method: Private Key Leakage",
-          "field": "excerpt"
-        },
-        {
-          "text": "SlowMist Hacked dates it 2026-11-24.",
-          "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "quote": "2026-11-24",
-          "field": "excerpt"
-        },
-        {
-          "text": "SlowMist Hacked only suspects the mechanism:",
-          "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/",
-          "quote": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
-          "field": "qualifier"
-        }
-      ],
-      "mechanismNote": {
-        "sourceId": "defillama-hacks",
-        "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-        "publisher": "DefiLlama",
-        "status": "suspected",
-        "text": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported."
-      },
-      "score": {
-        "total": 66.5,
-        "factors": {
-          "loss": {
-            "value": 0.482,
-            "weight": 25,
-            "points": 12.0,
-            "reason": "lowest tier-A figure $2.57M (defillama-hacks); 2 figure(s) from 2 source(s), range $2.57M"
-          },
-          "recency": {
-            "value": 1.0,
-            "weight": 20,
-            "points": 20.0,
-            "reason": "freshest source 2026-11-28T00:00:00Z (defillama-hacks), 24 h before the end of 2026-11-28"
-          },
-          "sources": {
-            "value": 0.8,
-            "weight": 20,
-            "points": 16.0,
-            "reason": "2 independent publisher(s): Ax2 (DefiLlama, SlowMist)"
-          },
-          "novelty": {
-            "value": 0.6,
-            "weight": 15,
-            "points": 9.0,
-            "reason": "incident from 2026-11-24 (4 days ago), new coverage in the window; 10 other key-compromise incident(s) in the 14 days before 2026-11-28"
-          },
-          "evergreen": {
-            "value": 0.4,
-            "weight": 10,
-            "points": 4.0,
-            "reason": "key-compromise -> key-management (weak: protocol infrastructure key, not a user wallet)"
-          },
-          "audience": {
-            "value": 0.55,
-            "weight": 10,
-            "points": 5.5,
-            "reason": "target DeFi Protocol (base 0.35); retail cues: accounts, user"
-          }
-        }
-      },
-      "shortReady": {
-        "ready": false,
-        "missing": [
-          "not confirmed",
-          "mechanism not stated by any source",
-          "no strong 'one fix' explainer link"
-        ]
-      }
-    }
-  ],
-  "alsoSeen": [
-    {
       "id": "2026-11-27-atoshi-bridge",
       "title": "Atoshi Bridge: reported key compromise (suspected, per DefiLlama) (developing)",
       "protocol": "Atoshi Bridge",
@@ -2242,6 +2030,309 @@
         "ready": false,
         "missing": [
           "not confirmed",
+          "mechanism not stated by any source",
+          "no strong 'one fix' explainer link"
+        ]
+      }
+    }
+  ],
+  "alsoSeen": [
+    {
+      "id": "2026-11-24-unknown-subject",
+      "title": "Unknown subject: reported key compromise (suspected, per SlowMist) (developing)",
+      "protocol": "Unknown subject",
+      "subjectKnown": false,
+      "personRisk": false,
+      "lane": "crypto",
+      "chains": [
+        "Solana"
+      ],
+      "type": "key-compromise",
+      "dateUtc": "2026-11-24",
+      "firstSeenUtc": "2026-11-28",
+      "reportedLosses": [
+        {
+          "amountUsd": 2570000.0,
+          "by": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "quote": "reported loss $2,570,000",
+          "field": "excerpt",
+          "tier": "A"
+        }
+      ],
+      "status": "developing",
+      "statusReason": "developing: no unhedged primary statement or tier-B outlet; incident databases (slowmist-hacked) seed and size an incident but never confirm it alone",
+      "sources": [
+        {
+          "id": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "title": "SlowMist Hacked: [named person] (2026-11-24)",
+          "excerpt": "[named person] · 2026-11-24 · reported loss $2,570,000 · attack method: Private Key Leakage · Prominent Solana trader and KOL [named person] had his Solana wallet (Pump.fun label [named person]) compromised. The attacker sold large amounts of memecoins including [named person]…",
+          "publishedUtc": null,
+          "tier": "A",
+          "publisher": "SlowMist",
+          "kind": "structured",
+          "tracker": true,
+          "eventDate": "2026-11-24",
+          "eventDateFrom": "structured",
+          "mechanismStatus": "suspected",
+          "qualifier": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
+          "lane": "crypto"
+        }
+      ],
+      "postMortemUrl": null,
+      "evergreenTopic": "key-management",
+      "notes": [
+        "Label as developing. Attribute every line to its source.",
+        "Mechanism suspected per SlowMist: say it only with that qualifier and attribution, never as fact."
+      ],
+      "typeReason": "SlowMist attack method 'Private Key Leakage' via slowmist-hacked; tier-A votes: key-compromise (slowmist-hacked)",
+      "mechanismStatus": "suspected",
+      "mechanismKnown": false,
+      "userSide": false,
+      "facts": [
+        {
+          "text": "SlowMist Hacked lists a loss of $2,570,000.",
+          "sourceId": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "quote": "reported loss $2,570,000",
+          "field": "excerpt"
+        },
+        {
+          "text": "SlowMist Hacked lists the attack method as Private Key Leakage.",
+          "sourceId": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "quote": "attack method: Private Key Leakage",
+          "field": "excerpt"
+        },
+        {
+          "text": "SlowMist Hacked dates it 2026-11-24.",
+          "sourceId": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "quote": "2026-11-24",
+          "field": "excerpt"
+        },
+        {
+          "text": "SlowMist Hacked only suspects the mechanism:",
+          "sourceId": "slowmist-hacked",
+          "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+          "quote": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
+          "field": "qualifier"
+        }
+      ],
+      "mechanismNote": {
+        "sourceId": "slowmist-hacked",
+        "url": "https://hacked.slowmist.io/#person-2026-11-24-2570000",
+        "publisher": "SlowMist",
+        "status": "suspected",
+        "text": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported."
+      },
+      "score": {
+        "total": 57.0,
+        "factors": {
+          "loss": {
+            "value": 0.482,
+            "weight": 25,
+            "points": 12.0,
+            "reason": "lowest tier-A figure $2.57M (slowmist-hacked); 1 figure(s) from 1 source(s), range $2.57M"
+          },
+          "recency": {
+            "value": 1.0,
+            "weight": 20,
+            "points": 20.0,
+            "reason": "freshest source 2026-11-28T00:00:00Z (slowmist-hacked), 24 h before the end of 2026-11-28"
+          },
+          "sources": {
+            "value": 0.4,
+            "weight": 20,
+            "points": 8.0,
+            "reason": "1 independent publisher(s): Ax1 (SlowMist)"
+          },
+          "novelty": {
+            "value": 0.6,
+            "weight": 15,
+            "points": 9.0,
+            "reason": "incident from 2026-11-24 (4 days ago), new coverage in the window; 10 other key-compromise incident(s) in the 14 days before 2026-11-28"
+          },
+          "evergreen": {
+            "value": 0.4,
+            "weight": 10,
+            "points": 4.0,
+            "reason": "key-compromise -> key-management (weak: protocol infrastructure key, not a user wallet)"
+          },
+          "audience": {
+            "value": 0.4,
+            "weight": 10,
+            "points": 4.0,
+            "reason": "target not stated (base 0.40)"
+          }
+        }
+      },
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "fewer than 2 independent sources",
+          "mechanism not stated by any source",
+          "no strong 'one fix' explainer link"
+        ]
+      }
+    },
+    {
+      "id": "2026-11-24-bullpen",
+      "title": "Bullpen: reported exploit (suspected, per DefiLlama) (developing)",
+      "protocol": "Bullpen",
+      "subjectKnown": true,
+      "personRisk": false,
+      "lane": "crypto",
+      "chains": [
+        "Solana"
+      ],
+      "type": "exploit",
+      "dateUtc": "2026-11-24",
+      "firstSeenUtc": "2026-11-28",
+      "reportedLosses": [
+        {
+          "amountUsd": 2570000.0,
+          "by": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "reported loss $2,570,000",
+          "field": "excerpt",
+          "tier": "A"
+        }
+      ],
+      "status": "developing",
+      "statusReason": "developing: no unhedged primary statement or tier-B outlet; incident databases (defillama-hacks) seed and size an incident but never confirm it alone",
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "title": "DefiLlama hacks: Bullpen (2026-11-24)",
+          "excerpt": "Bullpen · 2026-11-24 · reported loss $2,570,000 · Protocol Logic / Unknown · target: DeFi Protocol · chains: Solana · Bullpen disclosed unauthorized transfers affecting approximately 18–19 accounts created during its April–June 2024 early beta. One affected user, [named person]…",
+          "publishedUtc": null,
+          "tier": "A",
+          "publisher": "DefiLlama",
+          "kind": "structured",
+          "tracker": true,
+          "eventDate": "2026-11-24",
+          "eventDateFrom": "structured",
+          "mechanismStatus": "suspected",
+          "qualifier": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
+          "lane": "crypto",
+          "redacted": {
+            "names": 1,
+            "code": 0
+          }
+        }
+      ],
+      "postMortemUrl": null,
+      "evergreenTopic": null,
+      "notes": [
+        "Label as developing. Attribute every line to its source.",
+        "Mechanism suspected per DefiLlama: say it only with that qualifier and attribution, never as fact.",
+        "Personal names were redacted from source text."
+      ],
+      "typeReason": "DefiLlama classification 'Protocol Logic' via defillama-hacks; tier-A votes: exploit (defillama-hacks)",
+      "mechanismStatus": "suspected",
+      "mechanismKnown": false,
+      "userSide": false,
+      "facts": [
+        {
+          "text": "DefiLlama lists a loss of $2,570,000.",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "reported loss $2,570,000",
+          "field": "excerpt"
+        },
+        {
+          "text": "DefiLlama classifies it as Protocol Logic / Unknown.",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "Protocol Logic / Unknown",
+          "field": "excerpt"
+        },
+        {
+          "text": "DefiLlama dates it 2026-11-24.",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "2026-11-24",
+          "field": "excerpt"
+        },
+        {
+          "text": "DefiLlama lists the chains as Solana.",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "chains: Solana",
+          "field": "excerpt"
+        },
+        {
+          "text": "DefiLlama lists the target type as DeFi Protocol.",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "target: DeFi Protocol",
+          "field": "excerpt"
+        },
+        {
+          "text": "DefiLlama only suspects the mechanism:",
+          "sourceId": "defillama-hacks",
+          "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+          "quote": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
+          "field": "qualifier"
+        }
+      ],
+      "mechanismNote": {
+        "sourceId": "defillama-hacks",
+        "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
+        "publisher": "DefiLlama",
+        "status": "suspected",
+        "text": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported."
+      },
+      "score": {
+        "total": 54.5,
+        "factors": {
+          "loss": {
+            "value": 0.482,
+            "weight": 25,
+            "points": 12.0,
+            "reason": "lowest tier-A figure $2.57M (defillama-hacks); 1 figure(s) from 1 source(s), range $2.57M"
+          },
+          "recency": {
+            "value": 1.0,
+            "weight": 20,
+            "points": 20.0,
+            "reason": "freshest source 2026-11-28T00:00:00Z (defillama-hacks), 24 h before the end of 2026-11-28"
+          },
+          "sources": {
+            "value": 0.4,
+            "weight": 20,
+            "points": 8.0,
+            "reason": "1 independent publisher(s): Ax1 (DefiLlama)"
+          },
+          "novelty": {
+            "value": 0.6,
+            "weight": 15,
+            "points": 9.0,
+            "reason": "incident from 2026-11-24 (4 days ago), new coverage in the window; 15 other exploit incident(s) in the 14 days before 2026-11-28"
+          },
+          "evergreen": {
+            "value": 0.0,
+            "weight": 10,
+            "points": 0.0,
+            "reason": "exploit: no explainer topic fits"
+          },
+          "audience": {
+            "value": 0.55,
+            "weight": 10,
+            "points": 5.5,
+            "reason": "target DeFi Protocol (base 0.35); retail cues: accounts, user"
+          }
+        }
+      },
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "fewer than 2 independent sources",
           "mechanism not stated by any source",
           "no strong 'one fix' explainer link"
         ]
@@ -3254,7 +3345,6 @@
     "defillama:The Moats@2026-11-19",
     "defillama:Wagyu (XMR1)@2026-11-20",
     "slowmist:1Password@2026-11-19",
-    "slowmist:[named person]@2026-11-24",
     "slowmist:Aramid Bridge@2026-11-21",
     "slowmist:B18 TimeBank@2026-11-17",
     "slowmist:Biswap@2026-11-25",
@@ -3272,7 +3362,8 @@
     "slowmist:Paytaca@2026-11-17",
     "slowmist:Peapods Finance@2026-11-18",
     "slowmist:RNT Lend@2026-11-18",
-    "slowmist:Wagyu (XMR1)@2026-11-20"
+    "slowmist:Wagyu (XMR1)@2026-11-20",
+    "slowmist:person-2026-11-24-2570000"
   ],
   "general": {
     "schema": "zoora-security/radar-general@1",
@@ -3298,13 +3389,13 @@
     "counts": {
       "sources": 10,
       "items": 321,
-      "kept": 58,
-      "stories": 54,
+      "kept": 57,
+      "stories": 53,
       "candidates": 21,
       "confirmed": 0,
       "developing": 21,
       "held": 18,
-      "outsideWindow": 15,
+      "outsideWindow": 14,
       "singles": 0,
       "wordingWithheld": 1,
       "byCategory": {
@@ -3319,7 +3410,7 @@
         "tier-c-only": 13
       },
       "excluded": {
-        "source-rule": 25,
+        "source-rule": 24,
         "sponsored": 2,
         "opinion": 2,
         "roundup": 7,
@@ -3327,11 +3418,11 @@
         "off-topic": 18,
         "out-of-scope": 5,
         "retrospective": 0,
-        "price": 93,
+        "price": 92,
         "holdings": 2,
         "financial-results": 2,
         "question": 2,
-        "no-action": 87,
+        "no-action": 90,
         "security-incident": 4,
         "promotion": 4,
         "undated": 0
@@ -3365,8 +3456,8 @@
       {
         "id": "thedefiant",
         "items": 100,
-        "kept": 17,
-        "excluded": 83
+        "kept": 16,
+        "excluded": 84
       },
       {
         "id": "dlnews",

@@ -34,12 +34,57 @@ from .textutil import (
 # 2026-11-25.1: invisible characters stripped (and counted), origins read from the summary and the title separately,
 # AI Incident Database listing dates kept apart from publication dates
 # 2026-11-25.2: a cue verb read as a passive or a result never names an origin ("Bybit Reported Hacked", "USDC Tied to")
-PARSER_VERSION = "2026-11-25.2"
+# 2026-11-29.1: a tracker record that names a person ("Name (@handle)") keeps its facts and loses the name
+PARSER_VERSION = "2026-11-29.1"
 MAX_ITEMS = 200
 
 
 class ParseError(Exception):
     pass
+
+
+# A tracker record whose "protocol" is a person: the incident databases list a hacked individual as "Name (@handle)"
+# or as a bare "@handle". The channel never names a person, so such a record keeps its facts (date, loss, method) and
+# loses the name everywhere the radar writes: title, key, link fragment, excerpt, lead, qualifier, cited link. The
+# names travel in the item's in-memory "withheldNames" only, so the run can also redact them in other sources' text;
+# they are never exported.
+PERSON_TEXT = "[named person]"
+_PERSON_RECORD = re.compile(
+    r"^\s*(?:(?P<nick>[^()@]{1,60}?)\s*[(（]\s*@(?P<handle>[A-Za-z0-9_]{2,30})\s*[)）]|@(?P<bare>[A-Za-z0-9_]{2,30}))\s*$")
+
+
+def person_record(name):
+    """The names to withhold when a tracker record's name is a person's ("Name (@handle)", "@handle"), else ()."""
+    match = _PERSON_RECORD.match(name or "")
+    if not match:
+        return ()
+    return tuple(n.strip() for n in (match.group("nick"), match.group("handle"), match.group("bare")) if n and n.strip())
+
+
+def scrub_names(text, names):
+    """text with every withheld name removed: the name as written (any case), and any word that contains a name of
+    four or more characters ("$NAME", "namewallet1", "@name_x"); a shorter name only as a whole word. Over-redaction
+    is the safe side here: this is one record's own description."""
+    if not text or not names:
+        return text
+    for name in sorted({n for n in names if n}, key=len, reverse=True):
+        core = re.escape(name)
+        if len(name) >= 4:
+            pattern = rf"[$@#]?[A-Za-z0-9_]*{core}[A-Za-z0-9_]*"
+        else:
+            pattern = rf"(?<![A-Za-z0-9_])[$@#]?{core}(?![A-Za-z0-9_])"
+        text = re.sub(pattern, PERSON_TEXT, text, flags=re.IGNORECASE)
+    text = re.sub(r"\[named person\](?:\s*[(（]\s*\[named person\]\s*[)）])+", PERSON_TEXT, text)
+    return re.sub(r"(?:\[named person\]\s*){2,}", PERSON_TEXT + " ", text)
+
+
+def _person_ident(day_iso, amount, seen):
+    """A stable identity for a person's record with nothing of the name in it: the date, the reported loss and, for a
+    second such record on one day, its order."""
+    base = f"person-{day_iso}-{int(amount or 0)}"
+    seen[base] = seen.get(base, 0) + 1
+    return base if seen[base] == 1 else f"{base}-{seen[base]}"
+
 
 
 def first_sentence(text, limit=200):
@@ -130,6 +175,7 @@ def parse_defillama_hacks(body, source, ctx):
     run_date = ctx["runDate"]
     max_age = int(ctx.get("maxAgeDays", 120))
     items, warnings, bad = [], [], 0
+    person_seen = {}
     api_url = source["url"]
     for record in data:
         try:
@@ -153,7 +199,13 @@ def parse_defillama_hacks(body, source, ctx):
         technique = clean_ws(record.get("technique") or "") or None
         target = clean_ws(record.get("targetType") or "") or None
         description = clean_ws(record.get("description") or "")
-        head = [name, day.isoformat()]
+        withheld = person_record(name)
+        if withheld:
+            description = scrub_names(description, withheld)
+            shown, ident = PERSON_TEXT, _person_ident(day.isoformat(), amount, person_seen)
+        else:
+            shown, ident = name, f"{name}@{day.isoformat()}"
+        head = [shown, day.isoformat()]
         head.append(f"reported loss {format_usd_exact(amount)}" if amount else "loss not stated")
         if returned:
             head.append(f"returned {format_usd_exact(returned)}")
@@ -167,15 +219,18 @@ def parse_defillama_hacks(body, source, ctx):
             head.append("bridge hack: yes")
         excerpt = truncate(" · ".join(head) + (" · " + description if description else ""), EXCERPT_MAX)
         reference = record.get("source") if isinstance(record.get("source"), str) else ""
+        if withheld:
+            reference = ""  # the cited link is the person's own post or an article about them
         qualified = {}
         _qualify(qualified, description)
         if technique == "Unknown" and "mechanismStatus" not in qualified:
             qualified.update(mechanismStatus="unknown", qualifier=f"{classification or 'Unclassified'} / Unknown")
         items.append({**qualified,
             "kind": "structured",
-            "key": f"defillama:{name}@{day.isoformat()}",
-            "title": f"DefiLlama hacks: {name} ({day.isoformat()})",
-            "url": api_url + "#" + urllib.parse.quote(f"{name}@{day.isoformat()}"),
+            **({"withheldNames": list(withheld)} if withheld else {}),
+            "key": f"defillama:{ident}",
+            "title": f"DefiLlama hacks: {shown} ({day.isoformat()})",
+            "url": api_url + "#" + urllib.parse.quote(ident),
             "publishedUtc": None,
             "eventDate": day.isoformat(),
             "excerpt": excerpt,
@@ -183,7 +238,7 @@ def parse_defillama_hacks(body, source, ctx):
             "categories": [c for c in (classification, technique) if c],
             "referenceUrl": clean_url(reference) if reference else None,
             "record": {
-                "name": name,
+                "name": None if withheld else name,
                 "classification": classification,
                 "technique": technique,
                 "amount": amount,
@@ -514,6 +569,7 @@ def parse_slowmist(body, source, ctx):
         raise ParseError("case list is empty")
     base = source.get("siteUrl") or source["url"]
     items, warnings, skipped = [], [], 0
+    person_seen = {}
     for case in cases[:MAX_ITEMS]:
         fields = {}
         for em in case.find_all("em"):
@@ -533,6 +589,9 @@ def parse_slowmist(body, source, ctx):
             skipped += 1
             continue
         description = fields.get("description of the event", "")
+        withheld = person_record(target)
+        if withheld:
+            description = scrub_names(description, withheld)
         amount = None
         loss_text = fields.get("amount of loss", "")
         money = MONEY_RE.search(loss_text)
@@ -541,7 +600,12 @@ def parse_slowmist(body, source, ctx):
         method = fields.get("attack method") or None
         ref = case.find("a", pred=lambda n: (n.parent is not None and n.parent.class_contains("reference")))
         reference = clean_url(ref.get("href"), base) if ref is not None else None
-        head = [target, day.date().isoformat()]
+        if withheld:
+            reference = None  # the cited link is the person's own post or an article about them
+            shown, ident = PERSON_TEXT, _person_ident(day.date().isoformat(), amount, person_seen)
+        else:
+            shown, ident = target, f"{target}@{day.date().isoformat()}"
+        head = [shown, day.date().isoformat()]
         head.append(f"reported loss {format_usd_exact(amount)}" if amount else "loss not stated")
         if method:
             head.append(f"attack method: {method}")
@@ -549,16 +613,17 @@ def parse_slowmist(body, source, ctx):
         items.append({
             **_qualify({}, description),
             "kind": "structured",
-            "key": f"slowmist:{target}@{day.date().isoformat()}",
-            "title": f"SlowMist Hacked: {target} ({day.date().isoformat()})",
-            "url": source["url"] + "#" + urllib.parse.quote(f"{target}@{day.date().isoformat()}"),
+            **({"withheldNames": list(withheld)} if withheld else {}),
+            "key": f"slowmist:{ident}",
+            "title": f"SlowMist Hacked: {shown} ({day.date().isoformat()})",
+            "url": source["url"] + "#" + urllib.parse.quote(ident),
             "publishedUtc": None,
             "eventDate": day.date().isoformat(),
             "excerpt": excerpt,
             "lead": first_sentence(description) if description else "",
             "categories": [method] if method else [],
             "referenceUrl": reference,
-            "record": {"name": target, "amount": amount, "method": method},
+            "record": {"name": None if withheld else target, "amount": amount, "method": method},
         })
     if not items:
         raise ParseError("no case had a target and a date")

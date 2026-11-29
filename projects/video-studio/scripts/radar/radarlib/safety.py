@@ -1309,7 +1309,8 @@ def url_names_person(url, names):
     if not url or not names:
         return False
     parts = urllib.parse.urlsplit(url)
-    slug = fold(urllib.parse.unquote(f"{parts.path} {parts.query}"))
+    # the fragment too: incident databases key their records by name after the "#"
+    slug = fold(urllib.parse.unquote(f"{parts.path} {parts.query} {parts.fragment}"))
     words = [w for w in re.split(r"[^a-z0-9]+", slug) if w]
     if not words:
         return False
