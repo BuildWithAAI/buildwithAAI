@@ -7,6 +7,7 @@ import {TAG_LABEL_EN} from './studio/categories.ts';
 
 export const EN_SHOW_UI: ShowUiLabels = {
 	developing: 'DEVELOPING',
+	developingMark: 'developing',
 	asOf: 'as of',
 	reportedBy: 'reported by',
 	alsoReported: 'also reported',

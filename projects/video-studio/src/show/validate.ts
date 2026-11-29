@@ -16,9 +16,11 @@ import {conceptProblems} from './concept.ts';
 import {citedSourceIds, parseIso, scenePublishers, sceneSourceIds} from './sources.ts';
 import {parseMarkup, MarkupError} from '../episode/markup.ts';
 import {EN_SHOW_UI} from './ui.ts';
-import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, TIMED_CODES} from './studio/resolve.ts';
+import {headlineMisfits, narrowestPlate, PLATE} from './furniture/headlineFit.ts';
+import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, rundownMarks, TIMED_CODES} from './studio/resolve.ts';
 import {BUTTON_MAX_CHARS, HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, SEGMENT_MAX_CHARS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
 import {TAG_LABEL_EN} from './studio/categories.ts';
+import {shotForScene} from './perf/plan.ts';
 
 export const SHOW_CHANNELS = ['zoora-security', '_dev'] as const;
 export const ZOO_VOICE = 'im_nicola';
@@ -31,6 +33,8 @@ export const END_SCREEN_SEC = {min: 5, max: 20} as const;
 
 const err = (code: string, where: string, msg: string): Issue => ({level: 'error', code, where, msg});
 const warn = (code: string, where: string, msg: string): Issue => ({level: 'warning', code, where, msg});
+/** News: a Badger beat scene (a reaction shot) lasts at least this long (C3, studio/pacing.ts LAND_MIN_RUN). */
+export const BEAT_MIN_SEC = 2;
 
 export type ShowInput = {channel: unknown; slug: unknown; lang: unknown; shortId?: unknown};
 
@@ -107,6 +111,8 @@ export const neededLabels = (sb: ShowStoryboard): Array<keyof ShowUiLabels> => {
 			need.add('asOf');
 		}
 	}
+	// L1: the rundown card's marker on a developing story's line (episode only: a Short has no rundown)
+	if (isNewsMode(sb) && Array.isArray(sb.scenes) && sb.scenes.some((sc) => typeof sc?.id === 'string' && rundownMarks(sb, sc.id)?.some(Boolean))) need.add('developingMark');
 	return [...need];
 };
 
@@ -179,6 +185,21 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 			if (was !== undefined && was !== st.incidentId) out.push(err('stories.overlap', `storyboard.news.stories ${st.incidentId}`, `scene "${sid}" is also listed under ${was}`));
 			if (was === undefined) owner.set(sid, st.incidentId);
 		}
+	// L4 (C5): a full-frame scene has no studio behind it, so its tag sits top right, not at the studio's tag home; listed
+	// in a story it would move that story's tag corner and back (the hosted Scam of the Week is never full frame)
+	if (isNewsMode(sb))
+		for (const st of newsStories(sb))
+			for (const sid of st.sceneIds) {
+				const k = sb.scenes.findIndex((x) => x.id === sid);
+				let seg;
+				try {
+					seg = k >= 0 ? segmentOf(sb.scenes[k]) : null;
+				} catch {
+					seg = null; // scene.segment reports it
+				}
+				if (seg && seg !== 'scamOfTheWeek' && shotForScene('landscape', sb.scenes[k], seg) === 'none')
+					out.push(warn('stories.fullFrame', `storyboard.news.stories ${st.incidentId}`, `scene "${sid}" (${seg}) is full frame: its tag moves from the studio's tag home to the top right and back inside the story; leave it out of news.stories`));
+			}
 	sb.scenes.forEach((sc, k) => {
 		if (sc.segment !== 'headline') return;
 		const at = `scenes[${k}] ${String(sc.id)}`;
@@ -187,6 +208,19 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 		if (!scenePublishers(sb, sc).length) out.push(err('furniture.unsourced', at, 'a headline in a news studio shows its title in the lower third with its source; this scene cites no source'));
 		if (sc.rekt?.alt && MONEY_FIGURE.test(title)) out.push(err('headline.figureWithAlt', at, 'the title states a figure while the Rekt Meter shows two outlets\' figures; drop the figure from the title'));
 		if (title.length > HEADLINE_LONG_CHARS) out.push(warn('headline.long', at, `the headline is ${title.length} characters; over ${HEADLINE_LONG_CHARS} it may not fit the lower third (render-time error)`));
+		// the plate's two-line fit at its floor, measured (headlineFit.ts): landscape always (the episode), vertical when
+		// a Short shows the scene in its lower third (a vertical headline with `rekt` carries the title in its card)
+		const inShort = (sb.shorts ?? []).some((x) => Array.isArray(x?.sceneIds) && x.sceneIds.includes(sc.id));
+		const misfit = headlineMisfits(title, sb.lang)?.filter((f) => f === 'landscape' || (inShort && !sc.rekt)) ?? [];
+		for (const f of misfit) out.push(err('headline.overflow', at, `the headline cannot fit two lines of the ${f} lower third at its floor (${PLATE[f].two.minSize} px in ${narrowestPlate(f)} px; headlineFit.ts): shorten it`));
+	});
+	// L1: the rundown marks a developing story's line by order (line i is news.stories[i], as the weekly writer writes
+	// it); a rundown with another number of lines may mark the wrong one
+	const stories = newsStories(sb);
+	sb.scenes.forEach((sc, k) => {
+		const marks = typeof sc?.id === 'string' ? rundownMarks(sb, sc.id) : null;
+		if (!marks || !marks.some(Boolean) || marks.length === stories.length || marks.length === stories.length - 1) return;
+		out.push(warn('rundown.lines', `scenes[${k}] ${sc.id}`, `the rundown has ${marks.length} lines for ${stories.length} stories; its developing marks follow news.stories in order, so check each marked line`));
 	});
 	const staged = newsStaging(sb, o.short ? (o.shortId ?? null) : null);
 	// a tag on air in this render over the budget is an error: the furniture is proven (T5b probe) for TAG_MAX_CHARS
@@ -222,6 +256,10 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 		sb.scenes.forEach((sc, i) => {
 			const text = isPlainObject(sc) && typeof sc.onScreen?.button === 'string' ? sc.onScreen.button.trim() : '';
 			if (text.length > BUTTON_MAX_CHARS) out.push(err('button.long', `scenes[${i}] ${sc.id}`, `sign-off button "${text}" is ${text.length} characters; the chip is sized for ${BUTTON_MAX_CHARS}`));
+			// C3: a Badger beat is a reaction shot: it reads only when it is on screen for BEAT_MIN_SEC
+			const beat = isPlainObject(sc) && sc.segment === 'beat';
+			if (beat && typeof sc.minDurationSec === 'number' && sc.minDurationSec < BEAT_MIN_SEC)
+				out.push(warn('beat.short', `scenes[${i}] ${sc.id}`, `Badger's beat is ${sc.minDurationSec} s; a reaction shot needs at least ${BEAT_MIN_SEC} s on screen (set minDurationSec)`));
 		});
 	if (!staged || (o.short && !o.shortId)) return;
 	out.push(...staged.issues.filter((i) => !TIMED_CODES.has(i.code)));

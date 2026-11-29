@@ -14,7 +14,8 @@ import {FRAME} from '../../layout/shots';
 import {C} from './tokens';
 import {Chairs, Console, MonitorWall} from './set';
 import {CAMS, type Cam} from './studio';
-import {lookCam} from './spec';
+import {lookCam, shortMarkY} from './spec';
+import {ShortMark} from '../../studio/ShortMark';
 
 const inner = (c: Cam) => `translate(${c.tx} ${c.ty}) scale(${c.S})`;
 /** Stage x -> the stage x of the nearest whole screen px at rest (the wipe's edge, §8.2). */
@@ -30,19 +31,23 @@ const Back: React.FC<SetFrame> = ({cam, backdrop, heroHidden, onAir, channelName
 		<g transform={inner(c)}>
 			{/* a card covers the monitor column on its side but for its edges: the column goes dark on the frame the card
 			    starts to enter (news), so no bezel or icon shows around it */}
-			<MonitorWall layout={c.layout} backdrop={backdrop} heroHidden={heroHidden} sign={{name: channelName, lang: lang as Lang}} snap={snapper(c)} onAir={onAir} hidden={columnDark(cam, cardUp ?? heroHidden)} />
+			<MonitorWall layout={c.layout} backdrop={backdrop} heroHidden={heroHidden} sign={{name: cardUp ? null : channelName, lang: lang as Lang}} snap={snapper(c)} onAir={onAir} hidden={columnDark(cam, cardUp ?? heroHidden)} />
 			<Chairs layout={c.layout} zoo={cam.cast.includes('zoo')} badger={cam.cast.includes('badger')} />
 		</g>
 	);
 };
 
-const Front: React.FC<SetFrame> = ({cam, onAir, deskSigns}) => {
+const Front: React.FC<SetFrame> = ({cam, onAir, deskSigns, channelName, lang}) => {
 	const c = lookCam(cam);
 	if (!c) return null;
 	return (
-		<g transform={inner(c)}>
-			<Console layout={c.layout} zoo={cam.cast.includes('zoo')} badger={cam.cast.includes('badger')} onAir={onAir} plates={deskSigns} />
-		</g>
+		<>
+			<g transform={inner(c)}>
+				<Console layout={c.layout} zoo={cam.cast.includes('zoo')} badger={cam.cast.includes('badger')} onAir={onAir} plates={deskSigns} />
+			</g>
+			{/* L5: a Short carries the channel mark on the console lip in every camera (C2 repair 2) */}
+			{cam.format === 'vertical' && channelName ? <ShortMark cy={shortMarkY(cam)} name={channelName} lang={lang as Lang} text={C.offWhite} square={C.teal} /> : null}
+		</>
 	);
 };
 

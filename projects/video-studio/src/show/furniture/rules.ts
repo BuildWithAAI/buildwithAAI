@@ -4,8 +4,8 @@
  *    incoming scene wins), so during a fade, slide or wipe the outgoing scene shows no second tag row or DEVELOPING.
  *  - F1-F3: the topic tag on every frame of a scene whose staging has one; DEVELOPING exactly once (developingSite);
  *    the headline plate only on headline scenes and only with THIS scene's publishers (never without them).
- *  - A backdrop wipe keeps the outgoing tag until the picture swaps (WIPE_SWAP); the render's first headline plate is
- *    there from frame 0.
+ *  - A backdrop wipe shows the new scene's own tag from its first frame, as its picture (studio/wipe.ts); the render's
+ *    first headline plate is there from frame 0.
  *  - F4: landscape with captions on: the lower third collapses to the tag row at tagRowCaptioned, no headline.
  *  - F6: worst-case row boxes for the layout tests. Heights are §6.3's fixed heights; widths are the slots' maxW.
  * Podcast mode (or a camera without slots) returns null: HeaderRow draws as today.
@@ -18,13 +18,17 @@ import {scenePublishers} from '../sources.ts';
 import {showLabel} from '../ui.ts';
 import type {FurniturePlacement, LowerThirdSlot, PlannedScene, Staged, TagLabelKey, TagRowSlot} from '../studio/types.ts';
 import {STUDIO_SPECS} from '../studio/registry.ts';
-import {WIPE_SWAP} from '../studio/wipe.ts';
+import {runAt, shortRuns, type RunScene} from '../studio/opening.ts';
 
 /** Fixed row heights (px, §6.3 and F6). The DEVELOPING tab is 84 tall with "as of" on its own line, 56 without. */
 export const FURNITURE_ROWS = {
 	landscape: {tag: 44, developing: 84, developingBare: 56, plate1: 72, plate2: 110, source: 48, gap: 12},
 	vertical: {tag: 48, developing: 84, developingBare: 56, plate1: 96, plate2: 150, source: 44, gap: 12},
 } as const;
+
+/** L1: the rundown card's developing marker: widest drawn (px, T5b probe in en and es) and height. */
+export const RUNDOWN_MARK_MAXW = 260;
+export const RUNDOWN_MARK_H = 40;
 
 /** §8.3: local frame the headline plate and its source wipe in, on a headline scene that opens its segment. */
 export const PLATE_IN = 4;
@@ -106,6 +110,29 @@ const hits = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && 
 /** The desk signs (name plates) may show only where no furniture box or card covers any of them. */
 export const signsClear = (signs: Box[], drawn: Box[]): boolean => !signs.some((s) => drawn.some((d) => hits(s, d)));
 
+/**
+ * News: whether a scene shows its desk signs (name plates, the virtual set's channel mark): never in podcast mode,
+ * never under a lower third, never in a scene with a card (a cold-open kicker or a sign-off button chip is not one),
+ * and only where no furniture row or the kicker/chip box covers a sign (decided per scene). `kicker`: the cold-open
+ * kicker or the button chip's box, when the scene draws one.
+ */
+export const deskSignsShown = (o: {news: boolean; placement: FurniturePlacement | null; chip: boolean; hasCard: boolean; signs: Box[]; kicker: Box | null; format: Format}): boolean => {
+	if (!o.news || !o.placement || o.placement.mode === 'lowerThird') return false;
+	if (o.hasCard && !o.chip) return false;
+	return signsClear(o.signs, [...placementBoxes(o.placement, o.format), ...(o.kicker ? [o.kicker] : [])]);
+};
+
+/**
+ * News (C3, L5): a desk sign that gives way only where it is covered (signsYield 'overlap': the virtual set's channel
+ * mark) shows unless a furniture row, the scene's card or source line (`blockers`) or the kicker/chip covers it;
+ * never in podcast mode. Decided per scene, as deskSignsShown.
+ */
+export const markShown = (o: {news: boolean; placement: FurniturePlacement | null; signs: Box[]; blockers: Box[]; format: Format}): boolean =>
+	o.news && !!o.placement && o.signs.length > 0 && signsClear(o.signs, [...placementBoxes(o.placement, o.format), ...o.blockers]);
+
+/** News, landscape: the Rekt Meter draws its own source line only when no lower third carries the scene's source. */
+export const meterSourceShown = (p: FurniturePlacement | null): boolean => p?.mode !== 'lowerThird';
+
 /** Where the one DEVELOPING of a placement is drawn (F2); null when the frame is not developing. */
 export const developingSite = (p: FurniturePlacement): 'tagTier' | 'tagRow' | 'right' | null => {
 	if (!p.developing) return null;
@@ -131,14 +158,28 @@ export const opensSegmentAt = (staged: Staged, k: number): boolean => {
 };
 
 /**
- * The topic tag of scene k at scene-local frame `local`. A backdrop wipe swaps the picture whole at WIPE_SWAP: until
- * then the outgoing story's tag stays, so a tag never names one story over another story's picture (only tag for
- * tag: a head or tail scene never shows one).
+ * The topic tag of scene k at scene-local frame `local`: the scene's own from its first frame, a backdrop wipe
+ * included (L3: the new picture is whole from local 0, so a tag never names one story over another story's picture).
  */
-export const tagKeyAt = (staged: Staged, k: number, local: number): TagLabelKey | null => {
-	const st = staged.scenes[k];
-	const outgoing = st.tag && st.wipeFrom !== null && k > 0 && local < WIPE_SWAP ? staged.scenes[k - 1].tag : null;
-	return outgoing ?? st.tag;
+export const tagKeyAt = (staged: Staged, k: number, _local: number): TagLabelKey | null => staged.scenes[k].tag;
+
+/** The planned scenes with their staging, as the Short's camera runs read them (one array per plan, so runs memoize). */
+const withStaging = new WeakMap<PlannedScene[], RunScene[]>();
+const runScenes = (staged: Staged, planned: PlannedScene[]): RunScene[] => {
+	let out = withStaging.get(planned);
+	if (!out) withStaging.set(planned, (out = planned.map((p, i) => ({...p, staging: staged.scenes[i]}))));
+	return out;
+};
+
+/**
+ * Landscape (C5): the one lower-third slot a headline scene keeps through all its camera runs, the narrowest of them
+ * (every studio anchors its plates at one edge), so the headline never re-wraps on a cutaway (it did: two lines in
+ * the single's 880 px plate, one line in the two-shot's 1300 px plate).
+ */
+export const scenePlate = (staged: Staged, planned: PlannedScene[], k: number): LowerThirdSlot | null => {
+	const own = planned[k].slots?.lowerThird ?? null;
+	const all = [own, ...shortRuns(staged.spans, runScenes(staged, planned), k).map((r) => r.slots?.lowerThird ?? null)].filter((x): x is LowerThirdSlot => x !== null);
+	return all.length ? all.reduce((a, x) => (x.maxW < a.maxW ? x : a)) : null;
 };
 
 /**
@@ -153,7 +194,14 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 	const staging = staged.scenes[k];
 	const plan = planned[k];
 	if (!staging || !plan || staging.sceneId !== span.id) throw new Error(`furniture: staging and plan are not parallel to the spans at scene ${span.id}`);
-	const slots = plan.slots;
+	// C2 repair: a Short changes camera inside a scene (studio/opening.ts runs), and C3 a landscape news scene too
+	// (studio/pacing.ts); each run takes its camera's slots (landscape: one tag-row home per studio, L4)
+	const run = plan.cam.studio !== 'podcast' ? runAt(staged.spans, runScenes(staged, planned), k, frame - span.from) : null;
+	const open = run?.kind === 'open';
+	// a headline's plate stays up through a run whose camera has no lower-third slot (a Badger close-up, a Short's
+	// board picture): it keeps the scene's own camera's slot, so the headline never drops mid-scene (T9 F3)
+	const keepPlate = span.segment === 'headline' && !!run && !run.slots?.lowerThird && !!plan.slots?.lowerThird;
+	const slots = run ? (keepPlate ? plan.slots : run.slots) : plan.slots;
 	if (!slots) return null;
 	const sc = sb.scenes[span.index];
 	const vertical = plan.cam.format === 'vertical';
@@ -161,7 +209,10 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 	const tag = tagKey ? showLabel(sb, tagKey) : null;
 	const developing = staging.developing;
 	// D9/D19: the lower third only on headline scenes; a vertical headline with `rekt` carries its title in the card
-	const lower = span.segment === 'headline' && slots.lowerThird !== null && !(vertical && sc.rekt);
+	// (before the card, in the opening beat, the lower third carries it)
+	// (a cutaway or the picture run of another camera never carries the plate)
+	// (landscape: the plate stays up through the scene's own cutaways, as a broadcast lower third does)
+	const lower = span.segment === 'headline' && slots.lowerThird !== null && (!vertical || open || (!sc.rekt && (!run || run.kind === 'scene' || run.kind === 'picture')));
 	const collapsed = !vertical && captions; // F4
 	const developingRight = vertical && developing && slots.developingRight ? slots.developingRight : null;
 	let mode: FurniturePlacement['mode'];
@@ -192,7 +243,7 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 		developing,
 		headline,
 		segmentTag: segmentTagSlot && segKey ? showLabel(sb, segKey) : null,
-		lowerThird: mode === 'lowerThird' ? slots.lowerThird : null,
+		lowerThird: mode === 'lowerThird' ? (vertical ? slots.lowerThird : scenePlate(staged, planned, k) ?? slots.lowerThird) : null,
 		tagRow,
 		developingRight,
 		segmentTagSlot,

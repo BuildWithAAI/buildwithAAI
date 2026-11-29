@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {ShowScene, ShowStoryboard} from '../types.ts';
 import {spansFrames, spanAt} from '../timing.ts';
-import {buttonChipBox, cardStatic, deskButton, firstItemWithCard, heroCoveredFrom, newsReveals, openingCam, planShow, CARD_IN_FRAMES} from '../perf/plan.ts';
+import {buttonChipBox, cardStatic, deskButton, firstItemWithCard, heroCoveredFrom, newsReveals, openingCam, planShow} from '../perf/plan.ts';
 import {newsSegmentTag} from '../segments.ts';
 import {validateShowStoryboard} from '../validate.ts';
 import {stageShow} from '../studio/resolve.ts';
@@ -30,7 +30,8 @@ test('repair: the story picture stays up until the card has landed, then goes; a
 	// the first card scene is held: the picture goes once the card has slid in, not at the cut
 	const a = kOf(p, 'st1a');
 	assert.equal(p.scenes[a].cardEnterAt, 36);
-	assert.equal(heroCoveredFrom(p, a, true), 36 + CARD_IN_FRAMES);
+	// round C4: from the card's first frame (was 36 + CARD_IN_FRAMES, when it landed)
+	assert.equal(heroCoveredFrom(p, a, true), 36);
 	// the second card scene continues its segment: its card is simply there, so the picture is hidden from frame 0
 	const b = kOf(p, 'st1b');
 	assert.equal(cardStatic(p, b, false), true);
@@ -42,14 +43,19 @@ test('repair: the story picture stays up until the card has landed, then goes; a
 	assert.equal(heroCoveredFrom(p, kOf(p, 'st1h'), true), null);
 });
 
-test('repair: a Short\'s first card is on screen from frame 0, so it never opens on an empty wall or a lone source line', () => {
+test('repair: a Short never opens on an empty wall or a lone source line (C2 repair: it opens on Zoo, then the card)', () => {
 	const v = planNews(weeklyLike([{id: 'inc-a', category: 'hack', rekt: true, developing: true}], {shorts: true}), {format: 'vertical', shortId: 'short1', def: 150});
-	assert.equal(v.scenes[0].reveals.card, 0);
-	assert.equal(cardStatic(v, 0, true), true);
-	assert.equal(heroCoveredFrom(v, 0, true), 0);
-	// later scenes of the Short still slide in
+	// C2 repair (art check): the first card enters after the 3 s opening beat on the hosts (was on screen from frame 0)
+	// C2 repair 2: after the opening beat AND the picture held on the board (90 + 66, clamped to 150 - 45; was 90)
+	assert.equal(v.scenes[0].reveals.card, 105);
+	assert.equal(cardStatic(v, 0, true), false);
+	assert.equal(heroCoveredFrom(v, 0, true), 105);
+	assert.equal(openingCam(v, 0)?.cam.cast.includes('zoo'), true, 'the opening beat has Zoo in shot');
+	// later scenes: a continuing card is simply there; C2: an unheld card on the board (no hosts) is there at once too,
+	// as on a full frame (it never slides over an empty wall); a held one slides in after the picture
 	assert.equal(cardStatic(v, 1, false), true, 'a continuing card is simply there');
-	assert.equal(cardStatic(v, 1, true), false);
+	assert.equal(v.scenes[1].cam.id, 'board');
+	assert.equal(cardStatic(v, 1, true), v.scenes[1].cardEnterAt === null);
 });
 
 test('repair: an explainer\'s card comes with its first node (no empty slots), and at once on a full-frame camera', () => {
@@ -108,12 +114,18 @@ test('repair: name plates never sit under a furniture row (the ops desk Badger p
 	const badger = ops.camera('landscape', 'badgerC', {seg: 'beat', topic: 'hack', hasCard: false});
 	const plates = plateBoxes(badger);
 	assert.equal(plates.length, 1);
+	// the repair-1 row {96, 922, left, stack up} met Badger's plate (it drops); round 3 (L4): the home row on the right
+	// clears it, so the plate stays up (was false at the home slot)
+	const old = tagRowBox({x: 96, y: 922, maxW: 1000, align: 'left', stack: 'up'}, true, 'landscape', true);
+	assert.equal(signsClear(plates, [old]), false, 'Badger plate meets the old tag row with DEVELOPING');
 	const row = tagRowBox(ops.slots('landscape', badger)!.tagRow, true, 'landscape', true);
-	assert.equal(signsClear(plates, [row]), false, 'Badger plate meets the tag row with DEVELOPING');
-	// the two-shot's plates clear its tag row (now on the console, right) when no kicker is up
+	assert.equal(signsClear(plates, [row]), true, 'the home row clears Badger plate');
+	// the two-shot's plates: round 3 (L4) puts the home row over Badger's plate on the console (y 784-868), so the plates
+	// give way whenever the row is up (was clear at {1824, 922}); with no row (a head scene) they stay
 	const wide = ops.camera('landscape', 'wide', {seg: 'desk', topic: 'hack', hasCard: false});
 	assert.equal(plateBoxes(wide).length, 2);
-	assert.equal(signsClear(plateBoxes(wide), [tagRowBox(ops.slots('landscape', wide)!.tagRow, false, 'landscape', false)]), true);
+	assert.equal(signsClear(plateBoxes(wide), [tagRowBox(ops.slots('landscape', wide)!.tagRow, false, 'landscape', false)]), false);
+	assert.equal(signsClear(plateBoxes(wide), []), true);
 });
 
 test('repair: the explainer\'s label follows the story (How it worked / works / will work)', () => {
@@ -176,14 +188,15 @@ test('T5 on the demo fixture: placementAt over every frame of the episode and th
 	}
 });
 
-test('repair: in a Short the sign-off chip sits on the lower third\'s line, never over the story picture', () => {
+test('repair: in a Short the sign-off chip sits under the header strip, left of the story picture', () => {
 	for (const studio of ['newsroom', 'virtualset', 'opsroom'] as const) {
 		const spec = STUDIO_SPECS[studio];
 		const cam = spec.camera('vertical', 'two', {seg: 'desk', topic: 'courts', hasCard: false});
-		const lt = spec.slots('vertical', cam)!.lowerThird!;
+		// C2: the two-shot carries no lower third; the chip takes the kicker's place at 480 px (was the lower third's line, 560)
+		assert.equal(spec.slots('vertical', cam)!.lowerThird, null, studio);
 		const chip = buttonChipBox('vertical', cam)!;
-		assert.deepEqual(chip, {x: lt.x, y: lt.edge === 'bottom' ? lt.y - 80 : lt.y, w: 560, h: 80}, studio);
-		assert.notDeepEqual(chip, spec.boxes('vertical', 'coldOpen', cam).card, `${studio}: not the kicker place at the top`);
+		assert.deepEqual(chip, {x: 54, y: 300, w: 480, h: 80}, studio);
+		assert.notDeepEqual(chip, spec.boxes('vertical', 'coldOpen', cam).card, `${studio}: not the full-width kicker`);
 	}
 	assert.deepEqual(buttonChipBox('landscape', STUDIO_SPECS.newsroom.camera('landscape', 'wide', {seg: 'desk', topic: 'neutral', hasCard: false})), {x: 1264, y: 930, w: 560, h: 72});
 });

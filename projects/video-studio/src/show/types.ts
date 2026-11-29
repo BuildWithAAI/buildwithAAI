@@ -114,6 +114,7 @@ export type ShowNewsMeta = {
 
 export type ShowUiLabels = {
 	developing: string; // persistent badge and the Headline label default
+	developingMark: string; // news: the small marker on a developing story's line of the rundown card (L1)
 	asOf: string; // "as of" before a date
 	reportedBy: string; // Rekt Meter attribution: "reported by The Block"
 	alsoReported: string; // a second outlet's different figure

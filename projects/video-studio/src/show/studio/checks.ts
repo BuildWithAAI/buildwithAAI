@@ -50,6 +50,12 @@ export const HEAD_BAND: Record<Format, {two: readonly [number, number]; zoo: rea
 	vertical: {two: [165, 210], zoo: [210, 260]},
 };
 
+/**
+ * C2 repair 2 (art check): a news Short's two-shot carries Zoo's head about 1.4x the round-3 size (232 px), so the
+ * news studios' vertical two-shots keep this band instead of HEAD_BAND.vertical.two (the podcast set keeps its own).
+ */
+export const NEWS_V_TWO_BAND = [215, 245] as const;
+
 const OUTLINE = {min: 3, max: 6, k: 3.5} as const;
 const px = (n: number) => n.toFixed(2);
 
@@ -69,7 +75,7 @@ export const checkCamera = (cam: CameraSpec, lane: Box): string[] => {
 		}
 	const kind = cam.cast.length === 2 ? 'two' : cam.cast.length === 1 && cam.cast[0] === 'zoo' ? 'zoo' : null;
 	if (kind && cam.id !== 'wideL' && cam.intent !== 'wideL') {
-		const [a, b] = HEAD_BAND[cam.format][kind];
+		const [a, b] = kind === 'two' && cam.format === 'vertical' && cam.studio !== 'podcast' ? NEWS_V_TWO_BAND : HEAD_BAND[cam.format][kind];
 		const w = headWidth(cam);
 		if (w < a || w > b) out.push(`${where}: Zoo's head is ${px(w)} px wide (${kind === 'two' ? 'two-shots' : 'Zoo singles'} keep ${a}-${b} px)`);
 	}

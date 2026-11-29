@@ -25,6 +25,13 @@ export const G = {
 	midShadow: PROP_COLORS.chairShadow,
 } as const;
 
+/**
+ * The scene source line's chip (parts.tsx SourceLine): one style in every news studio, the boxed slate chip, with a
+ * 2 px silver rule so it reads as a box on a dark ground too (the virtual set's lower band); podcast mode keeps its
+ * chip as before (no rule).
+ */
+export const sourceChipFrame = (news: boolean): {fill: string; rule: {w: number; color: string} | null} => ({fill: G.slate, rule: news ? {w: 2, color: G.silver} : null});
+
 /** House line and corner scale at 1080p (SL4, SL12). */
 export const OUTLINE = 4;
 export const R = {s: 4, m: 8, l: 16} as const;

@@ -48,7 +48,8 @@ export const Backdrop: React.FC<BackdropProps> = ({topic, format, spec, hero, sh
 			</clipPath>
 			<g clipPath={`url(#${id})`}>
 				<rect x={wall.x} y={wall.y} width={wall.w} height={wall.h} fill={N.offWhite} />
-				<FarLayer shapes={far.shapes} clips={far.clips} />
+				{/* a Short's card covers the picture: no far shape peeks out beside it (C2) */}
+				{format === 'vertical' && !showHero ? null : <FarLayer shapes={far.shapes} clips={far.clips} />}
 				<rect x={wall.x} y={hero.horizon} width={wall.w} height={wall.y + wall.h - hero.horizon} fill={N.bg} />
 				<path d={`M ${wall.x} ${hero.horizon} H ${wall.x + wall.w}`} stroke={N.bgShade} strokeWidth={3} />
 				{showHero ? (

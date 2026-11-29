@@ -10,22 +10,33 @@ import {EASE} from '../../episode/motion.ts';
 
 export const WIPE_FRAMES = 12;
 /**
- * The drawn wipe (repair round 2): a flat bar crosses the frame behind the hosts over WIPE_BAR_FRAMES, and the whole
- * picture swaps on one frame, WIPE_SWAP, as the bar passes the middle. No frame shows half of two pictures; the tag
- * changes on the same frame (furniture/rules.ts). WIPE_FRAMES stays the hold allowance (the bar is done by then).
+ * The drawn wipe (repair rounds 2 and 3): a flat bar crosses the frame behind the hosts over WIPE_BAR_FRAMES as the
+ * reveal of the new picture, which is whole from the scene's first frame: no frame of the new scene shows
+ * the outgoing story's picture, tag or source, and no frame shows half of two pictures. WIPE_FRAMES stays the hold
+ * allowance (the bar is done by then).
  */
 export const WIPE_BAR_FRAMES = 8;
-export const WIPE_SWAP = 4;
 /** Width of the wipe bar (screen px). */
 export const WIPE_BAR_W = 160;
 /** Left edge of the wipe bar at scene-local frame `local` (screen px, whole), or null when no bar is drawn. */
 export const wipeBarX = (local: number, frameW: number): number | null =>
 	local < 0 || local >= WIPE_BAR_FRAMES ? null : Math.round(-WIPE_BAR_W + ((local + 0.5) / WIPE_BAR_FRAMES) * (frameW + WIPE_BAR_W));
-/** The picture a backdrop wipe shows at `local`: the outgoing one before WIPE_SWAP, then the new one, whole. */
-export const wipeTopic = <T>(local: number, from: T | null, to: T): T => (from !== null && local < WIPE_SWAP ? from : to);
+/**
+ * What the stage draws at scene-local frame `local` (SceneStage): in news mode the new picture is whole from local 0 and the
+ * bar crosses only on a scene with a backdrop wipe; in podcast mode the backdrop state is passed through as before and
+ * no bar is ever drawn (its renders keep their pixels).
+ */
+export const stageBackdrop = <T>(news: boolean, wipeFrom: T | null, topic: T, local: number, frameW: number): {backdrop: {to: T; from: T | null; local: number}; barX: number | null} =>
+	news ? {backdrop: {to: topic, from: null, local}, barX: wipeFrom !== null ? wipeBarX(local, frameW) : null} : {backdrop: {to: topic, from: wipeFrom, local}, barX: null};
 /** No wipe on a scene shorter than this (frames): the switch happens on the cut. */
 export const WIPE_MIN_SCENE = 24;
 export const HERO_HOLD = 36;
+/** C4, landscape: the tip's own picture (Zoo's One Fix) reads this long (2.8 s, the change of picture included) before its card. */
+export const TIP_HERO_HOLD = 84;
+/** C2 repair, a Short: the story picture is held large on the board this long before its card (2.2 s, so it registers). */
+export const V_HERO_HOLD = 66;
+/** C2 repair, a Short whose first scene has a card: it opens on the hosts (and the picture) this long before the card. */
+export const V_OPEN_HOLD = 90;
 export const CARD_MIN_UP = 45;
 export const HERO_MIN_RUN = 30;
 

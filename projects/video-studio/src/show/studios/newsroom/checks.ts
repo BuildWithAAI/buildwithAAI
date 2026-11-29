@@ -21,7 +21,7 @@ import {lowerThirdEnvelope, slotItems, camWhere, type Labeled} from '../../studi
 import type {CameraSlots, CameraSpec, TopicId} from '../../studio/types.ts';
 import type {Format} from '../../types.ts';
 import {farBox, farLandscape, farVertical, ringHits, type FarShape} from './backdrops/farData.ts';
-import {BADGER_HEAD, BADGER_Y, DESK_SLAB, DESK_TOP, FAR_CLEAR, MULLION, SHOTS, STUDIO, ZOO_HEAD, heroCell, type Camera, type Rect, type ShotName} from './studio.ts';
+import {BADGER_HEAD, BADGER_Y, DESK_SLAB, DESK_TOP, FAR_CLEAR, MULLION, SHOTS, STUDIO, ZOO_HEAD, heroCell, studioOf, type Camera, type Rect, type ShotName, type StudioSpec} from './studio.ts';
 import {N} from './tokens.ts';
 
 type Named = {name: string; r: Rect};
@@ -48,6 +48,13 @@ const minus = (a: Rect, b: Rect): Rect[] => {
 	return out;
 };
 
+/** Mullion i of a wall (stage units): from the wall's top to its end (a Short's may stop above a face's clear zone). */
+export const mullionRect = (spec: StudioSpec, i: number): Rect => {
+	const m = spec.mullions[i];
+	const end = spec.mullionEnds?.[i] ?? null;
+	return {x: m - MULLION, y: spec.wall.y, w: 2 * MULLION, h: (end ?? spec.wall.y + spec.wall.h) - spec.wall.y};
+};
+
 /** The look's shot behind an engine camera (the camera ids are the look's shot names). */
 const shotOf = (cam: CameraSpec): ShotName => cam.id as ShotName;
 
@@ -61,8 +68,8 @@ const heroRect = (shot: ShotName): Rect => {
 };
 
 /** The ON AIR sign's plate in stage units (set/props.tsx OnAirSign: its width follows the text, 3.485 x h). */
-export const onAirStage = (format: Format): Rect | null => {
-	const a = STUDIO[format].onAir;
+export const onAirStage = (format: Format, shot?: ShotName): Rect | null => {
+	const a = (shot ? studioOf(format, shot) : STUDIO[format]).onAir;
 	if (!a) return null;
 	const w = a.h * (0.38 * 2 + 0.2 * 2 + 0.3 + 0.5 * 4.05);
 	return {x: a.x - w / 2, y: a.y, w, h: a.h};
@@ -72,7 +79,7 @@ export const problems = (format: Format, cam: CameraSpec, topic: TopicId): strin
 	const out: string[] = [];
 	if (cam.full) return out;
 	const shot = SHOTS[shotOf(cam)];
-	const spec = STUDIO[format];
+	const spec = studioOf(format, shotOf(cam));
 	const size = {w: FRAME[format].width, h: FRAME[format].height};
 	const safe = SAFE[format];
 	const frameRect: Rect = {x: 0, y: 0, w: size.w, h: size.h};
@@ -86,10 +93,11 @@ export const problems = (format: Format, cam: CameraSpec, topic: TopicId): strin
 
 		// --- high-contrast set pieces, in stage units (the hero is checked even where a card may hide it: held scenes show it)
 		const s = spec.signs;
-		const dressing = cam.dressing.onAir;
-		const sign = onAirStage(format);
+		// a Short shows its ON AIR sign in every camera (C2 repair, Shot.wallV)
+		const dressing = cam.dressing.onAir || format === 'vertical';
+		const sign = onAirStage(format, shotOf(cam));
 		const set: Named[] = [
-			...spec.mullions.map((m) => ({name: `mullion ${m}`, r: {x: m - MULLION, y: spec.wall.y, w: 2 * MULLION, h: spec.wall.h}})),
+			...spec.mullions.map((m, i) => ({name: `mullion ${m}`, r: mullionRect(spec, i)})),
 			{name: 'wall frame top', r: {x: spec.wall.x, y: spec.wall.y - spec.frame, w: spec.wall.w, h: spec.frame}},
 			{name: 'hero motif', r: heroBox},
 			...(dressing && sign ? [{name: 'ON AIR sign', r: sign}] : []),
@@ -138,7 +146,9 @@ export const problems = (format: Format, cam: CameraSpec, topic: TopicId): strin
 		// blocks and nodes never straddle a mullion (lintels, links and rings may run on behind it)
 		const solid = (sh: FarShape) => (sh.t === 'rect' && sh.rot !== undefined) || (sh.t === 'disc' && !sh.sky) || sh.t === 'shield';
 		for (const shape of far.shapes.filter(solid)) {
-			for (const m of spec.mullions) if (hit(farBox(shape), {x: m - MULLION, y: spec.wall.y, w: 2 * MULLION, h: spec.wall.h})) out.push(`${where}, ${topic}: a far ${shape.t} straddles the mullion at ${m}`);
+			spec.mullions.forEach((m, i) => {
+				if (hit(farBox(shape), mullionRect(spec, i))) out.push(`${where}, ${topic}: a far ${shape.t} straddles the mullion at ${m}`);
+			});
 		}
 
 		// --- the hero
@@ -186,8 +196,8 @@ export const setProblems = (cam: CameraSpec, slots: CameraSlots): string[] => {
 		if (top < slab) out.push(`${where}: the tallest lower third (top ${Math.round(top)}) overlaps the desk top (bottom ${Math.round(slab)})`);
 	}
 	if (slots.captions.y < slab) out.push(`${where}: the caption lane (top ${Math.round(slots.captions.y)}) overlaps the desk slab (bottom ${Math.round(slab)})`);
-	const sign = onAirStage(cam.format);
-	if (cam.dressing.onAir && sign) {
+	const sign = cam.full ? null : onAirStage(cam.format, shotOf(cam));
+	if ((cam.dressing.onAir || cam.format === 'vertical') && sign) {
 		const r = toScreen(cam, sign);
 		const rows: Labeled[] = [...slotItems(cam.format, slots, 'lowerThird', true), ...slotItems(cam.format, slots, 'tagRow'), ...slotItems(cam.format, slots, 'captioned')];
 		for (const t of rows) if (hit(t.box, r)) out.push(`${where}: the ${t.what} covers the ON AIR sign`);

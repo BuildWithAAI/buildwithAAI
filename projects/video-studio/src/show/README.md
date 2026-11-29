@@ -132,7 +132,8 @@ storyboard, is mock outside `_dev`, or is not voiced with im_nicola.
   `graphics/glyphs.tsx` switches the flag to the chart red if the owner wants it.
 - **"ON AIR"** is set dressing and stays English in dubs; everything else on screen is localized.
 - **Contract additions** live in `src/show/types.ts` (the episode types belong to another workflow). The claim gate's
-  R2 warning "news.developing is not drawn" does not apply to show renders: the show draws it on every frame.
+  R2 warning "news.developing is not drawn" does not apply to show renders: outside news mode the show draws it on
+  every frame; in news mode it is a label on each developing story's own scenes (L1, studio/resolve.ts).
 - **Badger's real dog sounds** (owner request): not wired yet. They need the owner's clips and a mouth-open control in
   the rig (`src/characters`, another workflow). The beat engine already places reactions where a clip would go.
 - **Mid-scene reaction inserts** are deliberately not supported (a cut away from a graphic mid-sentence flickers);
@@ -190,15 +191,94 @@ the podcast set, the plan equals the pre-studio snapshots and the 173-frame pixe
     card's slide; a Rekt Meter under a lower third with the same source draws no second source line.
   - Short cards slide in from the right at their resting height (`cardEntrySide`), never through the header row. A
     render's first headline plate is up at frame 0.
-  - A backdrop change inside one studio swaps the whole picture at `WIPE_SWAP` behind a slate bar that crosses the
-    frame in `WIPE_BAR_FRAMES` (`studio/wipe.ts`); the outgoing tag stays until the swap (`furniture/rules.ts`
-    `tagKeyAt`). `WIPE_FRAMES` stays the hold allowance.
+  - A backdrop change inside one studio swaps the whole picture behind a slate bar that crosses the frame in
+    `WIPE_BAR_FRAMES` (`studio/wipe.ts`); round 3 moved the swap to the scene's first frame (see below).
+    `WIPE_FRAMES` stays the hold allowance.
   - The courthouse only for an `enforcement` story at `decided`; `regulation` and a settlement get the plain wall.
   - A desk card under the same title and sources as the desk scene before it keeps that scene's bullets
     (`carriedBullets`). A correction shows "Correct" within 30 frames of its card.
   - Validation: `neededLabels` covers every Short's staging; `button.long` (BUTTON_MAX_CHARS, probed in T5b).
+- Repair round 3 (lead decisions L1-L5; `tests/studio-repair3.test.ts`):
+  - L3: a picture change inside one studio shows the new scene's own picture and tag from its first frame; the bar
+    crosses over it as the reveal (`stageBackdrop`, `tagKeyAt`); since C4 the change lands on a camera cut instead
+    wherever the camera would hold (`pictureCut`), and the bar crosses only a held shot. News mode only.
+  - L2: a Short keeps the lead story's studio, but each scene shows the picture the backdrop rule gives it
+    (`resolveBackdrop`: the tip its own, the sign-off the plain wall, a beat the picture before it); a picture change
+    behind the camera the scene before ended on lands on a cut to the other hosts camera (C5, `studio/opening.ts`).
+  - L1: DEVELOPING is a label on a story: only a developing story's own scenes (and its beats and middles) carry it;
+    the cold open, rundown, room explanation, sources and sign-off do not, unless listed in that story. The rundown
+    card marks each developing story's line (`rundownMarks`, showUi `developingMark`; `rundown.lines` warns when the
+    rundown's lines do not match `news.stories`). The cold open never shows DEVELOPING without its tag.
+  - L4: one landscape tag-row home per studio, on every studio camera, captions on or off (newsroom and virtual set
+    `{96, 784}` left, ops desk `{1824, 784}` right); the lower thirds hang from it (`edge: 'top'`, `align`), and the
+    cards that reached it end above it or 12 px short of it. Full-frame cards keep their top-right row.
+  - Pure rules (formerly only in .tsx): `sourceLinePlan`/`sourceLineUp`, `meterSourceShown`, `deskSignsShown`,
+    `stageBackdrop`.
+  - `headline.overflow` (error): a headline that cannot fit two plate lines at the floor in the narrowest lower third
+    (`furniture/headlineFit.ts`, glyph widths measured by the T5b probe into `furniture/plateGlyphs.ts`).
+  - The correction's "We said" and "Correct" come in on one frame; one source chip in every studio
+    (`sourceChipFrame`); the virtual set draws the channel mark at the right end of its lower band (L5, a desk sign).
 - Dev tools: the demo fixture `dev/fixtures/news-studios-demo/` (made-up stories, `_dev` channel);
   `dev/newsChecks.ts` (T9 DOM check of every news rule on rendered frames, plan warnings, review-badge overlap, a
   card's source line only with its card's content; writes to `<tmpdir>/news-checks/<slug>` unless `--out`;
   `--selftest` proves each rule with a planted defect); `dev/furnitureProbe.ts` (T5b widths); `ShowStudioProbe`
   stills (`dev/Probe.tsx`); `dev/contactSheet.ts --by-studio` and `--probes`.
+
+## Round C2: the Shorts cameras (vertical, news studios only)
+
+- One vertical grid for the three news studios (`studio/vertical.ts`): the header strip (tag + DEVELOPING) at y 204,
+  the headline plate under it (y 300-494), the desk top at y ~1296 (desk front from y 1346, 70% of the height),
+  the caption lane under the desk band (from y 1362 in the newsroom, 1397 at the ops desk and the virtual set, to 1536).
+- Cameras per studio: `short` (both hosts, S 1.47 since C2 repair 2, picture top right), `shortZoo` (Zoo's single, S 1.55: every
+  headline without a card, its plate on top and the picture beside him), `board` (no hosts: every card scene and the
+  full-frame intent; one full card {54, 300, 972, 820} with its source at y 1132), and the newsroom's `shortBadger`.
+- A Short's card that cuts to the board from a hosts camera holds the story picture large first (plan.ts holdKept);
+  a board card that is not held is there at once, as on a full frame. Every changed value is in each studio's
+  SLOT_CHANGES.
+
+## Round C3: pacing, the hosted Scam of the Week, entrances that never clip
+
+- Scam of the Week (news, landscape) is a hosted beat: staged in the scam category's studio (the ops desk) on Zoo's
+  single (`HOSTED_SCAM_INTENT`), its card beside him with the segment name as its header strip, the scam's name and
+  three rows (how it works, the tell, the fix), each with a flat glyph, rising in on its cue word (`onScreen.cues`).
+  A studio change onto it opens on the studio's establishing camera. A Short keeps C2's full card; podcast mode its
+  full-frame slide.
+- Pacing (`studio/pacing.ts`): sentences come from the timeline words; a landscape news scene that holds one camera
+  over 8 s with nothing changing gets cutaways at sentence boundaries (Badger's close-up when one of his reactions
+  falls there, at least 2 s; else the other hosts camera), never inside a sentence that names the card, never at a
+  card or plate entrance. The runs live on the plan (`ScenePlan.runs`); the stage, the card layer, the segment tag
+  and the furniture follow them, and a headline keeps its plate through every run. `pacing.hold` (plan issue, T9)
+  warns when a run still holds over 8.5 s; `beat.short` (validation) when a Badger beat scene is under 2 s.
+- No wipe bar after a camera cut: the cut changes the picture (`wipeBarShown`).
+- News entrances never clip a glyph (`graphics/reveal.ts`): cards glide 28 px from inside the frame, lines, nodes and
+  rows rise 14 px whole, the headline plate and its source rise together. Podcast mode keeps its slides and wipes.
+- Desk bullet cards (news, landscape) are sized to their lines and stand on the desk line (`deskCardRows`).
+- The virtual set's towers start 28 px inside the frame edge (none cut) and every cluster holds at least 3 towers.
+- T9 (`dev/newsChecks.ts`) also checks L1 (DEVELOPING only on a developing story's scenes, from the storyboard), L2
+  (a Short's picture is the backdrop rule's) and L3 (no outgoing picture, tag or source over a new scene); the
+  self-test plants each.
+
+## Round C4: picture changes on a cut, cards that come in clean
+
+- A picture change inside one studio (landscape) opens the new scene on the studio's other hosts camera and cuts back
+  at a sentence end (`pictureCut`, `studio/pacing.ts`); no bar crosses a held shot.
+- The story picture goes on the card's first frame (`heroCoveredFrom`), so nothing peeks out around a sliding card.
+- Desk cards are sized for the last card of their carry chain from their first frame (`deskCardRows`).
+- Shorts: the cards named after a host (red flag, One Fix) go over the hosts' camera (`V_HOST_CARD`); cutaways and
+  returns land on sentence or clause boundaries and last at least 2 s (`V_MIN_SHOT`); the tip's picture holds
+  `TIP_HERO_HOLD` frames before its card.
+
+## Round C5 (`tests/studio-c5.test.ts`)
+
+- News entrances are drawn from their entrance frame itself (`enterShown`) and glide over the whole ENTER_FRAMES
+  (`newsGlide`, quad-out), so the frame the picture goes always shows the card, and the card visibly slides.
+  Podcast mode keeps `enter` (nothing at p = 0) and its pixels.
+- Shorts: an unlisted beat takes the episode's whole staging for it (picture, tag, category, DEVELOPING); an outro
+  end screen listed in a story is never that story's scene; a picture change behind the camera the scene before
+  ended on opens on the other hosts camera (`studio/opening.ts`).
+- L5: the newsroom (bottom right) and the ops desk (bottom left) draw a channel chip in the landscape bottom strap
+  (`spec.channelBug`, `CHANNEL_BUG`, `furniture/ChannelBug.tsx`) wherever no card, source line, furniture row, chip
+  or caption lane covers it (`markShown`).
+- A landscape headline keeps the narrowest lower-third slot of its camera runs (`scenePlate`): no re-wrap on a cut.
+- `stories.fullFrame` (warning): a full-frame scene listed in a story would move the story's tag corner (L4).
+- The sign-off chip is sized to its text.

@@ -15,5 +15,3 @@ export const STUDIO_SPECS: Record<StudioId, StudioSpec> = {
 	virtualset: virtualsetSpec,
 	opsroom: opsroomSpec,
 };
-
-export const studioSpec = (id: StudioId): StudioSpec => STUDIO_SPECS[id];

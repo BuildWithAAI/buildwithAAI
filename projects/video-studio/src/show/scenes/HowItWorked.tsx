@@ -34,14 +34,15 @@ export const HowItWorked: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 			<SceneStage ctx={ctx} />
 			<CardIn ctx={ctx} box={card} at={r.card}>
 				<PanelCard box={card} title={title} lang={lang} format={format}>
-					<Diagram kinds={kinds} labels={labels} links={links} reveals={reveals} box={box} orientation={orientation} lang={lang} slots={!ctx.staged.news} />
+					<Diagram kinds={kinds} labels={labels} links={links} reveals={reveals} box={box} orientation={orientation} lang={lang} slots={!ctx.staged.news} news={ctx.staged.news} />
 					<FitText
 						text={showLabel(sb, 'conceptOnly')}
 						spec={t('body', 600, 24, 24, 1, 1.0)}
 						lang={lang}
 						box={{x: card.x + 28, y: card.y + card.h - foot, w: card.w - 56, h: 36}}
 						color={G.inkMuted}
-						align="right"
+						// a news Short: bottom left of the card, clear of the Shorts buttons column (x > 900)
+						align={ctx.staged.news && !land ? 'left' : 'right'}
 						what="diagram footnote"
 					/>
 				</PanelCard>

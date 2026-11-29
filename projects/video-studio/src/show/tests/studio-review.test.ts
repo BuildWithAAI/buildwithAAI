@@ -49,7 +49,8 @@ test('planted: the podcast badge position collides on the ops desk and the newsr
 	// "DEV FIXTURE · not real news" at the podcast position: right edge 1824, bottom 1026, about 368 px wide
 	const old = clashes({landscape: {x: 1456, y: 982, w: 368, h: 44}, vertical: REVIEW_NEWS.vertical.band});
 	for (const m of [
-		'opsroom/landscape/anchor: tag row overlaps the review badges',
+		// round 3 (L4): the anchor's tag row (784-868) clears it; its lower third's source tier on the right does not
+		'opsroom/landscape/anchor: lower-third source overlaps the review badges',
 		'newsroom/landscape/zoo: desk source line overlaps the review badges',
 		'newsroom/landscape/zoo: correction source line overlaps the review badges',
 	])

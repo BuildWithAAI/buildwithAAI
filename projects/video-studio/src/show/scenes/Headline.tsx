@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import {boxesOf, CardIn, SceneSource, SceneStage, scenePlacement, type SceneCtx} from './common';
+import {meterSourceShown} from '../furniture/rules';
 import {HeaderRow, Pill} from './cards';
 import {str} from '../segments';
 import {Card} from '../graphics/parts';
@@ -19,7 +20,7 @@ import {showLabel} from '../ui';
 import {developingOf} from '../validate';
 
 /** The Rekt Meter of a headline scene, in `box`. */
-const Meter: React.FC<{ctx: SceneCtx; box: {x: number; y: number; w: number; h: number}}> = ({ctx, box}) => {
+const Meter: React.FC<{ctx: SceneCtx; box: {x: number; y: number; w: number; h: number}; layout?: 'side' | 'tall'}> = ({ctx, box, layout = 'side'}) => {
 	const {sc, sb, lang} = ctx;
 	const rekt = sc.rekt;
 	if (!rekt) return null;
@@ -32,7 +33,7 @@ const Meter: React.FC<{ctx: SceneCtx; box: {x: number; y: number; w: number; h: 
 	return (
 		<RektMeter
 			box={box}
-			layout="side"
+			layout={layout}
 			main={{usd: rekt.usd, display: str(sc, 'loss') ?? '', publisher: pub(rekt.source)}}
 			alt={rekt.alt ? {usd: rekt.alt.usd, display: str(sc, 'lossAlt') ?? '', publisher: pub(rekt.alt.source)} : null}
 			start={r.meter ?? r.card + 12}
@@ -62,7 +63,7 @@ const NewsHeadline: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 				<Meter ctx={ctx} box={{x: card.x + pad, y: card.y + pad, w: card.w - 2 * pad, h: card.h - 2 * pad}} />
 			</CardIn>
 			{/* the lower third already carries this scene's source: no second, identical line under the meter */}
-			{scenePlacement(ctx)?.mode === 'lowerThird' ? null : <SceneSource ctx={ctx} />}
+			{meterSourceShown(scenePlacement(ctx)) ? <SceneSource ctx={ctx} /> : null}
 			<HeaderRow ctx={ctx} />
 		</>
 	);
@@ -111,7 +112,8 @@ const CardHeadline: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 					valign={rekt ? 'top' : 'center'}
 					what={`${sc.id} headline title`}
 				/>
-				{rekt ? <Meter ctx={ctx} box={meterBox} /> : null}
+				{/* news Short: the dial on its own row, the figure under it (C2 repair) */}
+				{rekt ? <Meter ctx={ctx} box={meterBox} layout={ctx.staged.news && format === 'vertical' ? 'tall' : 'side'} /> : null}
 			</CardIn>
 			<SceneSource ctx={ctx} />
 			<HeaderRow ctx={ctx} />

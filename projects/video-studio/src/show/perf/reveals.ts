@@ -18,7 +18,8 @@ export type Reveals = {
 
 const f = (ms: number, fps: number) => msToFrame(ms, fps);
 
-export const sceneReveals = (sc: ShowScene, seg: ShowSegment, words: TimelineWord[], speechMs: number, fps: number, lang: string): Reveals => {
+/** `news`: news mode (the hosted Scam of the Week lands its rows on onScreen.cues; podcast mode ignores them, as before). */
+export const sceneReveals = (sc: ShowScene, seg: ShowSegment, words: TimelineWord[], speechMs: number, fps: number, lang: string, news = false): Reveals => {
 	const cues = list(sc, 'cues');
 	const times = (items: string[], useCues = true) => revealTimes(items, words, useCues && cues.length ? cues : undefined, {lang, speechMs: Math.max(speechMs, 600)}).map((ms) => f(ms, fps));
 	switch (seg) {
@@ -41,7 +42,9 @@ export const sceneReveals = (sc: ShowScene, seg: ShowSegment, words: TimelineWor
 		}
 		case 'scamOfTheWeek': {
 			const rows = ['how', 'tell', 'fix'].map((k) => str(sc, k)).filter((x): x is string => !!x);
-			return {card: 2, items: times(rows, false).map((x) => Math.max(14, x)), meter: null};
+			// news, onScreen.cues (C3): each row on the word that opens its part ("message", "tell", "fix"); podcast mode and no
+			// cues: spread over the speech (podcast renders keep their timing)
+			return {card: 2, items: times(rows, news).map((x) => Math.max(14, x)), meter: null};
 		}
 		case 'correction': {
 			const wrong = str(sc, 'wrong');

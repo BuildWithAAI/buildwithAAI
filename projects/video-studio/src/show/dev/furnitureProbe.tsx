@@ -10,12 +10,20 @@ import {AbsoluteFill, Composition, useCurrentFrame, useDelayRender} from 'remoti
 import type {Format, Lang} from '../types';
 import type {DevelopingText, FurnitureTone, LowerThirdSlot, TagRowSlot} from '../studio/types';
 import {G} from '../graphics/theme';
-import {loadLangFonts} from '../../episode/i18n/fonts';
+import {fontFor, loadLangFonts} from '../../episode/i18n/fonts';
+import {measureFor} from '../../episode/text/measure';
+import {PLATE_GLYPHS} from '../furniture/plateGlyphs';
 import {TagRow} from '../furniture/TagRow';
 import {DevelopingTab} from '../furniture/DevelopingTab';
 import {LowerThird} from '../furniture/LowerThird';
 import {SegmentTag, type Box} from '../graphics/parts';
 import {ButtonChip} from '../scenes/cards';
+import {RUNDOWN_MARK_MAXW, RundownMark, useMarkFit} from '../furniture/RundownMark';
+
+const MarkCase: React.FC<{text: string; right: number; cy: number; lang: Lang}> = ({text, right, cy, lang}) => {
+	const fit = useMarkFit(text, lang);
+	return fit ? <RundownMark fit={fit} right={right} cy={cy} lang={lang} /> : null;
+};
 
 export type ProbeCase = {
 	id: string; // studio/format/camera/slot
@@ -32,6 +40,8 @@ export type ProbeCase = {
 	segment?: {label: string; slot: {x: number; y: number; maxW: number}};
 	/** The news sign-off button chip at its box (scenes/Desk.tsx), with a BUTTON_MAX_CHARS text. */
 	chip?: {text: string; box: Box};
+	/** The rundown card's developing marker (furniture/RundownMark.tsx), right edge at `right`. */
+	mark?: {text: string; right: number; cy: number};
 };
 
 export type ProbeProps = {format: Format; cases: ProbeCase[]};
@@ -68,6 +78,7 @@ const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, 
 			source: c.lowerThird ? {w: widthOf(root, ['source']), maxW: c.lowerThird.sourceMaxW} : null,
 			developingRight: c.developingRight ? {w: widthOf(root, ['developing']), maxW: c.developingRight.maxW} : null,
 			chip: c.chip ? {w: widthOf(root, ['button']), maxW: c.chip.box.w} : null,
+			mark: c.mark ? {w: widthOf(root, ['mark']), maxW: RUNDOWN_MARK_MAXW} : null,
 			// a tag row is stacked when its tag and DEVELOPING tops differ (TagRowSlot.stack)
 			stacked: !!c.tagRow && rows(root, ['tag']).length > 0 && rows(root, ['developing']).length > 0 && Math.round(rows(root, ['tag'])[0].top) !== Math.round(rows(root, ['developing'])[0].top),
 			rects: Array.from(root.querySelectorAll<HTMLElement>('[data-news]')).map((e) => {
@@ -86,7 +97,8 @@ const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, 
 				</div>
 			) : null}
 			{c.chip ? <ButtonChip text={c.chip.text} box={c.chip.box} lang={c.lang} /> : null}
-			{c.tagRow && !c.segment && !c.chip ? <TagRow slot={c.tagRow} tag={c.tag} developing={c.developingRight ? null : c.developing} tone={c.tone} format={format} lang={c.lang} /> : null}
+			{c.mark ? <MarkCase text={c.mark.text} right={c.mark.right} cy={c.mark.cy} lang={c.lang} /> : null}
+			{c.tagRow && !c.segment && !c.chip && !c.mark ? <TagRow slot={c.tagRow} tag={c.tag} developing={c.developingRight ? null : c.developing} tone={c.tone} format={format} lang={c.lang} /> : null}
 			{c.developingRight && c.developing ? <DevelopingTab dev={c.developing} right={c.developingRight.right} y={c.developingRight.y} maxW={c.developingRight.maxW} lang={c.lang} /> : null}
 			{c.lowerThird && c.headline ? (
 				<LowerThird
@@ -127,8 +139,29 @@ export const FurnitureProbe: React.FC<ProbeProps> = ({format, cases}) => {
 	return <AbsoluteFill style={{backgroundColor: bg}}>{ready ? <Case c={c} format={format} onDone={() => continueRender(measured)} /> : null}</AbsoluteFill>;
 };
 
+/**
+ * The plate face's glyph advances (furniture/headlineFit.ts): after the language's fonts load, every glyph of
+ * PLATE_GLYPHS.chars measured at PLATE_GLYPHS.size with the browser's own metrics, logged as one GLYPH_PROBE line.
+ */
+export const GlyphProbe: React.FC<{lang: Lang}> = ({lang}) => {
+	const {delayRender, continueRender, cancelRender} = useDelayRender();
+	const [handle] = useState(() => delayRender('glyph probe fonts'));
+	useEffect(() => {
+		loadLangFonts(lang)
+			.then(() => {
+				const m = measureFor(fontFor(lang, PLATE_GLYPHS.role, PLATE_GLYPHS.weight));
+				const widths = Object.fromEntries(Array.from(PLATE_GLYPHS.chars).map((ch) => [ch, Math.round(m(ch, PLATE_GLYPHS.size) * 100) / 100]));
+				console.log(`GLYPH_PROBE ${JSON.stringify({lang, family: fontFor(lang, PLATE_GLYPHS.role, PLATE_GLYPHS.weight).fontFamily, widths})}`);
+				continueRender(handle);
+			})
+			.catch((err) => cancelRender(err));
+	}, [lang, handle, continueRender, cancelRender]);
+	return <AbsoluteFill style={{backgroundColor: G.bg}} />;
+};
+
 export const FurnitureProbeRoot: React.FC = () => (
 	<>
+		<Composition id="GlyphProbe" component={GlyphProbe} durationInFrames={1} fps={30} width={320} height={180} defaultProps={{lang: 'en' as Lang}} />
 		<Composition
 			id="FurnitureProbe"
 			component={FurnitureProbe}

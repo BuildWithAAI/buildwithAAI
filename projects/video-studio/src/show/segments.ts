@@ -49,7 +49,7 @@ export const SEGMENT_SPECS: Record<ShowSegment, SegmentSpec> = {
 	howItWorked: {required: ['nodes'], optional: ['title', 'links', 'cues'], lists: ['nodes', 'links', 'cues'], tag: 'howItWorked', defaultReaction: null},
 	badgerRedFlag: {required: ['flag'], optional: ['title'], tag: 'redFlag', defaultReaction: 'judge'},
 	zooOneFix: {required: ['fix'], optional: ['title', 'detail'], tag: 'oneFix', defaultReaction: null},
-	scamOfTheWeek: {required: ['title'], optional: ['how', 'tell', 'fix'], tag: 'scamOfTheWeek', defaultReaction: null},
+	scamOfTheWeek: {required: ['title'], optional: ['how', 'tell', 'fix', 'cues'], lists: ['cues'], tag: 'scamOfTheWeek', defaultReaction: null},
 	correction: {required: ['correct', 'date'], optional: ['wrong', 'ref'], tag: 'correction', defaultReaction: null},
 	sources: {required: [], optional: ['title'], tag: 'sources', defaultReaction: null},
 	outroEndScreen: {required: ['explainer'], optional: ['title'], tag: null, defaultReaction: 'slowBlink'},

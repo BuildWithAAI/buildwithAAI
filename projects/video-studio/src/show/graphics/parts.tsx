@@ -6,10 +6,11 @@
 import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {Lang} from '../types';
-import {ENTER_FRAMES, G, OUTLINE, R} from './theme';
+import {ENTER_FRAMES, G, OUTLINE, R, sourceChipFrame} from './theme';
 import {FitText, t, useFit} from './text';
 import {fontFor} from '../../episode/i18n/fonts';
 import {EASE} from '../../episode/motion';
+import {NEWS_SLIDE, enterShown, newsGlide} from './reveal';
 
 export type Box = {x: number; y: number; w: number; h: number};
 
@@ -18,16 +19,23 @@ export const enter = (frame: number, at: number, len = ENTER_FRAMES): number => 
 
 export type From = 'left' | 'right' | 'top' | 'bottom';
 
+export {NEWS_SLIDE, REVEAL_RISE, revealStyle, enterShown, newsGlide} from './reveal';
+
 /**
  * Slides its content in from just outside the frame edge on `from` (no opacity: P1/CV1). `box` is where the content
  * rests; `frameSize` the composition size.
  */
-export const Enter: React.FC<{at: number; from: From; box: Box; frameSize: {width: number; height: number}; len?: number; children: React.ReactNode}> = ({at, from, box, frameSize, len = ENTER_FRAMES, children}) => {
+export const Enter: React.FC<{at: number; from: From; box: Box; frameSize: {width: number; height: number}; len?: number; news?: boolean; children: React.ReactNode}> = ({at, from, box, frameSize, len = ENTER_FRAMES, news = false, children}) => {
 	const frame = useCurrentFrame();
-	const p = enter(frame, at, len);
-	if (p <= 0) return null;
-	const d =
-		from === 'left' ? -(box.x + box.w + 24) : from === 'right' ? frameSize.width - box.x + 24 : from === 'top' ? -(box.y + box.h + 24) : frameSize.height - box.y + 24;
+	const p = news ? newsGlide(frame, at, len) : enter(frame, at, len);
+	if (!enterShown(frame, at, p, news)) return null;
+	// news: a short glide that settles outward from the frame's inside (NEWS_SLIDE; C5: drawn from its first frame and
+	// moving over all ENTER_FRAMES, so it starts toward the centre: no letter, source line included, ever crosses the
+	// frame edge or the title-safe area while the card lands)
+	const s = news ? NEWS_SLIDE : 0;
+	const d = news
+		? from === 'left' || from === 'top' ? s : -s
+		: from === 'left' ? -(box.x + box.w + 24) : from === 'right' ? frameSize.width - box.x + 24 : from === 'top' ? -(box.y + box.h + 24) : frameSize.height - box.y + 24;
 	const off = (1 - p) * d;
 	const tr = from === 'left' || from === 'right' ? `translateX(${off}px)` : `translateY(${off}px)`;
 	return <div style={{position: 'absolute', inset: 0, transform: p >= 1 ? undefined : tr}}>{children}</div>;
@@ -53,15 +61,19 @@ export const Card: React.FC<{box: Box; fill?: string; radius?: number; children?
 );
 
 /** The recurring segment's name on a slate tag with a small teal mark (decoration only). */
-export const SegmentTag: React.FC<{label: string; x: number; y: number; lang: Lang; at?: number; maxW?: number}> = ({label, x, y, lang, at = 0, maxW = 760}) => {
+export const SegmentTag: React.FC<{label: string; x: number; y: number; lang: Lang; at?: number; maxW?: number; news?: boolean; from?: From}> = ({label, x, y, lang, at = 0, maxW = 760, news = false, from = 'right'}) => {
 	const frame = useCurrentFrame();
 	const fit = useFit(label, t('heading', 900, 34, 26, 1, 1.0), lang, maxW - 76, 40, 'segment tag');
 	const font = fontFor(lang, 'heading', 900);
 	const w = Math.ceil(fit.width) + 76;
-	const p = enter(frame, at, 8);
-	if (p <= 0) return null;
+	// news (C4): the tag rides in on its card's glide (same frames, side and offset) with its name already on it, as the
+	// headline plates do (it was a blank slate bar until the plate was whole); podcast mode wipes it on as before
+	const p = news ? newsGlide(frame, at) : enter(frame, at, 8);
+	if (!enterShown(frame, at, p, news)) return null;
+	const d = (1 - p) * (from === 'left' || from === 'top' ? NEWS_SLIDE : -NEWS_SLIDE);
+	const glide = news && p < 1 ? (from === 'left' || from === 'right' ? `translateX(${d}px)` : `translateY(${d}px)`) : undefined;
 	return (
-		<div style={{position: 'absolute', left: x, top: y, width: w, height: 60, clipPath: p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`}}>
+		<div style={{position: 'absolute', left: x, top: y, width: w, height: 60, clipPath: news || p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`, transform: glide}}>
 			<div style={{position: 'absolute', inset: 0, backgroundColor: G.slate, border: `${OUTLINE}px solid ${G.ink}`, borderRadius: R.m, boxSizing: 'border-box'}} />
 			<div style={{position: 'absolute', left: 22, top: 24, width: 14, height: 14, backgroundColor: G.teal, borderRadius: 3}} />
 			<div style={{position: 'absolute', left: 50, top: 0, height: 60, lineHeight: '60px', fontFamily: font.fontFamily, fontWeight: font.fontWeight, fontSize: fit.fontSize, color: G.onDark, whiteSpace: 'pre'}}>
@@ -99,14 +111,19 @@ export const DevelopingBadge: React.FC<{label: string; asOf: string | null; righ
 };
 
 /** "Source: The Block · DL News": who reported what this scene says (owner rule: attribute every fact). */
-export const SourceLine: React.FC<{label: string; publishers: string[]; box: Box; lang: Lang; align?: 'left' | 'right'}> = ({label, publishers, box, lang, align = 'left'}) => {
+/**
+ * The boxed slate source chip. News: the same chip in every studio, with a silver rule so it reads as a box on a dark
+ * ground too (the virtual set's lower band); podcast mode draws it as before.
+ */
+export const SourceLine: React.FC<{label: string; publishers: string[]; box: Box; lang: Lang; align?: 'left' | 'right'; news?: boolean}> = ({label, publishers, box, lang, align = 'left', news = false}) => {
 	const text = `${label}: ${publishers.join(' · ')}`;
+	const chip = sourceChipFrame(news);
 	const fit = useFit(text, t('body', 600, 26, 24, 1, 1.0, {ellipsis: true}), lang, box.w - 32, 32, 'source line');
 	const font = fontFor(lang, 'body', 600);
 	const w = Math.ceil(fit.width) + 32;
 	return (
 		<div data-part="sourceLine" style={{position: 'absolute', left: align === 'left' ? box.x : box.x + box.w - w, top: box.y, width: w, height: 44}}>
-			<div style={{position: 'absolute', inset: 0, backgroundColor: G.slate, borderRadius: R.m}} />
+			<div style={{position: 'absolute', inset: 0, backgroundColor: chip.fill, borderRadius: R.m, ...(chip.rule ? {border: `${chip.rule.w}px solid ${chip.rule.color}`, boxSizing: 'border-box' as const} : {})}} />
 			<div style={{position: 'absolute', left: 16, top: 0, height: 44, lineHeight: '44px', fontFamily: font.fontFamily, fontWeight: font.fontWeight, fontSize: fit.fontSize, color: G.onDark, whiteSpace: 'pre'}}>
 				{fit.lines[0]}
 			</div>

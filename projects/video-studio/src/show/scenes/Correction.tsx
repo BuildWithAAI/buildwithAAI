@@ -9,7 +9,7 @@ import {boxesOf, CardIn, SceneSource, SceneStage, type SceneCtx} from './common'
 import {HeaderRow, PanelCard, Pill} from './cards';
 import {str} from '../segments';
 import {FitText, t, useFit} from '../graphics/text';
-import {enter} from '../graphics/parts';
+import {enter, revealStyle} from '../graphics/parts';
 import {G} from '../graphics/theme';
 import {Pushpin} from '../graphics/glyphs';
 import {showLabel} from '../ui';
@@ -76,13 +76,13 @@ export const Correction: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 				<PanelCard box={card} lang={lang} format={format}>
 					<FitText text={date} spec={t('heading', 800, land ? 34 : 28, 24, 1, 1.0)} lang={lang} box={{x: card.x + pad + (land ? 64 : 52), y: card.y + pad, w: card.w - 2 * pad - 64, h: dateH}} color={G.inkMuted} valign="center" what={`${sc.id} correction date`} />
 					{wrong && pWrong > 0 ? (
-						<div style={{position: 'absolute', inset: 0, clipPath: pWrong >= 1 ? undefined : `inset(0 ${(1 - pWrong) * 100}% 0 0)`}}>
+						<div style={{position: 'absolute', inset: 0, ...revealStyle(pWrong, ctx.staged.news)}}>
 							<Pill text={showLabel(sb, 'weSaid')} x={inner.x} y={inner.y} lang={lang} h={labelH} tone="light" />
 							<Struck text={wrong} box={{x: inner.x, y: inner.y + labelH + 10, w: inner.w, h: wrongH + 2}} lang={lang} spec={wrongSpec} />
 						</div>
 					) : null}
 					{pCorrect > 0 ? (
-						<div style={{position: 'absolute', inset: 0, clipPath: pCorrect >= 1 ? undefined : `inset(0 ${(1 - pCorrect) * 100}% 0 0)`}}>
+						<div style={{position: 'absolute', inset: 0, ...revealStyle(pCorrect, ctx.staged.news)}}>
 							<Pill text={showLabel(sb, 'correct')} x={inner.x} y={correctY} lang={lang} h={labelH} />
 							<FitText text={str(sc, 'correct') ?? ''} spec={correctSpec} lang={lang} box={{x: inner.x, y: correctY + labelH + 10, w: inner.w, h: inner.y + inner.h - (correctY + labelH + 10)}} color={G.ink} what={`${sc.id} correction`} />
 						</div>

@@ -126,6 +126,8 @@ test('money.ts is imported only by the Rekt Meter and its existing users', () =>
 		'src/show/dev/looks/newsroom/graphics.tsx',
 		'src/show/graphics/RektMeter.tsx',
 		'src/show/tests/contracts.test.ts',
+		// C2 repair: the tall meter's label test reads the real tick labels (en, es)
+		'src/show/tests/studio-c2repair.test.ts',
 		'src/show/validate.ts',
 	]);
 });

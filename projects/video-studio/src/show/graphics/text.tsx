@@ -7,31 +7,11 @@ import React, {useMemo} from 'react';
 import type {Lang} from '../types';
 import {fitText, prepText, type FitResult} from '../../episode/text/fit';
 import {measureFor} from '../../episode/text/measure';
-import {fontFor, lineFactor, type FontRole} from '../../episode/i18n/fonts';
+import {fontFor, lineFactor} from '../../episode/i18n/fonts';
 import {UNSPACED} from '../../episode/markup';
 
-export type TextSpec = {
-	role: FontRole;
-	weight: number;
-	maxSize: number;
-	minSize: number; // never below 24 px (ART_GUIDE SL10)
-	maxLines: number;
-	lineHeight: number;
-	uppercase?: boolean;
-	balance?: boolean;
-	ellipsis?: boolean; // shorten with "…" instead of failing (source titles only)
-	letterSpacing?: number; // em
-};
-
-export const t = (role: FontRole, weight: number, maxSize: number, minSize: number, maxLines: number, lineHeight = 1.12, extra: Partial<TextSpec> = {}): TextSpec => ({
-	role,
-	weight,
-	maxSize,
-	minSize,
-	maxLines,
-	lineHeight,
-	...extra,
-});
+export {t, type TextSpec} from './textSpec';
+import type {TextSpec} from './textSpec';
 
 export const useFit = (text: string, spec: TextSpec, lang: Lang, w: number, h: number, what: string): FitResult & {text: string} => {
 	const font = fontFor(lang, spec.role, spec.weight);

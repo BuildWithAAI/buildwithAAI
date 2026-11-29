@@ -38,8 +38,6 @@ export const HERO = {w: 490, h: 430} as const;
 export const HERO_GROUND = 32;
 /** Radius of the pale disc behind every hero (local units). */
 export const HERO_DISC = 236;
-/** The box a pale topic echo is drawn in (stage units): it rises from the horizon, centred on its x. */
-export const ECHO = {w: 84, h: 150} as const;
 
 export const BEZEL = 16;
 export const MON = {w: 150, h: 120} as const;
@@ -58,8 +56,11 @@ export type Layout = {
 	board: Rect;
 	/** The horizon of the calm screen behind the anchors (in landscape it is also the picture's). */
 	horizon: number;
-	/** Vertical only: the headline rail across the board. The picture is above it, the calm screen below. */
-	rail: {y: number; h: number} | null;
+	/**
+	 * Vertical only: the headline rail across the board. The picture is above it and the calm screen below, or (C2,
+	 * `below`) the rail runs along the board's top under the header strip and the picture is the screen below it.
+	 */
+	rail: {y: number; h: number; below?: boolean} | null;
 	pictureHorizon: number;
 	slot: Slot;
 	/** Centres (x) of the pale topic echoes on the calm screen's horizon: beside the chairs, never behind a head. */
@@ -157,8 +158,112 @@ export const VERTICAL: Layout = {
  */
 export const VERTICAL_FULL: Layout = {...VERTICAL, rail: null, horizon: -645, pictureHorizon: -645};
 
+/**
+ * Round C2, the Shorts redesign (spec.ts SLOT_CHANGES; studio/vertical.ts holds the shared screen grid). Each layout
+ * is set in screen px for its camera and converted here, so the numbers read as the frame does:
+ *   short     both hosts larger (S 1.3, desk top y 1300); one lit board from under the header strip (y 300) down
+ *             behind the desk, its right bezel in frame, its left one off frame (a head width from Zoo); the hero
+ *             top right, above Badger's clear zone and right of Zoo's; the ground behind the anchors
+ *   shortZoo  Zoo's single (S 1.45, desk top 1296): the headline rail along the board's top (y 288-506, the lower
+ *             third lies on it) and the picture screen under it, the hero beside Zoo
+ *   board     no hosts (S 1.3): the whole board in frame, both bezels, the hero large; a Short's card sits in it
+ */
+/**
+ * C2 repair 2: every Short camera ends the console's slate lip by y 1381 (16 px over the caption lane, from 1397; the
+ * lip ran to 1404 over a lane from 1348): the desk tops at 1281 (board), 1272 (two-shot) and 1273 (Zoo's single).
+ */
+const V2 = {S: 1.3, zooX: 174, desk: 1281} as const;
+/**
+ * C2 repair 2: the two-shot at S 1.45 (Zoo's head 229 px, 1.38x round 3; was V2). Zoo's single stays at 1.45: at 1.55
+ * his clear zone would reach the headline rail and the plate on it.
+ */
+const VS2 = {S: 1.45, zooX: 200, desk: 1272} as const;
+const VZ = {S: 1.45, zooX: 188, desk: 1273} as const;
+/** Screen px -> stage units for a camera set as {S, zooX, desk}. */
+const stageOf = (c: {S: number; zooX: number; desk: number}) => {
+	const ty = c.desk - DESK_TOP * c.S;
+	return {x: (x: number) => (x - c.zooX) / c.S, y: (y: number) => (y - ty) / c.S, d: (d: number) => d / c.S};
+};
+/** A hero slot from its screen box: left x, top y, height (px); its ground line sits HERO_GROUND under the horizon. */
+const slotFrom = (c: {S: number; zooX: number; desk: number}, x: number, y: number, h: number): {slot: Slot; horizon: number} => {
+	const st = stageOf(c);
+	const k = h / (HERO.h * c.S);
+	return {slot: {x: st.x(x), y: st.y(y), k}, horizon: st.y(y + h) - HERO_GROUND * k};
+};
+const boardFrom = (c: {S: number; zooX: number; desk: number}, x0: number, y0: number, x1: number): Rect => {
+	const st = stageOf(c);
+	// the board runs on behind the desk (as VERTICAL's)
+	return {x: st.x(x0), y: st.y(y0), w: st.d(x1 - x0), h: -454 - st.y(y0)};
+};
+const V_CONSOLE: Layout['console'] = {x0: -900, x1: 1400, plates: false, keys: [], tally: null, seams: [-212, 220, 652]};
+/** C2 repair 2: a Short camera's console, its bay seams at screen x 70 and 1010, outside the caption lane (x 130-950). */
+const consoleFor = (c: {S: number; zooX: number; desk: number}): Layout['console'] => ({...V_CONSOLE, seams: [70, 1010].map(stageOf(c).x)});
+
+/** Screen-px icon tiles (the look's small monitors, 146 x 117 px: MON's proportions) -> stage units. */
+const tilesFrom = (c: {S: number; zooX: number; desk: number}, at: Array<[number, number]>, size: {w: number; h: number} = V_TILE): Monitor[] => {
+	const st = stageOf(c);
+	return at.map(([x, y]) => ({x: st.x(x), y: st.y(y), w: st.d(size.w), h: st.d(size.h), group: 'L' as const}));
+};
+/** C2 repair: the vertical icon tile (screen px), and the top of every vertical board: 16 px under the header strip. */
+export const V_TILE = {w: 146, h: 117} as const;
+const V_BOARD_TOP = 304;
+
+// C2 repair 2: the picture right of Zoo's clear zone (x 531) and above Badger's (y 649): 330 px tall
+const shortHero = slotFrom(VS2, 560, 310, 330);
+export const VERTICAL_SHORT: Layout = {
+	...VERTICAL,
+	// (C2 repair 2: both bezels off frame; at 1.45 the right one at x 1061 would stand in Badger's clear zone)
+	board: boardFrom(VS2, -60, V_BOARD_TOP, 1180),
+	horizon: shortHero.horizon,
+	rail: null,
+	pictureHorizon: shortHero.horizon,
+	slot: shortHero.slot,
+	// C2 repair: the icon column (board C's) at the board's top left, under the cold-open kicker and the sign-off chip
+	// (they end at y 380) and above Zoo's clear zone (from y 632): two tiles 110 px tall
+	// (C2 repair 2: side by side, above Zoo's larger clear zone, which starts at y 551)
+	monitors: tilesFrom(VS2, [
+		[54, 392],
+		[206, 392],
+	], {w: 138, h: 110}),
+	console: consoleFor(VS2),
+};
+const zooHero = slotFrom(VZ, 536, 640, 419.5);
+const zooStage = stageOf(VZ);
+/** C2 repair: Zoo single's headline rail, 16 px under the header strip; the plate lies on it 12 px in (spec.ts). */
+export const V_ZOO_RAIL = {y: V_BOARD_TOP, h: 222} as const;
+export const VERTICAL_ZOO: Layout = {
+	...VERTICAL,
+	board: boardFrom(VZ, -60, V_BOARD_TOP, 1061),
+	horizon: zooHero.horizon,
+	rail: {y: zooStage.y(V_ZOO_RAIL.y), h: zooStage.d(V_ZOO_RAIL.h), below: true},
+	pictureHorizon: zooHero.horizon,
+	slot: zooHero.slot,
+	// C2 repair: two icon tiles under the picture, right of Zoo's clear zone (x from 518)
+	monitors: tilesFrom(VZ, [
+		[607, 1100],
+		[797, 1100],
+	]),
+	console: consoleFor(VZ),
+};
+// C2 repair: the board narrowed to x 216-1050 for the icon column (three tiles at x 54-200); the hero inside it
+const boardHero = slotFrom(V2, 250, 380, 667);
+export const VERTICAL_BOARD: Layout = {
+	...VERTICAL,
+	board: boardFrom(V2, 216, V_BOARD_TOP, 1050),
+	horizon: boardHero.horizon,
+	rail: null,
+	pictureHorizon: boardHero.horizon,
+	slot: boardHero.slot,
+	monitors: tilesFrom(V2, [
+		[54, 330],
+		[54, 467],
+		[54, 604],
+	]),
+	console: consoleFor(V2),
+};
+
 /** A camera: stage point (x, y) -> screen (tx + x S, ty + y S). */
-export type Cam = {id: 'wide' | 'anchor' | 'badger' | 'short' | 'shortBoard'; S: number; tx: number; ty: number; W: number; H: number; cast: Array<'zoo' | 'badger'>; layout: Layout};
+export type Cam = {id: 'wide' | 'anchor' | 'badger' | 'short' | 'shortZoo' | 'board' | 'shortBoard'; S: number; tx: number; ty: number; W: number; H: number; cast: Array<'zoo' | 'badger'>; layout: Layout};
 
 const cam = (id: Cam['id'], S: number, zooX: number, deskTopY: number, cast: Cam['cast'], layout: Layout, W = 1920, H = 1080): Cam => ({
 	id,
@@ -193,7 +298,9 @@ export const CAMS: Record<Cam['id'], Cam> = {
 	wide: cam('wide', 0.985, 997, 742, ['zoo', 'badger'], LANDSCAPE),
 	anchor: cam('anchor', 1.34, 1380, 773, ['zoo'], LANDSCAPE),
 	badger: cam('badger', 1.7, 720 - BADGER_X * 1.7, 710, ['badger'], LANDSCAPE),
-	short: cam('short', 1.08, 314, 1322, ['zoo', 'badger'], VERTICAL, 1080, 1920),
+	short: cam('short', VS2.S, VS2.zooX, VS2.desk, ['zoo', 'badger'], VERTICAL_SHORT, 1080, 1920),
+	shortZoo: cam('shortZoo', VZ.S, VZ.zooX, VZ.desk, ['zoo'], VERTICAL_ZOO, 1080, 1920),
+	board: cam('board', V2.S, V2.zooX, V2.desk, [], VERTICAL_BOARD, 1080, 1920),
 	shortBoard: cam('shortBoard', 1.08, 314, 1322, [], VERTICAL_FULL, 1080, 1920),
 };
 

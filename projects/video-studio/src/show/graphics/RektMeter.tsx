@@ -9,7 +9,8 @@ import React from 'react';
 import {useCurrentFrame} from 'remotion';
 import type {Lang} from '../types';
 import {meterReading, meterTicks, tickLabel} from '../money';
-import {bandPath, dialPoint, markerPath, needlePath, SWEEP_FRAMES} from './meterGeometry';
+import {bandPath, dialPoint, markerPath, needlePath, SWEEP_FRAMES, TALL, tallMeterLayout} from './meterGeometry';
+import {measureFor} from '../../episode/text/measure';
 import {G} from './theme';
 import {FitText, t} from './text';
 import type {Box} from './parts';
@@ -20,7 +21,8 @@ export type RektReading = {usd: number; display: string; publisher: string};
 
 export type RektMeterProps = {
 	box: Box;
-	layout: 'stack' | 'side';
+	/** 'tall': a Short's full card in news mode (the dial on its own row, labels measured; meterGeometry.ts). */
+	layout: 'stack' | 'side' | 'tall';
 	main: RektReading;
 	alt?: RektReading | null;
 	/** Frame the needle starts its sweep (scene-local). */
@@ -29,7 +31,9 @@ export type RektMeterProps = {
 	labels: {reportedBy: string; alsoReported: string; logScale: string};
 };
 
-export const RektMeter: React.FC<RektMeterProps> = ({box, layout, main, alt, start, lang, labels}) => {
+export const RektMeter: React.FC<RektMeterProps> = (props) => (props.layout === 'tall' ? <TallMeter {...props} /> : <WideMeter {...props} />);
+
+const WideMeter: React.FC<RektMeterProps> = ({box, layout, main, alt, start, lang, labels}) => {
 	const frame = useCurrentFrame();
 	const target = meterReading(main.usd).fraction;
 	const p = track(frame, [[start, 0], [start + SWEEP_FRAMES, 1]], EASE.inOut);
@@ -119,6 +123,58 @@ export const RektMeter: React.FC<RektMeterProps> = ({box, layout, main, alt, sta
 				align="center"
 				what="Rekt Meter scale note"
 			/>
+		</div>
+	);
+};
+
+/** The tall layout: geometry from tallMeterLayout with the tick labels' measured widths, so no label meets another. */
+const TallMeter: React.FC<RektMeterProps> = ({box, main, alt, start, lang, labels}) => {
+	const frame = useCurrentFrame();
+	const p = track(frame, [[start, 0], [start + SWEEP_FRAMES, 1]], EASE.inOut);
+	const f = meterReading(main.usd).fraction * p;
+	const ticks = meterTicks();
+	const tickFont = fontFor(lang, 'body', 700);
+	const measure = measureFor(tickFont);
+	const labelH = Math.ceil(TALL.tick * 1.2);
+	const texts = ticks.map((tk) => tickLabel(tk.usd, lang));
+	const g = tallMeterLayout(box, ticks.map((tk, i) => ({fraction: tk.fraction, w: Math.ceil(measure(texts[i], TALL.tick)), h: labelH})), !!alt);
+	const {cx, cy, r} = g;
+	const r0 = r * 0.7;
+	const altReading = alt ? meterReading(alt.usd).fraction : null;
+	const segs = ticks.slice(0, -1).map((tk, i) => ({f0: tk.fraction, f1: ticks[i + 1].fraction, fill: i % 2 === 0 ? G.card : G.shadow}));
+	return (
+		<div data-part="rektMeter" style={{position: 'absolute', inset: 0}}>
+			<svg width="100%" height="100%" style={{position: 'absolute', left: 0, top: 0, overflow: 'visible'}}>
+				{segs.map((s, i) => (
+					<path key={i} d={bandPath(cx, cy, r0, r, s.f0, s.f1)} fill={s.fill} />
+				))}
+				{f > 0.002 ? <path d={bandPath(cx, cy, r0, r, 0, f)} fill={G.slate} /> : null}
+				{segs.map((s, i) => (
+					<path key={`o${i}`} d={bandPath(cx, cy, r0, r, s.f0, s.f1)} fill="none" stroke={G.ink} strokeWidth={3} strokeLinejoin="round" />
+				))}
+				{ticks.map((tk, i) => {
+					const a = dialPoint(cx, cy, r + 4, tk.fraction);
+					const b = dialPoint(cx, cy, r + 16, tk.fraction);
+					const l = g.labels[i];
+					return (
+						<g key={tk.exp}>
+							<path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={G.ink} strokeWidth={4} strokeLinecap="round" />
+							<text x={l.x + l.w / 2} y={l.y + l.h / 2} textAnchor="middle" dominantBaseline="central" fontFamily={tickFont.fontFamily} fontWeight={tickFont.fontWeight} fontSize={TALL.tick} fill={G.inkMuted}>
+								{texts[i]}
+							</text>
+						</g>
+					);
+				})}
+				{altReading !== null && p >= 1 ? <path d={markerPath(cx, cy, r + 2, altReading, 13)} fill={G.ink} /> : null}
+				<path d={needlePath(cx, cy, r - 6, f, 9, 3)} fill={G.ink} />
+				<circle cx={cx} cy={cy} r={r * 0.11} fill={G.slate} stroke={G.ink} strokeWidth={4} />
+			</svg>
+			<FitText text={labels.logScale} spec={t('body', 600, 24, 24, 1, 1.0)} lang={lang} box={g.note} color={G.inkMuted} align="center" what="Rekt Meter scale note" />
+			<FitText text={main.display} spec={t('display', 400, 104, 56, 1, 1.0)} lang={lang} box={g.amount} color={G.ink} align="center" valign="center" what="Rekt Meter figure" />
+			<FitText text={`${labels.reportedBy} ${main.publisher}`} spec={t('body', 700, 30, 24, 2, 1.1)} lang={lang} box={g.lines[0]} color={G.ink} align="center" what="Rekt Meter attribution" />
+			{alt && g.lines[1] ? (
+				<FitText text={`${labels.alsoReported}: ${alt.display} (${alt.publisher})`} spec={t('body', 600, 26, 24, 2, 1.1)} lang={lang} box={g.lines[1]} color={G.inkMuted} align="center" what="Rekt Meter second report" />
+			) : null}
 		</div>
 	);
 };

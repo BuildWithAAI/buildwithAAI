@@ -60,7 +60,10 @@ export type HeroPlacement = {
 	bleedEnd: number | null;
 };
 
-export const placeHero = (bay: Bay, art: HeroArt, frameW: number): HeroPlacement => {
+/** C4, landscape: art that does not bleed off the frame keeps at least this far from its edge (a node stood 25 px off it). */
+export const HERO_MARGIN = 64;
+export const placeHero = (bay0: Bay, art: HeroArt, frameW: number): HeroPlacement => {
+	const bay = frameW === 1920 && art.bleed === undefined && bay0.x1 > frameW - HERO_MARGIN ? {...bay0, x1: frameW - HERO_MARGIN} : bay0;
 	const k = Math.min((bay.x1 - bay.x0) / (art.x1 - art.x0), (bay.base - bay.top) / (HERO.h - art.y0), bay.kMax);
 	const y = bay.base - HERO.h * k;
 	// bleeding art: its kept part ends on the bay's edge and the slab runs on past the frame; other art is centred

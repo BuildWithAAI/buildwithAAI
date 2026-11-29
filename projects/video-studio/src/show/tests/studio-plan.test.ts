@@ -106,8 +106,13 @@ test('news: a headline without rekt has no card and no glance at one, in both fo
 	assert.equal(cardGlances(rekt, 'st1h').length, 1);
 	const rektV = planNews(weeklyLike([{...HACK, rekt: true}], {shorts: true}), {format: 'vertical', shortId: 'short1', def: 150});
 	assert.equal(sceneOf(rektV, 'st1h').hasCard, true);
-	assert.equal(sceneOf(rektV, 'st1h').cardEnterAt, null, 'a vertical headline is never held');
-	assert.deepEqual(cardGlances(rektV, 'st1h').map((g) => g.lookY), [-0.85]);
+	// C2 repair: a Short's first card scene opens on Zoo (the opening beat) and the meter enters after it (was null);
+	// C2 repair 2: the opening beat, then the picture held on the board, then the meter: 90 + 66 frames, which this
+	// 150-frame scene clamps to its last CARD_MIN_UP (was 90)
+	assert.equal(sceneOf(rektV, 'st1h').cardEnterAt, 105, 'the opening beat and the held picture before the meter');
+	// C2: a Short's meter is a card on the board, where Zoo is not in shot: no glance (was up at the card, -0.85)
+	assert.equal(sceneOf(rektV, 'st1h').cam.id, 'board');
+	assert.deepEqual(cardGlances(rektV, 'st1h'), []);
 });
 
 test('news: the glance sign follows the camera graphic side; a Badger single gets no Zoo glance', () => {
@@ -132,11 +137,10 @@ test('news: the glance sign follows the camera graphic side; a Badger single get
 	assert.deepEqual(sceneOf(l, 'rf').cam.cast, ['badger']);
 	assert.equal(sceneOf(l, 'rf').hasCard, true);
 	assert.deepEqual(cardGlances(l, 'rf'), []);
-	// vertical: the ops desk has no Badger single (its `short` stands in, Zoo in shot: he looks up at the card);
-	// the newsroom's shortBadger is one, and Zoo is not there to look
+	// vertical: the red flag is named after Badger, so (round C4) its card goes over the hosts' camera with Badger in
+	// shot: the ops desk's two-shot and the newsroom's Badger close-up (C2 had the board, with no host in shot)
 	const v = planNews(sb, {format: 'vertical', shortId: 'short1', def: 150});
-	assert.equal(sceneOf(v, 'rf').cam.id, 'short');
-	assert.deepEqual(cardGlances(v, 'rf').map((g) => g.lookY), [-0.85]);
+	assert.deepEqual([sceneOf(v, 'rf').cam.id, sceneOf(v, 'rf').cam.cast], ['short', ['zoo', 'badger']]);
 	const nrSb = JSON.parse(JSON.stringify(sb)) as ShowStoryboard;
 	nrSb.news!.categories = {'inc-fixtureswap': 'company'};
 	const nv = planNews(nrSb, {format: 'vertical', shortId: 'short1', def: 150});
@@ -238,14 +242,17 @@ test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, sing
 	assert.equal(sceneOf(q, 'rf').cam.framesHero, false);
 	assert.equal(sceneOf(q, 'rf').cardEnterAt, null, 'opsroom badger does not frame the picture');
 	assert.equal(sceneOf(q, 'd').cardEnterAt, null, 'not the first card scene of its story');
-	// vertical: R4 scenes with a card are held, headlines never
+	// vertical: R4 scenes with a card are held; C2 repair: the Short's first scene (the rekt headline's meter on the
+	// board) opens on Zoo before its card (was [false, false, false])
 	const v = planNews(weeklyLike([{...HACK, rekt: true}], {shorts: true}), {format: 'vertical', shortId: 'short1', def: 150});
-	assert.deepEqual(v.scenes.map((s) => s.cardEnterAt !== null), [false, false, false]);
+	assert.deepEqual(v.scenes.map((s) => s.cardEnterAt !== null), [true, false, false]);
 	const tip = board([scene('h', 'headline'), scene('fix', 'zooOneFix')], {format: 'daily-short', incidentIds: ['inc-x'], categories: {'inc-x': 'hack'}}, {
 		shorts: [{id: 'short1', title: 'S', sceneIds: ['h', 'fix']}],
 	} as Partial<ShowStoryboard>);
 	const tv = planNews(tip, {format: 'vertical', shortId: 'short1', def: 150});
-	assert.equal(sceneOf(tv, 'fix').cardEnterAt, 36);
+	// round 3 (L2): the tip shows its own picture in the Short, after the wipe from the vault (C2 repair: the vertical
+	// hold is 66 + WIPE_FRAMES = 78; was 36 + 12 = 48)
+	assert.deepEqual([sceneOf(tv, 'fix').staging.topic, sceneOf(tv, 'fix').staging.wipeFrom, sceneOf(tv, 'fix').cardEnterAt], ['opsec', 'hack', 78]);
 });
 
 test('news: every story of a weekly shows its picture for at least 30 frames, in every studio', () => {
@@ -257,8 +264,10 @@ test('news: every story of a weekly shows its picture for at least 30 frames, in
 	];
 	for (const studio of ['newsroom', 'virtualset', 'opsroom'] as const) {
 		const p = planNews(weeklyLike(stories(studio), {scam: true}), {def: 150, frames: {st1h: 210}});
-		// the listed Scam of the Week is all full frame: it has no picture on screen, so it is not a hero story
-		assert.ok(p.scenes[p.spans.findIndex((s) => s.id === 'sotw')].cam.full, studio);
+		// C3: the listed Scam of the Week is a hosted beat on Zoo's single in its own studio (was all full frame); its
+		// picture is the plain wall, so it is not a hero story
+		const sotw = p.scenes[p.spans.findIndex((s) => s.id === 'sotw')];
+		assert.deepEqual([sotw.cam.full, sotw.cam.studio, sotw.cam.cast.join()], [false, 'opsroom', 'zoo'], studio);
 		const runs = heroRuns(p);
 		assert.deepEqual(runs.map((r) => r.story).sort(), ['g-b', 'g-c', 'g-d', 'inc-a', 'opsec-tip:fix'], studio);
 		for (const r of runs) assert.ok(r.frames >= 30, `${studio} ${r.story}: ${r.frames} frames`);

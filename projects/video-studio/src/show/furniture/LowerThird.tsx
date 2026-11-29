@@ -3,7 +3,7 @@
  * DEVELOPING tab, sitting on the plate), the headline plate and its source tier, stacked from the slot's edge.
  *  - The plate tries one line (landscape 46 -> 40 px, vertical 54 px, F6) and otherwise takes two lines (38 -> 36 px,
  *    vertical 54 -> 42 px). The two-line fit goes through useFit, so a title that cannot fit throws (headline.long).
- *  - The plate and the source wipe in together at `enterAt` (local frame): a headline never shows without its source.
+ *  - The plate and the source glide in together at `enterAt` (local frame): a headline never shows without its source.
  *    The tag tier is static, so the tag and DEVELOPING are on every frame.
  *  - onLight: slate plate, off-white text. onDark: off-white plate, ink text.
  */
@@ -11,20 +11,19 @@ import React from 'react';
 import type {Format, Lang} from '../types';
 import type {DevelopingText, FurnitureTone, LowerThirdSlot} from '../studio/types';
 import {G, OUTLINE, R} from '../graphics/theme';
-import {t, useFit, type TextSpec} from '../graphics/text';
+import {useFit} from '../graphics/text';
 import {enter} from '../graphics/parts';
+import {REVEAL_RISE} from '../graphics/reveal';
 import {fontFor} from '../../episode/i18n/fonts';
 import {DevelopingTabAt, useDevelopingFit} from './DevelopingTab';
 import {ROW_GAP, TopicTagAt, useTagFit} from './TagRow';
 import {SourceTier, sourceText} from './SourceTier';
-import {FURNITURE_ROWS, lowerThirdLayout, PLATE_WIPE, tagTierH} from './rules';
+import {FURNITURE_ROWS, lowerThirdLayout, PLATE_WIPE, tagRowLayout, tagTierH} from './rules';
 import {useFits} from './trialFit';
+import {PLATE, PLATE_PAD} from './headlineFit';
 
-const PAD = 28; // plate side inset
-const PLATE: Record<Format, {one: TextSpec; two: TextSpec}> = {
-	landscape: {one: t('heading', 800, 46, 40, 1, 1.1), two: t('heading', 800, 38, 36, 2, 1.1, {balance: true})},
-	vertical: {one: t('heading', 800, 54, 54, 1, 1.1), two: t('heading', 800, 54, 42, 2, 1.1, {balance: true})},
-};
+// the plate's inset and text specs are shared with validation (headlineFit.ts: headline.overflow)
+const PAD = PLATE_PAD;
 
 export const plateColors = (tone: FurnitureTone): {fill: string; text: string} => (tone === 'onLight' ? {fill: G.slate, text: G.onDark} : {fill: G.card, text: G.ink});
 
@@ -52,17 +51,23 @@ export const LowerThird: React.FC<{
 	const font = fontFor(lang, 'heading', 800);
 	const c = plateColors(tone);
 	const p = enterAt === null ? 1 : enter(local, enterAt, PLATE_WIPE);
-	const clip: React.CSSProperties = p >= 1 ? {} : {clipPath: `inset(0 ${(1 - p) * 100}% 0 0)`};
+	// the plate and its source glide REVEAL_RISE px sideways into place together, whole and with their text, toward the
+	// edge they hug (C3: a wipe cut glyphs mid-line; a rise from below met the review badge row under the ops desk's)
+	const right = slot.align === 'right';
+	const clip: React.CSSProperties = p >= 1 ? {} : {transform: `translateX(${Math.round((1 - p) * REVEAL_RISE * (right ? -1 : 1))}px)`};
 	const lh = fit.fontSize * fit.lineHeight;
 	const plateW = Math.ceil(fit.width) + 2 * PAD;
 	const tier = rows.tier;
+	// the tier is laid out as a tag row from the aligned edge (tag, then DEVELOPING), never stacked
+	const at = tier ? tagRowLayout({x: right ? tier.x + tier.w : tier.x, y: tier.y, maxW: tier.w, align: right ? 'right' : 'left'}, format, tagFit ? tagFit.w : null, dev, false) : null;
+	const plateX = right ? rows.plate.x + rows.plate.w - plateW : rows.plate.x;
 	return (
 		<>
-			{tier && tagFit ? <TopicTagAt fit={tagFit} x={tier.x} y={dev ? tier.y : tier.y + tier.h - tagFit.h} tone={tone} lang={lang} /> : null}
-			{tier && dev ? <DevelopingTabAt fit={dev} x={tier.x + (tagFit ? tagFit.w + ROW_GAP : 0)} y={tier.y + tier.h - dev.h} lang={lang} /> : null}
+			{tier && tagFit && at?.tag ? <TopicTagAt fit={tagFit} x={at.tag.x} y={dev ? tier.y : tier.y + tier.h - tagFit.h} tone={tone} lang={lang} /> : null}
+			{tier && dev && at?.dev ? <DevelopingTabAt fit={dev} x={at.dev.x} y={tier.y + tier.h - dev.h} lang={lang} /> : null}
 			{p > 0 ? (
 				<>
-					<div data-news="headline" style={{position: 'absolute', left: rows.plate.x, top: rows.plate.y, width: plateW, height: rows.plate.h, ...clip}}>
+					<div data-news="headline" style={{position: 'absolute', left: plateX, top: rows.plate.y, width: plateW, height: rows.plate.h, ...clip}}>
 						<div style={{position: 'absolute', inset: 0, backgroundColor: c.fill, border: `${OUTLINE}px solid ${G.ink}`, borderRadius: R.m, boxSizing: 'border-box'}} />
 						{fit.lines.map((line, i) => (
 							<div

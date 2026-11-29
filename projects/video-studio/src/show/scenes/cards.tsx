@@ -6,6 +6,7 @@
  * topic tag and the one DEVELOPING are the furniture layer's, drawn once per frame outside the transitions (F0, F2).
  */
 import React from 'react';
+import {useCurrentFrame} from 'remotion';
 import type {Lang} from '../types';
 import {Card, CardHeader, DevelopingBadge, SegmentTag, type Box} from '../graphics/parts';
 import {FitText, t, useFit} from '../graphics/text';
@@ -16,8 +17,9 @@ import {segmentTag} from '../segments';
 import {showLabel} from '../ui';
 import {developingOf} from '../validate';
 import {formatAsOf} from '../sources';
-import {scenePlacement, type SceneCtx} from './common';
-import {cardStatic} from '../perf/plan';
+import {cardFrom, scenePlacement, type SceneCtx} from './common';
+import {cardStatic, planRunAt} from '../perf/plan';
+import {placementAt} from '../furniture/rules';
 
 export const headerH = (format: 'landscape' | 'vertical') => (format === 'landscape' ? 84 : 72);
 
@@ -65,13 +67,18 @@ export const Pill: React.FC<{text: string; x: number; y: number; lang: Lang; h?:
 };
 
 /** News sign-off: the button chip (a slate plate with a teal mark and the button's text, one line, BUTTON_MAX_CHARS). */
-export const ButtonChip: React.FC<{text: string; box: Box; lang: Lang}> = ({text, box, lang}) => (
-	<>
-		<div data-news="button" style={{position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, backgroundColor: G.slate, border: `${OUTLINE}px solid ${G.ink}`, borderRadius: R.m, boxSizing: 'border-box'}} />
-		<div style={{position: 'absolute', left: box.x + 26, top: box.y + box.h / 2 - 8, width: 16, height: 16, backgroundColor: G.teal, borderRadius: 3}} />
-		<FitText text={text} spec={t('heading', 800, 40, 26, 1, 1.0)} lang={lang} box={{x: box.x + 58, y: box.y, w: box.w - 86, h: box.h}} color={G.onDark} valign="center" what="sign-off button" />
-	</>
-);
+export const ButtonChip: React.FC<{text: string; box: Box; lang: Lang}> = ({text, box, lang}) => {
+	// C5: the plate is sized to its text (it was the box's full width with the word only at its left); the box stays its bound
+	const fit = useFit(text, t('heading', 800, 40, 26, 1, 1.0), lang, box.w - 86, box.h, 'sign-off button');
+	const w = Math.min(box.w, Math.ceil(fit.width) + 86);
+	return (
+		<>
+			<div data-news="button" style={{position: 'absolute', left: box.x, top: box.y, width: w, height: box.h, backgroundColor: G.slate, border: `${OUTLINE}px solid ${G.ink}`, borderRadius: R.m, boxSizing: 'border-box'}} />
+			<div style={{position: 'absolute', left: box.x + 26, top: box.y + box.h / 2 - 8, width: 16, height: 16, backgroundColor: G.teal, borderRadius: 3}} />
+			<FitText text={text} spec={t('heading', 800, 40, 26, 1, 1.0)} lang={lang} box={{x: box.x + 58, y: box.y, w: w - 86, h: box.h}} color={G.onDark} valign="center" what="sign-off button" />
+		</>
+	);
+};
 
 /** The header row: the segment's recurring name (entering when the segment starts) and the DEVELOPING badge. */
 export const HeaderRow: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
@@ -98,15 +105,19 @@ export const HeaderRow: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 
 /** News mode: the segment's recurring name at the camera's slot (furniture rules decide whether it shows). */
 const NewsSegmentTag: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
-	const p = scenePlacement(ctx);
-	if (!p?.segmentTag || !p.segmentTagSlot) return null;
+	const local = useCurrentFrame();
+	// the placement at this frame: a scene that opens on another camera (an establishing or picture-change opening) has
+	// that camera's slots until its own run starts (C4: the One Fix lost its name for the whole scene)
+	const p = ctx.staged.news ? placementAt(ctx.sb, ctx.staged, ctx.plan.scenes, ctx.span.from + local, ctx.captions) : scenePlacement(ctx);
+	// the segment's name belongs to its card: it is off while another camera's run hides the card (a cutaway)
+	if (!p?.segmentTag || !p.segmentTagSlot || !planRunAt(ctx.plan, ctx.k, local).card) return null;
 	const slot = p.segmentTagSlot;
 	const sp = ctx.plan.scenes[ctx.k];
 	// it enters with the scene's card (never over an empty wall before it); a static card's tag is simply there
 	const at = cardStatic(ctx.plan, ctx.k, ctx.segmentStart) ? -100 : sp.hasCard ? Math.max(2, sp.reveals.card) : ctx.segmentStart ? 2 : -100;
 	return (
 		<div data-news="segment">
-			<SegmentTag label={p.segmentTag} x={slot.x} y={slot.y} lang={ctx.lang} at={at} maxW={slot.maxW} />
+			<SegmentTag label={p.segmentTag} x={slot.x} y={slot.y} lang={ctx.lang} at={at} maxW={slot.maxW} news from={cardFrom(ctx)} />
 		</div>
 	);
 };

@@ -102,8 +102,12 @@ export type CameraCtx = {seg: ShowSegment; topic: TopicId; hasCard: boolean};
  * DEVELOPING fits it (en, es); a row that holds no DEVELOPING (vertical: it is at developingRight) needs none.
  */
 export type TagRowSlot = {x: number; y: number; maxW: number; align: 'left' | 'right'; stack?: 'up' | 'down'};
-/** y is the lower third's edge named by `edge` (bottom: the source tier ends at y; top: the first tier starts at y); x is its left edge. */
-export type LowerThirdSlot = {x: number; y: number; edge: 'top' | 'bottom'; maxW: number; sourceAlign: 'left' | 'right'; sourceMaxW: number};
+/**
+ * y is the lower third's edge named by `edge` (bottom: the source tier ends at y; top: the first tier starts at y); x is
+ * its left edge. `align` (default left): the edge the tag tier and the plate hug, so a lower third under a right-hand
+ * tag-row home keeps the tag in that home (L4).
+ */
+export type LowerThirdSlot = {x: number; y: number; edge: 'top' | 'bottom'; maxW: number; sourceAlign: 'left' | 'right'; sourceMaxW: number; align?: 'left' | 'right'};
 /** Vertical only: DEVELOPING right-aligned at `right`, top at y. */
 export type DevelopingRightSlot = {right: number; y: number; maxW: number};
 /** The recurring segment name (60 px tall): left edge x, top y. */
@@ -118,6 +122,9 @@ export type CameraSlots = {
 };
 
 /** Pure part of a studio: everything the tests need. */
+/** C5 (L5): the landscape channel mark's chip in the bottom strap (y 980-1024: under the cards' source lines, above the review badges). */
+export const CHANNEL_BUG = {w: 300, h: 44, y: 980} as const;
+
 export type StudioSpec = {
 	id: StudioId;
 	topics: readonly TopicId[];
@@ -130,6 +137,17 @@ export type StudioSpec = {
 	captionBand(format: Format, cam: CameraSpec): Box; // podcast: CAPTION_BAND[format] BY REFERENCE
 	/** The desk signs (hosts' name plates) this camera shows, screen px; none when absent. */
 	signBoxes?(format: Format, cam: CameraSpec): Box[];
+	/**
+	 * How its desk signs give way (C3): 'scene' (default) under any lower third or card in the scene; 'overlap' only
+	 * where a card, its source line, a furniture row or a chip actually covers one (the virtual set's channel mark, L5).
+	 */
+	signsYield?: 'scene' | 'overlap';
+	/**
+	 * C5 (L5): the channel mark's box in the landscape bottom strap, in a studio whose own mark is part of the set (the
+	 * newsroom wall sign, the ops monitor sign) and so is replaced by a story picture or hidden by a card. Drawn on every
+	 * frame where nothing covers it (furniture/rules.ts markShown); absent: none.
+	 */
+	channelBug?(format: Format, cam: CameraSpec): Box | null;
 	/** The look's own geometry checks, moved without their furniture rules. [] = clean. */
 	problems(format: Format, cam: CameraSpec, topic: TopicId): string[];
 };

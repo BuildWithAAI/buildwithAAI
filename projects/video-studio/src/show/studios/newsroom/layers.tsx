@@ -13,8 +13,9 @@ import type {Lang} from '../../../episode/types';
 import {ChairBack, OnAirSign} from '../../set/props';
 import type {SetFrame, StudioLayers} from '../../studio/types';
 import {LightRail, NewsDesk, StoryWall} from './set';
-import {CHAIRS} from './spec';
-import {AXIS, DESK_TOP, heroCell, SHOTS, STUDIO, type ShotName} from './studio';
+import {CHAIRS, shortMarkY} from './spec';
+import {ShortMark} from '../../studio/ShortMark';
+import {AXIS, DESK_TOP, heroCell, SHOTS, STUDIO, studioOf, type ShotName} from './studio';
 import {N} from './tokens';
 
 const inner = (f: SetFrame) => `translate(${f.cam.tx} ${f.cam.ty}) scale(${f.cam.S})`;
@@ -23,11 +24,13 @@ const signsUp = (f: SetFrame) => f.deskSigns && f.cam.dressing.onAir && STUDIO[f
 
 const Back: React.FC<SetFrame> = (f) => {
 	const {cam, backdrop, heroHidden, onAir, channelName} = f;
-	const spec = STUDIO[cam.format];
-	const dressing = cam.dressing.onAir && spec.onAir;
+	const spec = studioOf(cam.format, cam.id as ShotName);
+	// a Short shows its ON AIR sign and lamps in every camera (C2 repair: the newsroom stays recognisable around a card)
+	const dressing = (cam.dressing.onAir || cam.format === 'vertical') && spec.onAir;
 	return (
 		<g transform={inner(f)}>
-			{dressing && spec.onAir ? <LightRail y={spec.onAir.y - 38} xs={[AXIS - 770, AXIS - 520, AXIS + 520, AXIS + 770]} /> : null}
+			{/* the light rail hangs over the landscape wall; a Short's runs along the frame's top, over the header strip */}
+			{dressing && spec.onAir && cam.format === 'landscape' ? <LightRail y={spec.onAir.y - 38} xs={[AXIS - 770, AXIS - 520, AXIS + 520, AXIS + 770]} /> : null}
 			<StoryWall
 				format={cam.format}
 				spec={spec}
@@ -36,11 +39,13 @@ const Back: React.FC<SetFrame> = (f) => {
 				heroHidden={heroHidden}
 				// the channel name goes on the wall only where the desk plaque does not already carry it, and never
 				// behind a card (it would peek out above it)
-				wallName={signsUp(f) || f.cardUp || heroHidden ? null : channelName}
+				// (a Short carries the mark on the desk slab instead: one channel name per frame)
+				wallName={signsUp(f) || f.cardUp || heroHidden || cam.format === 'vertical' ? null : channelName}
 				lang={f.lang as Lang}
 				cam={cam}
 			/>
 			{dressing && spec.onAir ? <OnAirSign x={spec.onAir.x} y={spec.onAir.y} h={spec.onAir.h} on={onAir} /> : null}
+			{spec.lamps ? <LightRail y={spec.lamps.y} xs={spec.lamps.xs} /> : null}
 			{cam.cast.includes('zoo') ? <ChairBack r={spec.zooChair} fill={CHAIRS.zoo.fill} shade={CHAIRS.zoo.shade} bottom={DESK_TOP + 4} /> : null}
 			{cam.cast.includes('badger') ? <ChairBack r={spec.badgerChair} fill={CHAIRS.badger.fill} shade={CHAIRS.badger.shade} bottom={DESK_TOP + 4} /> : null}
 		</g>
@@ -48,9 +53,13 @@ const Back: React.FC<SetFrame> = (f) => {
 };
 
 const Front: React.FC<SetFrame> = (f) => (
-	<g transform={inner(f)}>
-		<NewsDesk spec={STUDIO[f.cam.format]} signs={signsUp(f)} channelName={f.channelName} lang={f.lang as Lang} />
-	</g>
+	<>
+		<g transform={inner(f)}>
+			<NewsDesk spec={STUDIO[f.cam.format]} signs={signsUp(f)} channelName={f.channelName} lang={f.lang as Lang} />
+		</g>
+		{/* L5: a Short carries the channel mark on the desk slab in every camera (C2 repair 2) */}
+		{f.cam.format === 'vertical' && f.channelName ? <ShortMark cy={shortMarkY(f.cam)} name={f.channelName} lang={f.lang as Lang} text={N.offWhite} square={N.teal} /> : null}
+	</>
 );
 
 const FullFrame: StudioLayers['FullFrame'] = () => null;

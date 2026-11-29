@@ -186,7 +186,7 @@ test('resolve: without news.stories, R5 sends the outro to the virtual set and R
 	assert.deepEqual(pick(by(stage(lead)).b0), {studio: 'opsroom', topic: 'hack', tag: 'tagHack', rule: 'beat'});
 });
 
-test('resolve: a weekly-roundup without stories never falls back; the no-stories label stays on every frame', () => {
+test('resolve: a weekly-roundup without stories never falls back; the no-stories label stays on every frame but a tagless cold open', () => {
 	const sb = clone(fixture());
 	sb.news = {...sb.news, categories: {'inc-fixtureswap': 'hack'}};
 	const st = stageShow(sb, mock(sb), 'landscape', null, 30);
@@ -197,7 +197,9 @@ test('resolve: a weekly-roundup without stories never falls back; the no-stories
 	assert.deepEqual(pick(s.s06), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'segment'});
 	assert.deepEqual(pick(s.s07), {studio: 'newsroom', topic: 'neutral', tag: 'tagCorrection', rule: 'segment'});
 	assert.deepEqual(pick(s.s09), {studio: 'virtualset', topic: 'neutral', tag: null, rule: 'outro'});
-	for (const x of st.scenes) assert.deepEqual(x.developing, {label: 'DEVELOPING', asOf: 'as of Nov 24, 08:00 UTC'}, x.sceneId);
+	// round 3 (L4): every frame but the cold open, which never shows DEVELOPING without a tag beside it (was every frame)
+	for (const x of st.scenes) assert.deepEqual(x.developing, x.sceneId === 's01' ? null : {label: 'DEVELOPING', asOf: 'as of Nov 24, 08:00 UTC'}, x.sceneId);
+	assert.equal(s.s01.tag, null);
 });
 
 test('resolve: overrides and the explainer format; an all-full-frame story keeps the previous studio and takes its own backdrop', () => {
@@ -216,10 +218,23 @@ test('resolve: overrides and the explainer format; an all-full-frame story keeps
 		stages: {'inc-a': 'settled'},
 	});
 	const f = by(stage(sb));
-	// its own backdrop (scam: the plain wall), so a beat after it shows a picture that matches SCAM WATCH
-	assert.deepEqual(pick(f.s03), {studio: 'newsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
-	assert.equal(f.s03.studioChange, false);
-	assert.equal(f.s04.studioChange, true);
+	// C3: the Scam of the Week is a hosted beat on Zoo's single in its own studio (was all full frame, kept in the
+	// newsroom with studioChange false; s04 then changed studio): its story changes studio like any other
+	assert.deepEqual(pick(f.s03), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
+	assert.deepEqual([f.s03.studioChange, f.s03.intent, f.s04.studioChange], [true, 'zooR', false]);
+	// an all-full-frame story (here a listed full-frame Sources card) still keeps the previous studio and takes its
+	// own backdrop, so a beat after it shows a picture that matches its tag
+	const full = board([scene('s01', 'coldOpen'), scene('s02', 'headline'), scene('s03', 'sources'), scene('s04', 'headline')], {
+		format: 'weekly-roundup',
+		incidentIds: ['inc-a', 'inc-s', 'inc-c'],
+		stories: [{incidentId: 'inc-a', sceneIds: ['s02']}, {incidentId: 'inc-s', sceneIds: ['s03']}, {incidentId: 'inc-c', sceneIds: ['s04']}],
+		categories: {'inc-a': 'enforcement', 'inc-s': 'scam', 'inc-c': 'hack'},
+		stages: {'inc-a': 'settled'},
+	});
+	const g = by(stage(full));
+	assert.deepEqual(pick(g.s03), {studio: 'newsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
+	assert.equal(g.s03.studioChange, false);
+	assert.equal(g.s04.studioChange, true);
 });
 
 // --- Shorts -----------------------------------------------------------------------------------------------------
@@ -248,16 +263,24 @@ test('resolve: a Short takes the lead story\'s studio and backdrop from frame 0,
 		['s05', 's04', 's02', 's03', 's01'],
 	);
 	const s = by(st);
-	for (const x of st.scenes) {
-		assert.equal(x.rule, 'short');
-		assert.deepEqual([x.studio, x.topic, x.studioChange, x.wipeFrom, x.intent], ['opsroom', 'hack', false, null, null], x.sceneId);
-	}
+	// round 3 (L2): the studio stays the lead story's; the picture follows each scene's own story or segment, the
+	// unlisted cold open takes the plain wall; a picture change between two studio cameras wipes as in the episode
+	assert.deepEqual(
+		st.scenes.map((x) => [x.sceneId, x.rule, x.studio, x.topic, x.studioChange, x.wipeFrom, x.intent]),
+		[
+			['s05', 'short', 'opsroom', 'neutral', false, null, null],
+			['s04', 'short', 'opsroom', 'opsec', false, 'neutral', null],
+			['s02', 'short', 'opsroom', 'hack', false, 'opsec', null],
+			['s03', 'short', 'opsroom', 'hack', false, null, null],
+			['s01', 'short', 'opsroom', 'neutral', false, null, null],
+		],
+	);
 	// the unlisted cold open is not part of the lead story: no tag (only a beat borrows the lead story's)
 	assert.deepEqual([s.s05.tag, s.s04.tag, s.s02.tag, s.s03.tag, s.s01.tag], ['tagRegulation', 'tagOpsecTip', 'tagHack', 'tagHack', null]);
 	assert.deepEqual(msgs(val(sb, {short: true, shortId: 'sh'}), 'staging.short'), ['storyboard.shorts: the Short holds scenes of 2 stories (inc-b, inc-a); it is staged for inc-a']);
 	// a tie goes to the earliest story in the Short
 	const tie = by(stage(shortBoard(['s05', 's02']), {format: 'vertical', shortId: 'sh'}));
-	assert.deepEqual([tie.s02.studio, tie.s02.topic, tie.s02.tag], ['newsroom', 'neutral', 'tagHack']);
+	assert.deepEqual([tie.s02.studio, tie.s02.topic, tie.s02.tag], ['newsroom', 'hack', 'tagHack'], 'round 3 (L2): its own picture (was neutral)');
 	// no story: home
 	const none = by(stage(shortBoard(['s01', 's04']), {format: 'vertical', shortId: 'sh'}));
 	assert.deepEqual([none.s01.studio, none.s01.topic, none.s01.tag, none.s04.tag], ['newsroom', 'neutral', null, 'tagOpsecTip']);
@@ -279,9 +302,12 @@ test('resolve: the dev fixture Short is staged by scene id under reordering', ()
 	);
 	// the unlisted cold open (s01) and end screen (s09) are not the lead story's: no tag in the Short
 	assert.deepEqual([s.s04.tag, s.s02.tag, s.s05.tag, s.s01.tag, s.s09.tag], ['tagHack', 'tagHack', 'tagOpsecTip', null, null]);
-	assert.ok(st.scenes.every((x) => x.studio === 'opsroom' && x.topic === 'hack'));
+	// round 3 (L2): one studio, the picture of each scene's own story or segment; unlisted scenes take the episode's rule
+	assert.ok(st.scenes.every((x) => x.studio === 'opsroom'));
+	assert.deepEqual([s.s04.topic, s.s02.topic, s.s05.topic, s.s01.topic, s.s09.topic], ['hack', 'hack', 'opsec', 'neutral', 'neutral']);
 	assert.deepEqual([s.s04.storyKey, s.s05.storyKey], ['inc-fixtureswap', null]);
-	assert.deepEqual([s.s05.holdHero, s.s02.holdHero, s.s04.holdHero], [true, false, false], 'vertical: only tip, correction and scam scenes are candidates');
+	// C2: a Short's story scenes are candidates too (plan.ts holds one only where the board follows the hosts)
+	assert.deepEqual([s.s05.holdHero, s.s02.holdHero, s.s04.holdHero, s.s01.holdHero, s.s09.holdHero], [true, true, true, false, false], 'vertical: story, tip, correction and scam scenes are candidates');
 });
 
 // --- wipes and forced cuts --------------------------------------------------------------------------------------
@@ -299,14 +325,16 @@ const sameStudio = (o: {between?: ShowScene; transition?: 'fade'} = {}): ShowSto
 		},
 	);
 
-test('resolve: a backdrop wipe only within one studio, never after a full-frame scene, never under 24 frames, never in vertical', () => {
+test('resolve: a backdrop wipe only within one studio, never after a full-frame scene, never under 24 frames (round 3: in a Short too)', () => {
 	const s = by(stage(sameStudio()));
 	assert.deepEqual([s.s01.wipeFrom, s.s02.wipeFrom, s.s03.wipeFrom, s.s04.wipeFrom, s.s05.wipeFrom], [null, 'neutral', null, 'courts', null]);
 	assert.deepEqual([s.s02.studioChange, s.s04.studioChange], [false, false]);
 	assert.equal(by(stage(sameStudio(), {frames: {s04: 21}})).s04.wipeFrom, null, '21 frames');
 	assert.equal(by(stage(sameStudio(), {frames: {s04: 24}})).s04.wipeFrom, 'courts', '24 frames');
-	assert.equal(by(stage(sameStudio({between: scene('s03b', 'scamOfTheWeek')}))).s04.wipeFrom, null, 'a full-frame scene came between');
-	assert.ok(stage(sameStudio(), {format: 'vertical'}).scenes.every((x) => x.wipeFrom === null));
+	// (C3: the Sources card is the full-frame scene here; the Scam of the Week is hosted since this round)
+	assert.equal(by(stage(sameStudio({between: scene('s03b', 'sources')}))).s04.wipeFrom, null, 'a full-frame scene came between');
+	// round 3 (L2): the episode order as a Short (one studio, the lead story's) wipes where the picture changes
+	assert.deepEqual(stage(sameStudio(), {format: 'vertical'}).scenes.map((x) => x.wipeFrom), [null, 'neutral', null, 'courts', null]);
 	// another studio: a cut, no wipe
 	const cut = by(stage(weekly([['inc-a', 'hack'], ['inc-b', 'regulation', 'passed']])));
 	assert.deepEqual([cut.s2h.studioChange, cut.s2h.wipeFrom], [true, null]);
@@ -340,7 +368,10 @@ test('resolve: a forced cut replaces the authored transition; applyForcedCuts ke
 	const short = shortBoard(['s02', 's05']);
 	short.scenes[4].transitionIn = 'fade';
 	const sst = stage(short, {format: 'vertical', shortId: 'sh'});
-	assert.deepEqual(sst.spans, shortSpans(short, timeline(short), 'sh', 30), 'no studio change or wipe in a Short');
+	// round 3 (L2): s05 (company, plain wall) after s02 (hack, open vault) wipes in the Short too, so its fade is cut
+	const raws = shortSpans(short, timeline(short), 'sh', 30);
+	assert.deepEqual(sst.spans, applyForcedCuts(raws, ['s05']), 'a wipe in a Short forces its cut');
+	assert.deepEqual(by(sst).s05.wipeFrom, 'hack');
 });
 
 // --- D21 establishing shot, entry shot and side flip -------------------------------------------------------------
@@ -372,7 +403,7 @@ test('resolve: D21 a studio change on a headline without rekt opens on the estab
 	assert.deepEqual(msgs(val(change('regulation', 'hack', scene('s04', 'headline'))), 'staging.entryShot'), []);
 });
 
-test('resolve: holdHero marks every story and R4 scene in landscape, only tip, correction and scam scenes in vertical', () => {
+test('resolve: holdHero marks every story and R4 scene in landscape; in vertical (C2) the story scenes too, with the tip, correction and scam', () => {
 	const sb = weekly([['inc-a', 'hack']]);
 	sb.scenes.splice(4, 0, scene('b1', 'beat'), scene('cor', 'correction'));
 	const s = by(stage(sb));
@@ -395,7 +426,7 @@ test('resolve: holdHero marks every story and R4 scene in landscape, only tip, c
 		Object.values(v)
 			.filter((x) => x.holdHero)
 			.map((x) => x.sceneId),
-		['cor', 'fix'],
+		['s1h', 's1d', 'cor', 'fix'],
 	);
 });
 
@@ -433,15 +464,16 @@ const checkSkeleton = (sk: Skeleton, what: string) => {
 	const sb = onAir(sk);
 	const st = stage(sb);
 	const G = 'DEVELOPING | as of Nov 29, 06:00 UTC';
-	// one developing row (the lead) and one confirmed row, then the One Fix, a correction, sources and cta
-	assert.deepEqual(devOf(st), {s01: G, s02: G, s03: G, s04: G, s05: null, s06: null, s07: null, s08: null, s09: null, s10: null}, what);
+	// one developing row (the lead) and one confirmed row, then the One Fix, a correction, sources and cta; round 3
+	// (L1): DEVELOPING is a label on a story, so the head scenes (cold open, rundown) show none (were G, G)
+	assert.deepEqual(devOf(st), {s01: null, s02: null, s03: G, s04: G, s05: null, s06: null, s07: null, s08: null, s09: null, s10: null}, what);
 	assert.deepEqual(
 		st.scenes.map((s) => s.rule),
 		['head', 'head', 'listed', 'listed', 'listed', 'listed', 'segment', 'segment', 'tail', 'tail'],
 		what,
 	);
 	assert.deepEqual(msgs(val(sb), 'developing.unassigned'), [], what);
-	// news.asOf wins for the stories; the head scenes keep the global label
+	// news.asOf wins for the stories
 	const asOf = clone(sb);
 	asOf.news = {...asOf.news, asOf: '2026-11-28T12:00:00Z'};
 	assert.equal(devOf(stage(asOf)).s03, 'DEVELOPING | as of Nov 28, 12:00 UTC');
@@ -450,15 +482,18 @@ const checkSkeleton = (sk: Skeleton, what: string) => {
 	delete (second.scenes[2].onScreen as Record<string, unknown>).developing;
 	second.scenes[4].onScreen = {...second.scenes[4].onScreen, developing: 'STILL DEVELOPING'};
 	assert.deepEqual(devOf(stage(second)), {s01: null, s02: null, s03: null, s04: null, s05: 'STILL DEVELOPING | as of Nov 29, 06:00 UTC', s06: 'STILL DEVELOPING | as of Nov 29, 06:00 UTC', s07: null, s08: null, s09: null, s10: null}, what);
-	// fallback: news.developing set, no listed story carries onScreen.developing -> every frame, with a warning
+	// fallback: news.developing set, no listed story carries onScreen.developing -> every story frame (round 3, L1:
+	// not the head and tail scenes, which were G; round C4: nor the One Fix s07 and the correction s08, which were G),
+	// with a warning
 	const none = clone(sb);
 	delete (none.scenes[2].onScreen as Record<string, unknown>).developing;
-	assert.ok(Object.values(devOf(stage(none))).every((d) => d === G), what);
-	assert.deepEqual(msgs(val(none), 'developing.unassigned'), ['storyboard.news.developing: news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every frame'], what);
+	assert.deepEqual(devOf(stage(none)), {s01: null, s02: null, s03: G, s04: G, s05: G, s06: G, s07: null, s08: null, s09: null, s10: null}, what);
+	assert.deepEqual(msgs(val(none), 'developing.unassigned'), ['storyboard.news.developing: news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every story frame'], what);
 	// a Short with a scene of the developing story shows it on every frame; one without it shows none
 	const sh = clone(sb);
 	sh.shorts = [{id: 'a', sceneIds: ['s03', 's07'], title: 'x'}, {id: 'b', sceneIds: ['s05', 's06'], title: 'x'}];
-	assert.deepEqual(devOf(stage(sh, {format: 'vertical', shortId: 'a'})), {s03: G, s07: G});
+	// round 3 (L1): the One Fix (R4) is not the story's scene, so it shows none in the Short too (was G)
+	assert.deepEqual(devOf(stage(sh, {format: 'vertical', shortId: 'a'})), {s03: G, s07: null});
 	assert.deepEqual(devOf(stage(sh, {format: 'vertical', shortId: 'b'})), {s05: null, s06: null});
 };
 
@@ -468,10 +503,12 @@ test('resolve: D18 per-story DEVELOPING on weeklySkeleton output (one developing
 	checkSkeleton(json<Skeleton>(join(FIX, 'weekly-skeleton.json')), 'weeklySkeleton (committed copy)');
 });
 
-test('resolve: a one-story daily without stories keeps the global label on every frame; podcast mode is today\'s render', () => {
+test('resolve: a one-story daily without stories keeps the global label on every story frame; podcast mode is today\'s render', () => {
 	const d = daily();
 	d.news = {...d.news, developing: {label: 'DEVELOPING', asOf: '2026-11-24'}};
-	assert.ok(Object.values(devOf(stage(d))).every((x) => x === 'DEVELOPING | as of Nov 24, 2026'));
+	// round 3 (L1): the end screen is a tail scene, so it carries none (was on every frame)
+	const D = 'DEVELOPING | as of Nov 24, 2026';
+	assert.deepEqual(devOf(stage(d)), {s01: D, s02: D, s03: D, s04: D, s05: null});
 	assert.deepEqual(msgs(val(d), 'developing.unassigned'), []);
 	// podcast mode: no categories, spans untouched, every scene `podcast`, no issues
 	const sb = fixture();
@@ -551,7 +588,7 @@ test('validate: a good news storyboard raises no news issue; each §4.2 code fir
 		['staging.sideFlip', bad((sb) => Object.assign(sb.scenes[4], REKT)), ['s2h: the cut from opsroom to newsroom jumps Zoo from the right to the left of the frame']],
 		['headline.long', bad((sb) => (sb.scenes[2].onScreen = {title: 'FixtureSwap says an example attacker drained its example pools over one long night'})), ['scenes[2] s1h: the headline is 82 characters; over 70 it may not fit the lower third (render-time error)']],
 		['tag.long', bad((sb) => (sb.showUi = {tagHack: 'SECURITY INCIDENT'})), ['storyboard.showUi.tagHack: tag "SECURITY INCIDENT" is 17 characters; the tag row is sized for 12']],
-		['developing.unassigned', bad((sb) => (news(sb).developing = {label: 'DEVELOPING', asOf: '2026-11-28'})), ['storyboard.news.developing: news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every frame']],
+		['developing.unassigned', bad((sb) => (news(sb).developing = {label: 'DEVELOPING', asOf: '2026-11-28'})), ['storyboard.news.developing: news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every story frame']],
 	];
 	for (const [code, issues, want] of cases) {
 		assert.deepEqual(msgs(issues, code), want, code);
@@ -611,10 +648,11 @@ test('resolve: a Short that ends on the sign-off shows no topic tag there; only 
 	}, {shorts: [{id: 'sh', sceneIds: ['s01', 's02', 's03', 'cta'], title: 'Example Short'}]});
 	const s = by(stage(sb, {format: 'vertical', shortId: 'sh'}));
 	assert.deepEqual([s.s01.tag, s.s02.tag, s.s03.tag, s.cta.tag], ['tagEnforcement', 'tagEnforcement', 'tagEnforcement', null]);
-	assert.deepEqual([s.cta.studio, s.cta.topic], ['newsroom', 'courts'], 'the sign-off stays in the Short\'s one studio and backdrop');
+	// round 3 (L2): the sign-off stays in the Short's one studio but shows the plain wall (was courts)
+	assert.deepEqual([s.cta.studio, s.cta.topic], ['newsroom', 'neutral'], 'the sign-off stays in the Short\'s one studio, on the plain wall');
 });
 
-test('resolve: a beat after an all-full-frame story shows that story\'s own backdrop with its tag (no SCAM WATCH over the tip art)', () => {
+test('resolve: a beat after the Scam of the Week shows that story\'s own backdrop with its tag (no SCAM WATCH over the tip art)', () => {
 	const sb = board([scene('s01', 'coldOpen'), scene('s02', 'zooOneFix'), scene('s03', 'scamOfTheWeek'), scene('s04', 'beat'), scene('s05', 'headline')], {
 		format: 'weekly-roundup',
 		incidentIds: ['inc-s', 'inc-c'],
@@ -623,10 +661,11 @@ test('resolve: a beat after an all-full-frame story shows that story\'s own back
 	});
 	const s = by(stage(sb));
 	assert.deepEqual(pick(s.s02), {studio: 'virtualset', topic: 'opsec', tag: 'tagOpsecTip', rule: 'segment'});
-	assert.deepEqual(pick(s.s03), {studio: 'virtualset', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
-	assert.deepEqual(pick(s.s04), {studio: 'virtualset', topic: 'neutral', tag: 'tagScam', rule: 'beat'});
-	// the full frame between them means no wipe on the beat: the backdrop switches on the cut
-	assert.equal(s.s04.wipeFrom, null);
+	// C3: the hosted Scam of the Week goes to its own studio (the ops desk) on a cut; it was all full frame and kept
+	// the virtual set
+	assert.deepEqual(pick(s.s03), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
+	assert.deepEqual(pick(s.s04), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'beat'});
+	assert.deepEqual([s.s03.studioChange, s.s03.wipeFrom, s.s04.studioChange, s.s04.wipeFrom], [true, null, false, null]);
 });
 
 test('resolve: a correction listed under a developing story still shows CORRECTION and never DEVELOPING', () => {

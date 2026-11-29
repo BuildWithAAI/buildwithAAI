@@ -26,7 +26,7 @@ test('the registry holds every studio under its own id, and each news studio dra
 	for (const id of ['newsroom', 'virtualset', 'opsroom'] as const) assert.deepEqual([...STUDIO_SPECS[id].topics].sort(), [...TOPIC_IDS].sort(), id);
 });
 
-test('camera() answers every intent of every format and segment; full only for none; no graphic side in vertical', () => {
+test('camera() answers every intent of every format and segment; full only for none (C2: a news Short\'s none is the board); no graphic side in vertical', () => {
 	let n = 0;
 	for (const id of STUDIO_IDS)
 		for (const f of FORMATS)
@@ -39,7 +39,10 @@ test('camera() answers every intent of every format and segment; full only for n
 						assert.equal(cam.studio, id, where);
 						assert.equal(cam.format, f, where);
 						assert.equal(cam.intent, intent, where);
-						assert.equal(cam.full, intent === 'none', where);
+						// C2: a news Short has no full frame: the full-frame intent (and every card) goes to the board, which has no hosts
+						const board = f === 'vertical' && id !== 'podcast' && intent === 'none';
+						assert.equal(cam.full, intent === 'none' && !board, where);
+						if (board) assert.deepEqual([cam.id, cam.cast], ['board', []], where);
 						if (f === 'vertical') assert.equal(cam.graphic, null, where);
 					}
 	assert.ok(n > 1000);

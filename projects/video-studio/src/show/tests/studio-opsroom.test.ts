@@ -102,10 +102,17 @@ test('opsroom: camera numbers equal SPEC §6.2', () => {
 		assert.deepEqual(nums(spec.camera('landscape', 'badgerR', ctx(topic))), {id: 'badger', S: 1.7, tx: -28, ty: 1637});
 		assert.deepEqual(nums(spec.camera('landscape', 'badgerC', ctx(topic))), {id: 'badger', S: 1.7, tx: -28, ty: 1637});
 		assert.deepEqual(nums(spec.camera('landscape', 'wideL', ctx(topic))), {id: 'wide', S: 0.985, tx: 997, ty: 1279});
-		for (const s of ['two', 'zoo', 'badger'] as const) assert.deepEqual(nums(spec.camera('vertical', s, ctx(topic))), {id: 'short', S: 1.08, tx: 314, ty: 1911});
+		// round C2 (SLOT_CHANGES): the Short's hosts larger, the desk top at y 1300; a headline on Zoo's single; cards on the board
+		// C2 repair 2 (SLOT_CHANGES): the two-shot at S 1.45, Zoo at x 200, desk top 1272 (was S 1.3, x 174, desk 1300);
+		// every Short camera ends the console lip by 1381 (Zoo's single desk 1273, was 1296; the board 1281, was 1300)
+		for (const s of ['two', 'zoo', 'badger'] as const) assert.deepEqual(nums(spec.camera('vertical', s, ctx(topic))), {id: 'short', S: 1.45, tx: 200, ty: 2062});
+		assert.deepEqual(nums(spec.camera('vertical', 'two', {seg: 'headline', topic, hasCard: false})), {id: 'shortZoo', S: 1.45, tx: 188, ty: 2063});
+		for (const sg of ['headline', 'desk'] as const) assert.deepEqual(nums(spec.camera('vertical', 'two', {seg: sg, topic, hasCard: true})), {id: 'board', S: 1.3, tx: 174, ty: 1990});
+		// round C4: the host-named cards go over the two-shot (were on the board)
+		for (const sg of ['badgerRedFlag', 'zooOneFix'] as const) assert.deepEqual(nums(spec.camera('vertical', 'two', {seg: sg, topic, hasCard: true})), {id: 'short', S: 1.45, tx: 200, ty: 2062});
 	}
 	assert.equal(spec.camera('landscape', 'none', ctx('hack')).id, 'full');
-	assert.equal(spec.camera('vertical', 'none', ctx('hack')).id, 'full');
+	assert.equal(spec.camera('vertical', 'none', ctx('hack')).id, 'board');
 	// flags: [substitute, point, graphic, framesHero, full]
 	const flags = (f: Format, s: ShotName) => {
 		const c = spec.camera(f, s, ctx('hack'));
@@ -121,10 +128,10 @@ test('opsroom: camera numbers equal SPEC §6.2', () => {
 	assert.deepEqual(flags('vertical', 'two'), [false, false, null, true, false]);
 	assert.deepEqual(flags('vertical', 'zoo'), [true, false, null, true, false]);
 	assert.deepEqual(flags('vertical', 'badger'), [true, false, null, true, false]);
-	assert.deepEqual(flags('vertical', 'none'), [false, false, null, false, true]);
+	assert.deepEqual(flags('vertical', 'none'), [false, false, null, true, false]);
 	// D16 and D20, as reported
-	assert.deepEqual(PUSH, {wide: 1.03, anchor: 1, badger: 1, short: 1.03});
-	assert.deepEqual(FRAMES_HERO, {wide: true, anchor: true, badger: false, short: true});
+	assert.deepEqual(PUSH, {wide: 1.03, anchor: 1, badger: 1, short: 1, shortZoo: 1, board: 1});
+	assert.deepEqual(FRAMES_HERO, {wide: true, anchor: true, badger: false, short: true, shortZoo: true, board: true});
 	// the ON AIR sign is in shot only in the wide; no logo plate in a news studio
 	assert.deepEqual(spec.camera('landscape', 'wide', ctx('hack')).dressing, {logo: false, onAir: true});
 	assert.deepEqual(spec.camera('vertical', 'two', ctx('hack')).dressing, {logo: false, onAir: false});
@@ -142,13 +149,13 @@ test('opsroom: camera numbers equal SPEC §6.2', () => {
 		for (const s of [...shotNames('landscape'), ...shotNames('vertical')]) {
 			const c = opsCamera(f, s);
 			assert.equal(c.format, f);
-			assert.equal(c.full, s === 'none');
+			assert.equal(c.full, f === 'landscape' && s === 'none');
 			assert.equal(c.point, false);
 			if (f === 'vertical') assert.equal(c.graphic, null);
 			if (!shotNames(f).includes(s)) assert.equal(c.substitute, true, `${f}/${s}`);
 		}
 	assert.deepEqual(spec.cameras('landscape').map((c) => `${c.intent}:${c.id}`), ['wide:wide', 'zooR:anchor', 'zooL:anchor', 'badgerR:badger', 'badgerC:badger', 'wideL:wide', 'none:full']);
-	assert.deepEqual(spec.cameras('vertical').map((c) => `${c.intent}:${c.id}`), ['two:short', 'zoo:short', 'badger:short', 'none:full']);
+	assert.deepEqual(spec.cameras('vertical').map((c) => `${c.intent}:${c.id}`), ['two:short', 'zoo:short', 'badger:short', 'none:board', 'two:shortZoo']);
 });
 
 test('opsroom: boxes are the podcast objects where the side holds, mirrored with `from` flipped where it flips', () => {
@@ -156,28 +163,34 @@ test('opsroom: boxes are the podcast objects where the side holds, mirrored with
 	const anchorR = spec.camera('landscape', 'zooR', ctx);
 	const anchorL = spec.camera('landscape', 'zooL', ctx);
 	const L = SEGMENT_BOXES.landscape;
-	// zooR keeps the podcast's left card
-	assert.equal(spec.boxes('landscape', 'correction', anchorR), L.correction);
-	assert.equal(spec.boxes('landscape', 'desk', anchorR), L.desk);
-	// zooL's right-hand cards move to Zoo's left
-	const how = spec.boxes('landscape', 'howItWorked', anchorL);
-	assert.equal(how.card, L.headline.card);
-	assert.equal(how.source, L.headline.source);
-	assert.equal(how.from, 'left');
-	assert.deepEqual(spec.boxes('landscape', 'zooOneFix', anchorL), {card: {x: 96, y: 180, w: 900, h: 660}, source: {x: 96, y: 856, w: 900, h: 44}, from: 'left'});
+	// zooR keeps the podcast's left card, and zooL's right-hand cards move to Zoo's left; round 3 (L4): each ends at
+	// x 932, 12 px short of the right-hand tag-row home (were 900 wide, the podcast objects by reference)
+	const left = {card: {x: 96, y: 138, w: 836, h: 812}, source: {x: 96, y: 966, w: 836, h: 44}, from: 'left'};
+	assert.deepEqual(spec.boxes('landscape', 'correction', anchorR), left);
+	assert.deepEqual(spec.boxes('landscape', 'desk', anchorR), left);
+	assert.deepEqual(spec.boxes('landscape', 'howItWorked', anchorL), left);
+	assert.deepEqual(spec.boxes('landscape', 'zooOneFix', anchorL), {card: {x: 96, y: 180, w: 836, h: 660}, source: {x: 96, y: 856, w: 836, h: 44}, from: 'left'});
+	assert.equal(L.headline.card?.w, 900, 'the podcast box itself is untouched');
 	assert.deepEqual(spec.boxes('landscape', 'headline', anchorR), {card: {x: 96, y: 138, w: 900, h: 538}, source: {x: 96, y: 688, w: 900, h: 44}, from: 'left'});
-	assert.deepEqual(spec.boxes('landscape', 'badgerRedFlag', spec.camera('landscape', 'badgerR', ctx)), {card: {x: 1200, y: 138, w: 624, h: 700}, source: {x: 1200, y: 850, w: 624, h: 44}, from: 'right'});
+	// round 3 (L4): ends above the tag-row home (was h 700, source at 850)
+	assert.deepEqual(spec.boxes('landscape', 'badgerRedFlag', spec.camera('landscape', 'badgerR', ctx)), {card: {x: 1200, y: 138, w: 624, h: 578}, source: {x: 1200, y: 728, w: 624, h: 44}, from: 'right'});
 	assert.equal(spec.boxes('landscape', 'coldOpen', spec.camera('landscape', 'wide', ctx)), L.coldOpen);
 	assert.equal(spec.boxes('landscape', 'sources', spec.camera('landscape', 'none', ctx)), L.sources);
 	assert.equal(spec.boxes('landscape', 'scamOfTheWeek', spec.camera('landscape', 'none', ctx)), L.scamOfTheWeek);
-	const short = spec.camera('vertical', 'badger', ctx);
-	const red = spec.boxes('vertical', 'badgerRedFlag', short);
-	assert.equal(red.card, SEGMENT_BOXES.vertical.headline.card);
-	assert.equal(red.source, SEGMENT_BOXES.vertical.headline.source);
-	assert.equal(spec.boxes('vertical', 'howItWorked', spec.camera('vertical', 'none', ctx)), SEGMENT_BOXES.vertical.howItWorked);
-	assert.equal(spec.captionBand('vertical', short), CAPTION_BAND.vertical);
+	// C2: every card of a Short is the one full card on the board; the hosts' cameras keep the kicker under the header strip
+	const board = spec.camera('vertical', 'badger', {...ctx, seg: 'badgerRedFlag'});
+	// round C4: the red flag goes over the hosts' two-shot (was the board), its card in the upper right, clear of both
+	// faces (was {54, 300, 972, 560}, its source at 872)
+	assert.equal(board.id, 'short');
+	assert.deepEqual(spec.boxes('vertical', 'badgerRedFlag', board), {card: {x: 560, y: 300, w: 466, h: 500}, source: {x: 560, y: 812, w: 466, h: 44}, from: 'top'});
+	assert.deepEqual(spec.boxes('vertical', 'howItWorked', spec.camera('vertical', 'none', ctx)), {card: {x: 54, y: 300, w: 972, h: 820}, source: {x: 54, y: 1132, w: 972, h: 44}, from: 'top'});
+	const short = spec.camera('vertical', 'two', {...ctx, seg: 'coldOpen'});
+	assert.deepEqual(spec.boxes('vertical', 'coldOpen', short).card, {x: 54, y: 300, w: 972, h: 80});
+	// C2 repair 2: the lane 16 px under the console lip (was {130, 1348, 820, 188} over the lip)
+	assert.deepEqual(spec.captionBand('vertical', short), {x: 130, y: 1397, w: 820, h: 139});
+	assert.notDeepEqual(spec.captionBand('vertical', short), CAPTION_BAND.vertical);
 	assert.deepEqual(spec.captionBand('landscape', anchorR), {x: 460, y: 876, w: 1000, h: 144});
-	assert.equal(SLOT_CHANGES.length, 5);
+	assert.equal(SLOT_CHANGES.length, 14); // C2 repair: +2 (icon column; board top 304); C2 repair 2: +3
 });
 
 test('opsroom: CV4b from token values behind Zoo in every camera; every topic has its nine motifs', () => {
@@ -186,14 +199,16 @@ test('opsroom: CV4b from token values behind Zoo in every camera; every topic ha
 	for (const t of TOPIC_IDS) assert.equal(MOTIFS[t].length, 9, t);
 });
 
-test('opsroom: D16, the wide and the Short run at push 1.03; the anchor and Badger fail the matrix at 1.03', () => {
+test('opsroom: D16, the wide runs at push 1.03; Badger fails the matrix at 1.03, and so does the Short two-shot (C2)', () => {
 	const at103 = (id: string) => [...matrix('landscape', {cams: (c) => (c.id === id ? {...c, push: 1.03} : c)}), ...matrix('vertical', {cams: (c) => (c.id === id ? {...c, push: 1.03} : c)})];
-	assert.deepEqual(CAM_IDS.filter((id) => at103(id).length === 0), ['wide', 'short']);
-	// pushed in, Zoo's clear zone also reaches the stacked tag row's upper line (TagRowSlot.stack 'up')
-	assert.deepEqual(at103('anchor').sort(), [
-		"opsroom/landscape/anchor: tag row is inside zoo's face clear zone (pushed in)",
-		'opsroom/landscape/anchor: the lower third (top 782) starts above the desk top (783.9, pushed in)',
-	]);
+	// round 3 (L4): the anchor passes too now that its tag row no longer stacks above Zoo's console (was wide, short)
+	// round C2: the redesigned two-shot fails at 1.03 (Zoo's face, pushed in, leaves the safe area at x 48.7); the
+	// Zoo single and the board pass but stay at 1 until a cut has been looked at pushed in (PUSH)
+	// C2 repair 2: the two-shot at S 1.45 with Zoo at x 200 passes pushed in too (his face at x 64; was x 48.7 at 1.3)
+	assert.deepEqual(CAM_IDS.filter((id) => at103(id).length === 0), ['wide', 'anchor', 'short', 'shortZoo', 'board']);
+	assert.deepEqual(at103('short'), []);
+	// (before round 3, pushed in, Zoo's clear zone reached the stacked row's upper line and the lower third began at 782)
+	assert.deepEqual(at103('anchor'), []);
 });
 
 test('opsroom: planted defects fail with exact messages', () => {
@@ -201,7 +216,7 @@ test('opsroom: planted defects fail with exact messages', () => {
 	const badger = matrix('landscape', {cams: (c) => (c.id === 'badger' ? {...c, push: 1.03} : c)});
 	assert.deepEqual(badger, ['opsroom/landscape/badger: outline 5.95-6.13 px outside 3-6 px']);
 	// §6.3's starting lower third in the wide (y 958) starts above the desk top, over Zoo's body
-	const wideLt = matrix('landscape', {slots: (c, s) => (c.id === 'wide' ? {...s, lowerThird: {...s.lowerThird!, y: 958}} : s)});
+	const wideLt = matrix('landscape', {slots: (c, s) => (c.id === 'wide' ? {...s, lowerThird: {...s.lowerThird!, x: 96, y: 958, edge: 'bottom', align: 'left', sourceAlign: 'left'}} : s)});
 	assert.deepEqual(wideLt, [`opsroom/landscape/wide: the lower third (top 716) starts above the desk top (${deskTopY(opsCamera('landscape', 'wide')).toFixed(1)})`, 'opsroom/landscape/wide: the lower third (top 716) starts above the desk top (748.6, pushed in)']);
 	// §6.3's starting tag row in the wide (top right) covers the ON AIR sign
 	const onAir = matrix('landscape', {slots: (c, s) => (c.id === 'wide' ? {...s, tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'}, tagRowCaptioned: {x: 1824, y: 54, maxW: 900, align: 'right'}} : s)});
@@ -219,8 +234,10 @@ test('opsroom: planted defects fail with exact messages', () => {
 	// CV4b, second pass: the story picture's slot moved behind Zoo is caught although his silver chair hides it
 	assert.deepEqual(torsoProblems(anchor, 'hack', {layout: {...LANDSCAPE, slot: {x: -123, y: -739, k: 0.85}}}), [`opsroom/landscape/anchor/hack: the set behind Zoo's chair is ${C.ink} (L* ${tokenLightness(C.ink).toFixed(1)}) at 45 of 45 torso points (CV4b keeps L* >= 60)`]);
 	// the Short's lower third raised off the headline rail onto the picture
-	const rail = matrix('vertical', {slots: (c, s) => (c.id === 'short' ? {...s, lowerThird: {...s.lowerThird!, y: 600}} : s)});
-	assert.deepEqual(rail, ['opsroom/vertical/short: the lower third (y 406-600) leaves the headline rail (506.6-756.1)', 'opsroom/vertical/short: the lower third (y 406-600) leaves the headline rail (489.4-746.4, pushed in)']);
+	// C2: the Short's lower third (Zoo's single) lowered off the headline rail onto the picture
+	const rail = matrix('vertical', {slots: (c, s) => (c.id === 'shortZoo' ? {...s, lowerThird: {...s.lowerThird!, y: 400}} : s)});
+	// (C2 repair 2: the desk 22 px higher brings Zoo's clear zone up to y 528, so the moved plate meets it too)
+	assert.deepEqual(rail, ["opsroom/vertical/shortZoo: lower third is inside zoo's face clear zone", "opsroom/vertical/shortZoo: lower-third source is inside zoo's face clear zone", 'opsroom/vertical/shortZoo: the lower third (y 400-594) leaves the headline rail (304.0-526.0)']); // C2 repair: the rail 16 px under the header strip (was 288-506)
 });
 
 // --- §6.3 slot values, written out (studio px); a change needs this table and a SLOT_CHANGES entry
@@ -236,13 +253,14 @@ const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: 
 	Object.fromEntries((['landscape', 'vertical'] as Format[]).flatMap((f) => spec.cameras(f).map((c) => [`${f}/${c.intent}:${c.id}`, spec.slots(f, c)])));
 
 test('opsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
-	// wide: lower third y 958 -> 1000, tag row top right -> {96, 54, left}, segment tag -> null (recorded)
-	// repair round 1: the uncaptioned row on the console, bottom right, as on the anchor camera
-	const wide = {lowerThird: lt(96, 1000, 'bottom', 1150, 'left', 1150), tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(96, 54, 900, 'left'), developingRight: null, segmentTag: null, captions: LANE_L};
-	// anchor: lower third y 1000 -> 1024 (recorded)
-	const anchor = {lowerThird: lt(96, 1024, 'bottom', 900, 'left', 900), tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(1824, 784, 760, 'right', 'up'), developingRight: null, segmentTag: seg(96, 54, 900), captions: LANE_L};
-	const badger = {lowerThird: null, tagRow: row(96, 922, 1000, 'left', 'up'), tagRowCaptioned: row(96, 784, 1000, 'left', 'up'), developingRight: null, segmentTag: seg(1200, 54, 624), captions: LANE_L};
-	const short = {lowerThird: lt(66, 746, 'bottom', 948, 'left', 948), tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions: {x: 130, y: 1312, w: 820, h: 188}};
+	// round 3 (L4): one tag-row home {1824, 784, 880, right} on every studio camera, captions on or off; the lower
+	// thirds hang from it on the right (edge top at 784, align right; were left, edge bottom at 1000 / 1024)
+	const home = row(1824, 784, 880, 'right');
+	const wide = {lowerThird: {...lt(674, 784, 'top', 1150, 'right', 1150), align: 'right'}, tagRow: home, tagRowCaptioned: home, developingRight: null, segmentTag: null, captions: LANE_L};
+	const anchor = {lowerThird: {...lt(924, 784, 'top', 900, 'right', 900), align: 'right'}, tagRow: home, tagRowCaptioned: home, developingRight: null, segmentTag: seg(96, 54, 900), captions: LANE_L};
+	const badger = {lowerThird: null, tagRow: home, tagRowCaptioned: home, developingRight: null, segmentTag: seg(1200, 54, 624), captions: LANE_L};
+	// round C2: no lower third on the two-shot (was {66, 746, bottom, 948}); the headline's on Zoo's single; the lane on the desk front
+	const short = {lowerThird: null, tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions: {x: 130, y: 1397, w: 820, h: 139}}; // C2 repair 2 (was {130, 1348, 820, 188})
 	assert.deepEqual(slotTable(spec), {
 		'landscape/wide:wide': wide,
 		'landscape/zooR:anchor': anchor,
@@ -254,7 +272,9 @@ test('opsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and th
 		'vertical/two:short': short,
 		'vertical/zoo:short': short,
 		'vertical/badger:short': short,
-		'vertical/none:full': {...short, lowerThird: null},
+		'vertical/none:board': short,
+		// C2 repair: the plate 12 px inside the rail (was y 300 on the rail's top edge)
+		'vertical/two:shortZoo': {...short, lowerThird: lt(54, 316, 'top', 972, 'left', 972)},
 	});
-	assert.equal(SLOT_CHANGES.length, 5);
+	assert.equal(SLOT_CHANGES.length, 14); // C2 repair: +2 (icon column; board top 304); C2 repair 2: +3
 });

@@ -3,7 +3,7 @@
  * Zoo is the voice over it. The flag glyph is near-black, not red (graphics/glyphs.tsx: ART_GUIDE CV5).
  */
 import React from 'react';
-import {boxesOf, CardIn, SceneSource, SceneStage, type SceneCtx} from './common';
+import {boxesOf, CardIn, cardTitle, SceneSource, SceneStage, type SceneCtx} from './common';
 import {HeaderRow, headerSpace, PanelCard} from './cards';
 import {str} from '../segments';
 import {FitText, t} from '../graphics/text';
@@ -15,10 +15,11 @@ export const BadgerRedFlag: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 	const card = boxesOf(ctx).card!;
 	const r = ctx.plan.scenes[ctx.k].reveals;
 	const land = format === 'landscape';
-	const title = str(sc, 'title');
+	const title = cardTitle(ctx);
 	const head = headerSpace(title, format);
 	const pad = land ? 48 : 32;
-	const glyph = land ? 170 : 130;
+	// C4: the narrow card over a Short's hosts camera (studio/vertical.ts V_HOST_CARD) keeps more width for the text
+	const glyph = land ? 170 : card.w < 600 ? 84 : 130;
 	const gap = land ? 36 : 26;
 	const inner = {x: card.x + pad, y: card.y + head + pad, w: card.w - 2 * pad, h: card.h - head - 2 * pad};
 	return (

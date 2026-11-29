@@ -132,8 +132,8 @@ export const Board: React.FC<BoardProps> = ({rect, ...screen}) => (
 
 export type SplitBoardProps = {
 	rect: Rect;
-	rail: {y: number; h: number};
-	/** The picture screen (above the rail). */
+	rail: {y: number; h: number; below?: boolean};
+	/** The picture screen (above the rail; under it when `below`). */
 	pictureHorizon: number;
 	slot: Slot;
 	/** The calm screen (below the rail). */
@@ -149,6 +149,16 @@ export type SplitBoardProps = {
 
 export const SplitBoard: React.FC<SplitBoardProps> = ({rect, rail, pictureHorizon, slot, horizon, backdrop, heroHidden, sign, snap, echo, disc, children}) => {
 	const s = inset(rect);
+	// C2: a rail along the board's top: the picture is the one screen under it
+	if (rail.below)
+		return (
+			<g data-part="board">
+				<P d={rr(rect.x, rect.y, rect.w, rect.h, RS.l)} fill={C.slate} />
+				<Screen rect={{x: s.x, y: rail.y + rail.h, w: s.w, h: s.y + s.h - rail.y - rail.h}} horizon={pictureHorizon} slot={slot} backdrop={backdrop} heroHidden={heroHidden} sign={sign} snap={snap} disc={disc}>
+					{children}
+				</Screen>
+			</g>
+		);
 	return (
 		<g data-part="board">
 			<P d={rr(rect.x, rect.y, rect.w, rect.h, RS.l)} fill={C.slate} />

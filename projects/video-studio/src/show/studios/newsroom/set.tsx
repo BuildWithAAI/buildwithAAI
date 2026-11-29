@@ -58,9 +58,11 @@ export const StoryWall: React.FC<StoryWallProps> = ({format, spec, backdrop, her
 			) : (
 				picture(backdrop.to)
 			)}
-			{spec.mullions.map((m) => (
-				<rect key={m} x={m - MULLION} y={wall.y - 1} width={2 * MULLION} height={wall.h + 2} fill={N.slate} />
-			))}
+			{spec.mullions.map((m, i) => {
+				// a Short's mullion may stop above a face's clear zone (studio.ts wallV): it ends on a flat foot
+				const end = spec.mullionEnds?.[i] ?? null;
+				return <rect key={m} x={m - MULLION} y={wall.y - 1} width={2 * MULLION} height={end === null ? wall.h + 2 : end - wall.y + 1} fill={N.slate} />;
+			})}
 		</g>
 	);
 };

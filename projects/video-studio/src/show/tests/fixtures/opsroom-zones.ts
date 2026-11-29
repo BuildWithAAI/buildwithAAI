@@ -19,6 +19,9 @@ const overlays: Record<Cam['id'], Array<[string, R]>> = {
 	anchor: [['lower third', {x: 96, y: 748, w: 1150, h: 210}], ['status strip', {x: 0, y: 970, w: 1920, h: 110}], ['fixture badge', {x: 1456, y: 784, w: 368, h: 44}]],
 	badger: [['tag row', {x: 1044, y: 906, w: 780, h: 52}], ['status strip', {x: 0, y: 970, w: 1920, h: 110}], ['fixture badge', {x: 96, y: 910, w: 368, h: 44}]],
 	shortBoard: [],
+	// C2's Short cameras: their furniture is checked by the studio matrix (studio/checks.ts), not by this copy
+	shortZoo: [],
+	board: [],
 	short: [['masthead', {x: 66, y: 198, w: 368, h: 101}], ['fixture badge', {x: 66, y: 311, w: 368, h: 44}], ['lower third', {x: 66, y: 516, w: 948, h: 230}]],
 };
 let bad = 0;

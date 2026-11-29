@@ -48,6 +48,9 @@ export const TIMED_CODES: ReadonlySet<string> = new Set(['staging.changes', 'sta
 /** R4: unlisted recurring segments route by their own category. */
 export const SEGMENT_CATEGORY: Partial<Record<ShowSegment, StoryCategory>> = {scamOfTheWeek: 'scam', zooOneFix: 'opsec-tip', correction: 'correction'};
 
+/** C3: the hosted Scam of the Week's camera: Zoo's single with the card on the board side (landscape news). */
+export const HOSTED_SCAM_INTENT: ShotName = 'zooR';
+
 /** Intents a studio change must not land on: the new studio would open on Badger alone or on no set at all. */
 const NOT_ESTABLISHING: readonly ShotName[] = ['badgerR', 'badgerC', 'badger', 'none'];
 
@@ -82,6 +85,43 @@ const sceneDeveloping = (sc: ShowScene | undefined): {label: string | null} | nu
 	const v: unknown = sc?.onScreen?.developing;
 	if (v === undefined || v === null || v === false) return null;
 	return {label: typeof v === 'string' && v.trim() ? v.trim() : null};
+};
+
+/** D18: the developing stories (incident id -> the label of its first scene carrying onScreen.developing, or null). */
+export const developingStoryLabels = (sb: ShowStoryboard): Map<string, string | null> => {
+	const listedKey = new Map<string, string>();
+	for (const st of newsStories(sb)) for (const id of st.sceneIds) if (!listedKey.has(id)) listedKey.set(id, st.incidentId);
+	const out = new Map<string, string | null>();
+	for (const sc of sb.scenes) {
+		const d = sceneDeveloping(sc);
+		const key = listedKey.get(sc.id);
+		if (d && key && !out.has(key)) out.set(key, d.label);
+	}
+	return out;
+};
+
+/**
+ * L1: the rundown card (an unlisted desk scene with bullets before the first story scene, one line per story in
+ * news.stories order, as the weekly writer writes it) marks each developing story's own line; null for any other
+ * scene or outside news mode. Lines past the last story are never marked.
+ */
+export const rundownMarks = (sb: ShowStoryboard, sceneId: string): boolean[] | null => {
+	if (!isNewsMode(sb)) return null;
+	const stories = newsStories(sb);
+	const listed = new Set(stories.flatMap((st) => st.sceneIds));
+	const at = sb.scenes.findIndex((x) => x.id === sceneId);
+	const first = sb.scenes.findIndex((x) => listed.has(x.id));
+	const sc = sb.scenes[at];
+	if (at < 0 || listed.has(sceneId) || (first >= 0 && at > first)) return null;
+	try {
+		if (segmentOf(sc) !== 'desk') return null;
+	} catch {
+		return null; // a scene without a valid segment: scene.segment reports it
+	}
+	const bullets = Array.isArray(sc.onScreen?.bullets) ? sc.onScreen.bullets : [];
+	if (!bullets.length || !stories.length) return null;
+	const dev = developingStoryLabels(sb);
+	return bullets.map((_, i) => i < stories.length && dev.has(stories[i].incidentId));
 };
 
 /** R2f: the first incident id with a category, else the first incident id; none for a weekly round-up (it never falls back). */
@@ -146,7 +186,10 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 	for (const st of stories) for (const id of st.sceneIds) if (!listedKey.has(id)) listedKey.set(id, st.incidentId);
 	const fallbackKey = fallbackStory(sb, cats);
 	const sceneOf = (s: ShowSpan): ShowScene => sb.scenes[s.index];
-	const baseIntent = spans.map((s) => shotForScene(format, sceneOf(s), s.segment));
+	// C3: the landscape Scam of the Week is a hosted beat (its card over the studio beside Zoo, as the One Fix), not a
+	// full-frame slide, so its story is staged in its own studio like any other (a Short keeps C2's full card)
+	const hosted = (s: ShowSpan): boolean => !vertical && s.segment === 'scamOfTheWeek';
+	const baseIntent = spans.map((s) => (hosted(s) ? HOSTED_SCAM_INTENT : shotForScene(format, sceneOf(s), s.segment)));
 
 	// step 3-5: a story's category, studio and backdrop (once per key, with its warnings)
 	const placed = new Map<string, Place>();
@@ -176,20 +219,36 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 
 	const rule: StagingRule[] = [];
 	const res: Place[] = [];
+	// a Short's unlisted beat: the story whose picture the episode shows behind it (null: none)
+	const beatKey: Array<string | null> = spans.map(() => null);
 	if (vertical) {
 		// R1: one studio and backdrop from the lead story (most scenes; on a tie, the earliest)
-		const own = spans.map((s, k) => keyOf[k] ?? (s.segment !== 'beat' && segCat[k] === null ? fallbackKey : null));
+		// an outro end screen is never a story's scene, even when listed: the plain wall as in the episode (R5)
+		const own = spans.map((s, k) => (s.segment === 'outroEndScreen' ? null : (keyOf[k] ?? (s.segment !== 'beat' && segCat[k] === null ? fallbackKey : null))));
 		const count = new Map<string, number>();
 		own.forEach((key) => key && count.set(key, (count.get(key) ?? 0) + 1));
 		let lead: string | null = null;
 		for (const key of own) if (key && (lead === null || (count.get(key) ?? 0) > (count.get(lead) ?? 0))) lead = key;
 		const leadPlace = lead ? placeOf(lead) : HOME;
+		// L2: the studio is the lead story's from the first frame to the last, but the picture follows the scene on
+		// air: its own story's or segment's picture; a beat and any other scene (cold open, sources, sign-off) take the
+		// episode's backdrop rule for that scene (resolveBackdrop: the picture before a beat in the episode, the plain
+		// wall for a tail), so a Short that reorders scenes never disagrees with it
+		let episode: Map<string, SceneStaging> | null = null;
+		const episodeOf = (id: string): SceneStaging | null => {
+			episode ??= stagingsOf(sb);
+			return episode.get(id) ?? null;
+		};
 		spans.forEach((s, k) => {
 			const mine = own[k] ? placeOf(own[k] as string) : segCat[k] ? segmentPlace(segCat[k] as StoryCategory) : null;
-			// only a beat borrows the lead story's tag; an unlisted head or tail scene (cold open, sources, sign-off) has none
-			const borrowed = s.segment === 'beat' ? leadPlace : null;
+			const epi = mine ? null : episodeOf(s.id);
+			// C5: an unlisted beat takes the episode's whole staging for it (picture, tag, category and, below, the
+			// DEVELOPING of the story it sits in), so its tag always belongs to the picture behind it; an unlisted head or
+			// tail scene (cold open, sources, sign-off) has no tag
+			const beat = s.segment === 'beat' && epi !== null;
+			beatKey[k] = beat ? epi.storyKey : null;
 			rule.push('short');
-			res.push({studio: leadPlace.studio, topic: leadPlace.topic, tag: mine ? mine.tag : (borrowed?.tag ?? null), category: mine ? mine.category : (borrowed?.category ?? null), storyKey: own[k]});
+			res.push({studio: leadPlace.studio, topic: mine ? mine.topic : (epi?.topic ?? HOME_TOPIC), tag: mine ? mine.tag : beat ? epi.tag : null, category: mine ? mine.category : beat ? epi.category : null, storyKey: own[k]});
 		});
 		const listed = new Set(keyOf.filter((x): x is string => x !== null));
 		if (listed.size > 1) issues.push(warn('staging.short', 'storyboard.shorts', `the Short holds scenes of ${listed.size} stories (${[...listed].join(', ')}); it is staged for ${lead}`));
@@ -237,34 +296,49 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 		});
 	}
 
-	// step 11, D18: per-story DEVELOPING
-	const devStory = new Map<string, string | null>(); // incident id -> its first developing scene's label
-	for (const sc of sb.scenes) {
-		const d = sceneDeveloping(sc);
-		const key = listedKey.get(sc.id);
-		if (d && key && !devStory.has(key)) devStory.set(key, d.label);
-	}
+	// step 11, D18 as changed by L1: DEVELOPING is a label on a story, never on the show. Every frame of a developing
+	// story's own scenes (and of the beats and middles that carry its picture) shows it; a head or tail scene shows it
+	// only when it is itself one of that story's scenes (listed), so the cold open, rundown, room explanation, sources
+	// and sign-off never do. Unlisted R4 scenes (tip, correction) and the outro never do. The global news.developing
+	// only feeds the "as of" (the rundown marks each developing story's own line: rundownMarks).
+	const devStory = developingStoryLabels(sb);
 	const storyAsOf = typeof news.asOf === 'string' && news.asOf.trim() ? news.asOf.trim() : (global?.asOf ?? null);
 	const storyText = (key: string): DevelopingText => ({label: devStory.get(key) ?? label('developing'), asOf: asOfText(storyAsOf)});
 	const developing: Array<DevelopingText | null> = spans.map(() => null);
 	if (stories.length && devStory.size) {
 		if (vertical) {
-			const key = res.map((r) => r.storyKey).find((x) => x !== null && devStory.has(x));
-			if (key) spans.forEach((_, k) => (developing[k] = storyText(key)));
-		} else {
-			const leadKey = keyOf[rule.indexOf('listed')] ?? null;
+			spans.forEach((_, k) => {
+				const key = res[k].storyKey ?? beatKey[k];
+				if (key !== null && devStory.has(key) && segCat[k] === null) developing[k] = storyText(key);
+			});
+		} else
 			spans.forEach((_, k) => {
 				const key = res[k].storyKey;
-				if (key !== null && devStory.has(key) && rule[k] !== 'segment' && rule[k] !== 'tail' && rule[k] !== 'outro') developing[k] = storyText(key);
-				else if (rule[k] === 'head' && global && leadKey !== null && devStory.has(leadKey)) developing[k] = {label: global.label ?? label('developing'), asOf: asOfText(storyAsOf)};
+				if (key !== null && devStory.has(key) && (rule[k] === 'listed' || rule[k] === 'fallback' || rule[k] === 'beat' || rule[k] === 'middle')) developing[k] = storyText(key);
 			});
-		}
 	} else if (global) {
-		// no stories (one-story dailies), or the D18 fallback: the global label on every frame, as today
-		if (stories.length) issues.push(warn('developing.unassigned', 'storyboard.news.developing', 'news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every frame'));
+		// no stories (one-story dailies): the global label on every frame but the head and tail scenes once any scene
+		// belongs to a story (with no story scene at all the video is the one story). The D18 fallback (stories listed, none
+		// carries onScreen.developing): the stories' own scenes only, by the per-story predicate above (L1: never a show
+		// label, so never an unlisted R4 scene such as the tip, correction or Scam of the Week, nor a head or tail scene)
+		if (stories.length) issues.push(warn('developing.unassigned', 'storyboard.news.developing', 'news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every story frame'));
 		const t = globalText();
-		spans.forEach((_, k) => (developing[k] = t));
+		const storyFrame = (k: number): boolean =>
+			vertical
+				? (res[k].storyKey !== null && segCat[k] === null) || beatKey[k] !== null
+				: rule[k] === 'listed' || rule[k] === 'fallback' || ((rule[k] === 'beat' || rule[k] === 'middle') && res[k].storyKey !== null);
+		const headOrTail = (k: number): boolean =>
+			vertical ? res[k].storyKey === null && segCat[k] === null && beatKey[k] === null : rule[k] === 'head' || rule[k] === 'tail' || rule[k] === 'outro';
+		const anyStory = vertical ? res.some((r) => r.storyKey !== null) : rule.some((r) => r === 'listed' || r === 'fallback');
+		spans.forEach((_, k) => {
+			if (stories.length ? storyFrame(k) : !anyStory || !headOrTail(k)) developing[k] = t;
+		});
 	}
+
+	// L4: the cold open never shows a DEVELOPING tab without its category tag beside it
+	spans.forEach((sp, k) => {
+		if (sp.segment === 'coldOpen' && res[k].tag === null) developing[k] = null;
+	});
 
 	// steps 6-10: studio changes, the establishing intent (D21), wipes, holds and forced cuts
 	const out: SceneStaging[] = [];
@@ -278,18 +352,25 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 		const storyStart = !vertical && (rule[k] === 'listed' || rule[k] === 'fallback') && !seen.has(r.storyKey as string);
 		if (storyStart) seen.add(r.storyKey as string);
 		if (storyStart && studioChange && s.segment === 'headline' && !sceneOf(s).rekt) intent = 'wide';
+		if (hosted(s)) intent = HOSTED_SCAM_INTENT;
 		const shot = intent ?? baseIntent[k];
-		if (studioChange && prev) {
+		// a staged single after a studio change opens on the establishing camera (studio/pacing.ts landRuns), so Zoo never
+		// jumps across the frame on the cut
+		const establishes = !vertical && hosted(s);
+		if (studioChange && prev && !establishes) {
 			if (NOT_ESTABLISHING.includes(shot)) issues.push(warn('staging.entryShot', s.id, `the cut from ${prev.studio} to ${r.studio} lands on a ${shot} shot; the new studio is never established`));
 			const was = ZOO_SINGLE_SIDE[prev.studio][intentAt(k - 1)];
 			const now = ZOO_SINGLE_SIDE[r.studio][shot];
 			if (was && now && was !== now) issues.push(warn('staging.sideFlip', s.id, `the cut from ${prev.studio} to ${r.studio} jumps Zoo from the ${was} to the ${now} of the frame`));
 		}
-		const wipeFrom = !vertical && prev && !studioChange && prev.topic !== r.topic && shot !== 'none' && intentAt(k - 1) !== 'none' && s.durationInFrames >= WIPE_MIN_SCENE ? prev.topic : null;
+		// a backdrop change inside one studio (landscape, and a Short since L2), never after or onto a full frame
+		const wipeFrom = prev && !studioChange && prev.topic !== r.topic && shot !== 'none' && intentAt(k - 1) !== 'none' && s.durationInFrames >= WIPE_MIN_SCENE ? prev.topic : null;
 		const authored = sceneOf(s).transitionIn ?? 'cut';
 		const forceCut = (studioChange || wipeFrom !== null) && authored !== 'cut';
 		if (forceCut) issues.push(warn('staging.transition', s.id, `the authored ${authored} transition is replaced by a cut (${studioChange ? 'studio change' : 'backdrop wipe'})`));
-		const holdHero = vertical ? ['zooOneFix', 'correction', 'scamOfTheWeek'].includes(s.segment) : rule[k] === 'listed' || rule[k] === 'fallback' || rule[k] === 'segment';
+		// C2: a Short's card goes on the board over the story picture, so a story's scenes may hold it too (plan.ts holdKept)
+		const story = rule[k] === 'listed' || rule[k] === 'fallback' || rule[k] === 'segment' || (rule[k] === 'short' && r.storyKey !== null);
+		const holdHero = vertical ? story || ['zooOneFix', 'correction', 'scamOfTheWeek'].includes(s.segment) : story;
 		out.push({sceneId: s.id, studio: r.studio, topic: r.topic, category: r.category, tag: r.tag, storyKey: r.storyKey, intent, holdHero, wipeFrom, studioChange, forceCut, developing: developing[k], rule: rule[k]});
 	});
 
@@ -330,3 +411,17 @@ export const stageShow = (sb: ShowStoryboard, tl: Timeline, format: Format, shor
 	);
 	return {news: isNewsMode(sb), spans, scenes, issues: issues.filter((i) => TIMED_CODES.has(i.code))};
 };
+
+/** Every scene's staging under the episode's rules (landscape staging in scene order), by scene id. */
+const stagingsOf = (sb: ShowStoryboard): Map<string, SceneStaging> => {
+	const spans = orderSpans(sb, null);
+	const {scenes} = resolveStaging(sb, spans, 'landscape', 30, (k) => k);
+	return new Map(scenes.map((st) => [st.sceneId, st]));
+};
+const backdropsOf = (sb: ShowStoryboard): Map<string, TopicId> => new Map([...stagingsOf(sb)].map(([id, st]) => [id, st.topic]));
+
+/**
+ * L2: the backdrop rule for one scene: the picture the episode shows behind it (its story's or segment's picture, the
+ * plain wall for a head or tail scene, the picture before it for a beat). A Short scene's picture equals it.
+ */
+export const resolveBackdrop = (sb: ShowStoryboard, sceneId: string): TopicId => (isNewsMode(sb) ? (backdropsOf(sb).get(sceneId) ?? HOME_TOPIC) : HOME_TOPIC);

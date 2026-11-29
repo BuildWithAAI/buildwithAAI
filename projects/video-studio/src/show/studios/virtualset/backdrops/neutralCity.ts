@@ -42,15 +42,20 @@ export const SETS: Record<'a' | 'b', Tower[]> = {
 
 export type PlacedTower = {x: number; w: number; h: number; top: number; t: Tower; i: number; set: 'a' | 'b'};
 
+/** C3 (board B): a cluster at the frame edge starts this far inside it, so no tower is cut by the edge (px). */
+export const EDGE_INSET = 28;
+
 /** One zone of the wall, filled from its outer edge inward until the next tower would not fit (screen px). */
 export const placeCluster = (wall: Wall, zone: Wall['zones'][number], set: 'a' | 'b'): PlacedTower[] => {
 	const s = wall.cityS;
 	const dir = zone.outer === 'left' ? 1 : -1;
-	let edge = zone.outer === 'left' ? zone.x0 : zone.x1;
+	// a zone that reaches the frame edge starts EDGE_INSET inside it, its first tower whole (no overlap gap)
+	const atFrame = zone.outer === 'left' ? zone.x0 <= EDGE_INSET : zone.x1 >= wall.W - EDGE_INSET;
+	let edge = zone.outer === 'left' ? (atFrame ? Math.max(zone.x0, EDGE_INSET) : zone.x0) : atFrame ? Math.min(zone.x1, wall.W - EDGE_INSET) : zone.x1;
 	const placed: PlacedTower[] = [];
 	SETS[set].some((t, i) => {
 		const w = t.w * s;
-		const start = edge + dir * (t.gap ?? 0) * s;
+		const start = edge + dir * (i === 0 && atFrame ? 0 : (t.gap ?? 0)) * s;
 		const x = dir === 1 ? start : start - w;
 		const inner = dir === 1 ? x + w : x;
 		if (dir === 1 ? inner > zone.x1 : inner < zone.x0) return true;

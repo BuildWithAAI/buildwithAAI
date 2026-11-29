@@ -18,7 +18,11 @@ import {poly, rect, Shape} from '../draw';
 /** The desk in stage units: `top` is the back edge of the top (-545), `surface` its depth as the camera sees it, `edge` the slate edge under it. */
 export const DESK = {top: STAGE.landscape.deskTop, ...DESK_GEOMETRY} as const;
 
-export const AnchorDesk: React.FC<{x0: number; x1: number; zoo: boolean; badgerX: number | null; papers?: boolean}> = ({x0, x1, zoo, badgerX, papers = true}) => {
+/**
+ * `frontH`: the slate front's height under its edge (stage units). A Short (C2 repair 2) ends it about 160 px under
+ * the desk line and lets the studio floor (the ground tone) run on below, so no deep dark slab fills the frame's foot.
+ */
+export const AnchorDesk: React.FC<{x0: number; x1: number; zoo: boolean; badgerX: number | null; papers?: boolean; frontH?: number}> = ({x0, x1, zoo, badgerX, papers = true, frontH = 900}) => {
 	const clip = useUid('vsdesk');
 	const y = DESK.top;
 	const w = x1 - x0;
@@ -26,7 +30,8 @@ export const AnchorDesk: React.FC<{x0: number; x1: number; zoo: boolean; badgerX
 	return (
 		<g data-part="anchorDesk">
 			{/* the front, the edge, then the top */}
-			<Shape d={rect(x0, y + DESK.surface + DESK.edge - 4, w, 900)} fill={T.slate} sw={sw} />
+			{frontH < 900 ? <Shape d={rect(x0, y + DESK.surface + DESK.edge - 4 + frontH, w, 900)} fill={T.ground} sw={sw} /> : null}
+			<Shape d={rect(x0, y + DESK.surface + DESK.edge - 4, w, frontH)} fill={T.slate} sw={sw} />
 			<Shape d={rect(x0, y + DESK.surface - 2, w, DESK.edge + 2)} fill={T.slate} sw={sw} />
 			{/* low in the edge: more than one head width under Badger's chin, so no saturated colour enters his clear zone (CV4c) */}
 			<rect x={x0} y={y + DESK.surface + DESK.edge - DESK.inlay - 5} width={w} height={DESK.inlay} fill={T.teal} />

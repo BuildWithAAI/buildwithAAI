@@ -17,7 +17,6 @@
  */
 import {CAMS, clearZone, type Cam, type CamId} from './cameras.ts';
 import {EDGE, type Bay} from './backdrops/heroArt.ts';
-import {SHORT_PICTURE, THIRD, thirdRows} from './graphics/lanes.ts';
 
 /** The horizon sits this far above the desk's back edge (stage units): behind the anchors' chests, under their chins. */
 export const HORIZON_UP = 145;
@@ -69,6 +68,9 @@ export type Wall = {
 
 type Overrides = Partial<Pick<Wall, 'horizon' | 'posts' | 'bay' | 'zones' | 'sunX' | 'lightBands'>> & {cityTop?: number; clouds: Wall['clouds']};
 
+/** C3: the narrowest side panel that takes a cluster of at least 3 whole towers, inset from the frame edge (px). */
+const CITY_ZONE_MIN = 330;
+
 const derive = (cam: Cam, o: Overrides): Wall => {
 	const horizon = o.horizon ?? cam.sill - HORIZON_UP * cam.S;
 	// a clear zone is a calm range of the picture only where the picture reaches it: where it starts above the horizon
@@ -84,8 +86,12 @@ const derive = (cam: Cam, o: Overrides): Wall => {
 	const bay = o.bay !== undefined ? o.bay : open ? {x0: post + BAY_PAD, x1: cam.W - EDGE, top: cam.safe.top + 10, base: horizon + BASE_AT * depth, kMax: K_PER_S * cam.S} : null;
 	// NEUTRAL: towers in the outer half of the bay, the sun in the middle of the inner half if it fits there
 	const r = SUN.r * cityS;
-	const half = bay ? Math.round(bay.x0 + (cam.W - bay.x0) / 2) : cam.W;
-	const zones = o.zones ?? (bay ? [{x0: half, x1: cam.W, outer: 'right' as const}] : []);
+	// (C3: the city's half is at least CITY_ZONE_MIN wide, so its cluster holds 3 whole towers inside the frame edge)
+	const half = bay ? Math.min(Math.round(bay.x0 + (cam.W - bay.x0) / 2), cam.W - CITY_ZONE_MIN) : cam.W;
+	// C3 (board B): towers on both side panels: a left cluster too, left of the leftmost clear zone, where it has room
+	const leftEnd = calm.length ? Math.round(Math.min(...calm.map(([a]) => a)) - POST_GAP) : 0;
+	const left = leftEnd >= CITY_ZONE_MIN ? [{x0: 0, x1: leftEnd, outer: 'left' as const}] : [];
+	const zones = o.zones ?? [...left, ...(bay ? [{x0: half, x1: cam.W, outer: 'right' as const}] : [])];
 	const sunX = o.sunX !== undefined ? o.sunX : bay && half - bay.x0 >= 2 * r + 60 ? Math.round((bay.x0 + half) / 2) : null;
 	return {
 		W: cam.W,
@@ -112,30 +118,59 @@ const derive = (cam: Cam, o: Overrides): Wall => {
 };
 
 /**
- * The Short looks down a longer ground: the horizon is high and the story object stands on it, above the anchors.
- * The ground tone runs from the horizon down to the headline plate's bottom edge (the step hides behind the plate);
- * from there to the desk the ground is the light tone, so the anchors sit on BRAND.background (CV4b), with three
- * ground-tone stripes running behind them (low contrast, allowed in the calm zones): two above the heads and a wide
- * one behind the chests, none through a face.
+ * Round C2, the Shorts redesign (spec.ts SLOT_CHANGES): the three vertical walls, set in screen px.
+ *  - short: the picture top right, right of Zoo's clear zone and above Badger's (base y 720); the city on the
+ *    bay's left part and the sun at its right (clear of both heads), under the kicker's place (city top 400); the
+ *    ground stripes run above and below the heads, never through a face.
+ *  - shortZoo: the picture beside Zoo, under the headline plate (bay top 518), the city right, the sun left.
+ *  - board: no hosts, the picture large in the middle (it sits under a Short's card), the city and the sun derived.
  */
-const shortWall = (): Wall => {
-	const cam = CAMS.short;
-	const plate = thirdRows(THIRD.vertical).plate;
-	const step = plate.y + plate.h - 2;
-	return derive(cam, {
-		horizon: SHORT_PICTURE.horizon,
-		cityTop: SHORT_PICTURE.top,
+// C2 repair: the desk at 1240 (cameras.ts), so each picture's ground and stripes sit 60 px higher
+const V_BAY_X1 = 1080 - EDGE;
+// C2 repair 2: the two-shot at S 1.42: the bay right of Zoo's clear zone (to x 502) and above Badger's (from y 629)
+const shortWall = (): Wall =>
+	derive(CAMS.short, {
+		horizon: 590,
+		cityTop: 380,
 		posts: [],
-		bay: {x0: SHORT_PICTURE.x0, x1: cam.W - EDGE, top: SHORT_PICTURE.top, base: SHORT_PICTURE.base, kMax: K_PER_S * cam.S},
+		bay: {x0: 520, x1: V_BAY_X1, top: 306, base: 620, kMax: K_PER_S * CAMS.short.S},
+		zones: [{x0: 520, x1: 760, outer: 'right'}],
+		sunX: 965,
 		lightBands: [
-			[step, step + 44],
-			[step + 56, step + 104],
-			[step + 128, cam.sill - 110],
-			[cam.sill - 58, cam.sill + 2],
+			[600, 640],
+			[1100, 1242],
 		],
 		clouds: [{x: 250, y: 400, w: 250}],
 	});
-};
+const shortZooWall = (): Wall =>
+	derive(CAMS.shortZoo, {
+		horizon: 920,
+		cityTop: 518,
+		posts: [],
+		bay: {x0: 531, x1: V_BAY_X1, top: 518, base: 940, kMax: K_PER_S * CAMS.shortZoo.S},
+		zones: [{x0: 740, x1: V_BAY_X1, outer: 'right'}],
+		sunX: 620,
+		lightBands: [
+			[980, 1020],
+			[1040, 1238],
+		],
+		clouds: [{x: 820, y: 600, w: 260}],
+	});
+const boardWall = (): Wall =>
+	derive(CAMS.board, {
+		horizon: 920,
+		cityTop: 420,
+		posts: [],
+		bay: {x0: 106, x1: V_BAY_X1, top: 380, base: 940, kMax: K_PER_S * CAMS.board.S},
+		lightBands: [
+			[960, 1000],
+			[1040, 1242],
+		],
+		clouds: [
+			{x: 260, y: 440, w: 260},
+			{x: 820, y: 360, w: 300},
+		],
+	});
 
 export const WALLS: Record<CamId, Wall> = {
 	// the open: the pair is centred, both side bays hold the city, the sun stands between the two anchors
@@ -161,6 +196,8 @@ export const WALLS: Record<CamId, Wall> = {
 	anchor: derive(CAMS.anchor, {clouds: [{x: 196, y: 150, w: 250}]}),
 	badger: derive(CAMS.badger, {clouds: [{x: 210, y: 210, w: 290}]}),
 	short: shortWall(),
+	shortZoo: shortZooWall(),
+	board: boardWall(),
 	// the end screen: derived like the singles (bay right of Badger); the end card covers that bay on air
 	wideL: derive(CAMS.wideL, {
 		clouds: [

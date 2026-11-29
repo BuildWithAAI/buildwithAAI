@@ -24,8 +24,11 @@ import {ZOO_HEAD} from '../layout/stage.ts';
 import type {CameraSlots, CameraSpec, SceneStaging, Staged} from '../studio/types.ts';
 import {HOME_TOPIC} from '../studio/types.ts';
 import {STUDIO_SPECS} from '../studio/registry.ts';
-import {CARD_MIN_UP, HERO_HOLD, WIPE_FRAMES} from '../studio/wipe.ts';
+import {CARD_MIN_UP, HERO_HOLD, TIP_HERO_HOLD, V_HERO_HOLD, V_OPEN_HOLD, WIPE_FRAMES} from '../studio/wipe.ts';
+import {CUT_GAP, runAt, shortRuns, type CamRun} from '../studio/opening.ts';
 import {heroShortIssues} from '../studio/heroTime.ts';
+import {boundariesOf, holdIssues, landRuns, NAMES_CARD, sentencesOf} from '../studio/pacing.ts';
+import {PLATE_IN} from '../furniture/rules.ts';
 import {ENTER_FRAMES} from '../graphics/theme.ts';
 import {NODE_SETTLE} from '../diagram/layout.ts';
 import {scenePublishers} from '../sources.ts';
@@ -111,6 +114,12 @@ export type ScenePlan = {
 	cardEnterAt: number | null;
 	heroHidden: boolean;
 	slots: CameraSlots | null;
+	/** News: the scene's camera runs when it changes camera inside itself (studio/pacing.ts landRuns); absent otherwise. */
+	runs?: CamRun[];
+	/** News Short (C4): the sentence boundaries its cutaways may land on, and the sentences naming the card (studio/opening.ts). */
+	cuts?: number[];
+	soft?: number[];
+	named?: Array<[number, number]>;
 };
 
 export type ShowPlan = {
@@ -150,7 +159,10 @@ export const buttonChipBox = (format: Format, cam: CameraSpec): {x: number; y: n
 	const spec = STUDIO_SPECS[cam.studio];
 	const lt = format === 'vertical' ? spec.slots(format, cam)?.lowerThird : null;
 	if (lt) return {x: lt.x, y: lt.edge === 'bottom' ? lt.y - 80 : lt.y, w: 560, h: 80};
-	return spec.boxes(format, 'coldOpen', cam).card;
+	const kicker = spec.boxes(format, 'coldOpen', cam).card;
+	// C2: a news Short's hosts cameras have no lower third: the chip takes the kicker's place, 480 wide, so it ends
+	// left of the story picture (from x 517 in the newsroom, 553 at the ops desk, 482 on the virtual set below y 380)
+	return kicker && format === 'vertical' && cam.studio !== 'podcast' ? {x: kicker.x, y: kicker.y, w: 480, h: 80} : kicker;
 };
 
 export const shotForScene = (format: Format, sc: ShowScene, seg: ShowSegment): ShotName => {
@@ -212,11 +224,15 @@ const podcastStaging = (sceneId: string): SceneStaging => ({
  * Landscape: a headline with `rekt`, the first card scene of its story, an R4 scene, or a single-scene story's scene.
  * Vertical: every candidate with a card.
  */
-const holdKept = (o: {staging: SceneStaging; cam: CameraSpec; card: boolean; sc: ShowScene; seg: ShowSegment; firstCard: boolean; single: boolean}): boolean => {
+const holdKept = (o: {staging: SceneStaging; cam: CameraSpec; card: boolean; sc: ShowScene; seg: ShowSegment; firstCard: boolean; single: boolean; afterHosts: boolean; opens: boolean}): boolean => {
 	const {staging, cam, card} = o;
+	// C2 repair: a Short never opens on a card: its first card scene opens on the hosts (studio/opening.ts), any topic
+	if (o.opens && card) return true;
 	// the plain wall is not a story picture: nothing to hold before the card
 	if (!staging.holdHero || !card || !cam.framesHero || cam.full || staging.topic === HOME_TOPIC) return false;
-	if (cam.format === 'vertical') return true;
+	// a Short: the tip, correction and Scam of the Week, and (C2) a card scene that cuts to the board from the hosts:
+	// the picture is held large on the board before the card covers it (the Short's first scene opens on the hosts, above)
+	if (cam.format === 'vertical') return ['zooOneFix', 'correction', 'scamOfTheWeek'].includes(o.seg) || o.afterHosts;
 	return (o.seg === 'headline' && !!o.sc.rekt) || o.firstCard || staging.rule === 'segment' || o.single;
 };
 
@@ -245,6 +261,9 @@ export const opensSegmentIn = (spans: ShowSpan[], k: number): boolean => {
  * A news card that is simply there from the scene's first frame (no slide): a full-frame card (no picture to show), a
  * Short's first card, or a continuing scene's card that is not held.
  */
+/** A camera that shows only a card: full frame, or (C2) a news Short's board (no hosts; the card fills the wall). */
+export const cardOnly = (cam: CameraSpec): boolean => cam.full || (cam.format === 'vertical' && cam.studio !== 'podcast' && cam.cast.length === 0);
+
 export const staticCard = (o: {news: boolean; full: boolean; vertical: boolean; k: number; segmentStart: boolean; held: boolean}): boolean => {
 	if (o.held) return false;
 	return !o.segmentStart || (o.news && (o.full || (o.vertical && o.k === 0)));
@@ -258,8 +277,9 @@ export const staticCard = (o: {news: boolean; full: boolean; vertical: boolean; 
  *    least CARD_MIN_UP frames. firstItemWithCard then draws the first node with the card frame.
  */
 export const newsReveals = (r: Reveals, o: {seg: ShowSegment; cam: CameraSpec; k: number; format: Format; durationInFrames: number}): Reveals => {
-	if ((o.format === 'vertical' && o.k === 0) || o.cam.full) return {...r, card: 0};
-	if (o.seg !== 'howItWorked' || !r.items.length) return r;
+	if ((o.format === 'vertical' && o.k === 0) || cardOnly(o.cam)) return {...r, card: 0};
+	// (C3: the hosted Scam of the Week likewise lands with its first row, as Zoo reads it)
+	if ((o.seg !== 'howItWorked' && o.seg !== 'scamOfTheWeek') || !r.items.length) return r;
 	const card = Math.max(r.card, Math.min(r.items[0] - CARD_IN_FRAMES, o.durationInFrames - CARD_MIN_UP));
 	return {...r, card, items: r.items.map((x) => Math.max(x, card + CARD_IN_FRAMES))};
 };
@@ -269,8 +289,12 @@ export const newsReveals = (r: Reveals, o: {seg: ShowSegment; cam: CameraSpec; k
  * entering as the card starts to slide, so the card lands with it. Later items keep their spoken cues.
  */
 export const firstItemWithCard = (r: Reveals, seg: ShowSegment, isStatic: boolean): Reveals => {
-	// a correction leads with the right fact: "Correct" is up within CORRECT_WITHIN frames of its card
-	if (seg === 'correction' && r.items.length === 2) return {...r, items: [r.items[0], Math.min(r.items[1], (isStatic ? 0 : r.card) + CORRECT_WITHIN)]};
+	// a correction never shows the struck-out figure alone: "We said" and "Correct" come in together, within
+	// CORRECT_WITHIN frames of the card (round 3; repair 2 brought "Correct" in up to 30 frames after "We said")
+	if (seg === 'correction' && r.items.length === 2) {
+		const both = Math.min(r.items[0], (isStatic ? 0 : r.card) + CORRECT_WITHIN);
+		return {...r, items: [both, both]};
+	}
 	if (!ITEM_CARDS.has(seg) || !r.items.length) return r;
 	return {...r, items: r.items.map((x, i) => (i === 0 ? (isStatic ? ITEM_AT_ONCE : Math.min(x, r.card)) : x))};
 };
@@ -296,23 +320,66 @@ export const carriedBullets = (sb: ShowStoryboard, spans: ShowSpan[], k: number,
 	return kept.length + own.length <= DESK_CARRY_MAX[format] ? kept : [];
 };
 
+/**
+ * News, landscape (C3, C4): how many bullet rows desk card k is sized for: the rows of the last card in its chain (the
+ * scenes after it that keep its lines, carriedBullets), at least 2 so a one-line card is not a sliver. The card has its
+ * final size from its first frame and its rows fill in inside it: it never grows on a cut or a bullet (C4: it grew by
+ * about 126 px in one frame between two scenes of one story).
+ */
+export const deskCardRows = (sb: ShowStoryboard, spans: ShowSpan[], k: number, format: Format): number => {
+	let last = k;
+	while (last + 1 < spans.length && carriedBullets(sb, spans, last + 1, format).length) last++;
+	const sc = sb.scenes[spans[last].index];
+	return Math.max(2, carriedBullets(sb, spans, last, format).length + (list(sc, 'bullets').length || list(sc, 'steps').length));
+};
+
 /** A news card that is simply there from the scene's first frame (staticCard, from the plan). */
 export const cardStatic = (plan: ShowPlan, k: number, segmentStart: boolean): boolean => {
 	const p = plan.scenes[k];
-	return staticCard({news: p.staging.studio !== 'podcast', full: p.cam.full, vertical: plan.format === 'vertical', k, segmentStart, held: p.cardEnterAt !== null});
+	return staticCard({news: p.staging.studio !== 'podcast', full: cardOnly(p.cam), vertical: plan.format === 'vertical', k, segmentStart, held: p.cardEnterAt !== null});
 };
 
 /**
+ * When the source line under scene k's card is drawn (SceneSource). A held card's source line is off before the card
+ * enters (cardEnterAt), so it never shows before its card; in news mode a card that is not static slides in at
+ * reveals.card and its source line slides with it (`slide`: same frame, side and offset), never apart from it.
+ * `hasCardBox`: the scene's boxes give a card (a source line with no card stays static, as before).
+ */
+export type SourceLinePlan = {shownFrom: number; slide: {at: number} | null};
+export const sourceLinePlan = (plan: ShowPlan, k: number, segmentStart: boolean, hasCardBox: boolean): SourceLinePlan => {
+	const p = plan.scenes[k];
+	const news = p.staging.studio !== 'podcast';
+	return {shownFrom: p.cardEnterAt ?? 0, slide: news && hasCardBox && !cardStatic(plan, k, segmentStart) ? {at: p.reveals.card} : null};
+};
+/** True when the source line is on screen at scene-local frame `local` (entering or landed). */
+export const sourceLineUp = (s: SourceLinePlan, local: number): boolean => local >= s.shownFrom && (s.slide === null || local >= s.slide.at);
+
+/**
  * News: the scene-local frame from which the card covers the story picture, so the picture is hidden (null: never).
- * The picture stays up until the card has landed, then goes, so no piece of it peeks out around the card. A cold-open
- * kicker never covers it (landscape).
+ * C4: the picture goes on the card's first frame, so no piece of it (or of the wall sign or globe in its place) peeks
+ * out around the card while it slides (it showed for the 7-10 frames of the slide, then vanished in one frame). A
+ * cold-open kicker never covers it (landscape).
  */
 export const heroCoveredFrom = (plan: ShowPlan, k: number, segmentStart: boolean): number | null => {
 	const p = plan.scenes[k];
 	if (p.staging.studio === 'podcast' || !p.hasCard) return null;
 	if (plan.format === 'landscape' && plan.spans[k].segment === 'coldOpen') return null;
 	if (cardStatic(plan, k, segmentStart)) return 0;
-	return p.reveals.card + CARD_IN_FRAMES;
+	return p.reveals.card;
+};
+
+/**
+ * News: whether scene k draws the backdrop wipe's crossing bar. In a Short, a card that covers the picture from the
+ * scene's first frame hides the swap, so the picture changes on the cut and no bar crosses behind the card (C2 repair).
+ */
+export const wipeBarShown = (plan: ShowPlan, k: number, segmentStart: boolean): boolean => {
+	const p = plan.scenes[k];
+	if (p.staging.studio === 'podcast' || p.staging.wipeFrom === null) return false;
+	// C3 (C2 art check): the bar crosses only where the camera holds across the picture change; after a camera cut
+	// the cut itself changes the picture, and a bar there reveals nothing
+	const before = k > 0 ? planRuns(plan, k - 1) : [];
+	if (k > 0 && before[before.length - 1].cam.id !== planRuns(plan, k)[0].cam.id) return false;
+	return !(plan.format === 'vertical' && heroCoveredFrom(plan, k, segmentStart) === 0);
 };
 
 /** Which side of the frame a Zoo single shows him on (his head's centre), or null for any other camera. */
@@ -328,7 +395,12 @@ export const zooSide = (cam: CameraSpec): 'left' | 'right' | null => {
  */
 export const openingCam = (plan: ShowPlan, k: number): {cam: CameraSpec; until: number} | null => {
 	const p = plan.scenes[k];
-	if (plan.format !== 'landscape' || k === 0 || !p.staging.studioChange || p.cardEnterAt === null) return null;
+	// C2 repair: a news Short's first card scene opens on the hosts, then the board (studio/opening.ts)
+	if (plan.format === 'vertical') {
+		const open = planRuns(plan, k).find((r) => r.kind === 'open');
+		return open ? {cam: open.cam, until: planRuns(plan, k)[1].from} : null;
+	}
+	if (k === 0 || !p.staging.studioChange || p.cardEnterAt === null) return null;
 	const was = zooSide(plan.scenes[k - 1].cam);
 	const now = zooSide(p.cam);
 	if (!was || !now || was === now) return null;
@@ -336,9 +408,14 @@ export const openingCam = (plan: ShowPlan, k: number): {cam: CameraSpec; until: 
 	return cam.full || cam.cast.length !== 2 ? null : {cam, until: p.cardEnterAt};
 };
 
+/** The camera runs of scene k (studio/opening.ts): one run, the scene's own, except in a news Short. */
+export const planRuns = (plan: ShowPlan, k: number): CamRun[] => shortRuns(plan.spans, plan.scenes, k);
+/** The camera run of scene k on screen at scene-local frame `local`. */
+export const planRunAt = (plan: ShowPlan, k: number, local: number): CamRun => runAt(plan.spans, plan.scenes, k, local);
+
 /** D20: the card enters after the held picture (and the wipe); items and the meter follow it. */
-export const holdReveals = (r: Reveals, durationInFrames: number, wipe: boolean): {cardEnterAt: number; reveals: Reveals} => {
-	const want = Math.max(r.card, HERO_HOLD + (wipe ? WIPE_FRAMES : 0));
+export const holdReveals = (r: Reveals, durationInFrames: number, wipe: boolean, hold: number = HERO_HOLD): {cardEnterAt: number; reveals: Reveals} => {
+	const want = Math.max(r.card, hold + (wipe ? WIPE_FRAMES : 0));
 	const at = Math.max(r.card, Math.min(want, durationInFrames - CARD_MIN_UP));
 	return {cardEnterAt: at, reveals: {card: at, items: r.items.map((x, i) => Math.max(x, at + 10 + 4 * i)), meter: r.meter === null ? null : Math.max(r.meter, at + 8)}};
 };
@@ -366,20 +443,37 @@ export const planShow = (p: PlanInput): ShowPlan => {
 		const shot = staging.intent ?? shotForScene(format, sc, seg);
 		const spec = STUDIO_SPECS[staging.studio];
 		const cam = spec.camera(format, shot, {seg, topic: staging.topic, hasCard: card});
-		let reveals = sceneReveals(sc, seg, ts.words, ts.speechMs, fps, sb.lang);
+		let reveals = sceneReveals(sc, seg, ts.words, ts.speechMs, fps, sb.lang, news);
 		if (news && card) reveals = newsReveals(reveals, {seg, cam, k, format, durationInFrames: span.durationInFrames});
 		const key = staging.rule === 'listed' || staging.rule === 'fallback' ? staging.storyKey : null;
 		const firstCard = card && key !== null && !storyHadCard.has(key);
 		if (card && key !== null) storyHadCard.add(key);
 		let cardEnterAt: number | null = null;
-		if (holdKept({staging, cam, card, sc, seg, firstCard, single: key !== null && storyScenes.get(key) === 1})) {
-			const h = holdReveals(reveals, span.durationInFrames, staging.wipeFrom !== null);
+		const afterHosts = k > 0 && !scenes[k - 1].cam.full && scenes[k - 1].cam.cast.length > 0;
+		// C2 repair: the first scene of a news Short with a card on the board opens on the hosts first
+		const opens = news && format === 'vertical' && k === 0 && cardOnly(cam);
+		if (holdKept({staging, cam, card, sc, seg, firstCard, single: key !== null && storyScenes.get(key) === 1, afterHosts, opens})) {
+			// C2 repair 2: the opening's hosts, then the picture held on the board, then the card
+			// C4: the tip's own picture reads TIP_HERO_HOLD frames in all (it was covered after 1.6 s)
+			const tip = format === 'landscape' && seg === 'zooOneFix';
+			// C4: a Short's opening card waits for the first sentence that names it (the meter), so the board's card run
+			// fits before the cut the Short can make once Zoo has finished naming it (studio/opening.ts)
+			const named = opens ? sentencesOf(ts.words, fps).find((x) => NAMES_CARD.test(x.text)) : undefined;
+			const openHold = Math.max(V_OPEN_HOLD + V_HERO_HOLD, named && named.from - CUT_GAP <= span.durationInFrames - CARD_MIN_UP ? named.from - CUT_GAP : 0);
+			const hold = tip ? TIP_HERO_HOLD : format === 'landscape' ? HERO_HOLD : opens ? openHold : V_HERO_HOLD;
+			const h = holdReveals(reveals, span.durationInFrames, staging.wipeFrom !== null && !tip, hold);
 			cardEnterAt = h.cardEnterAt;
 			reveals = h.reveals;
 		}
 		// news: the first item comes with its card (static cards: drawn at once)
 		// (a desk card that keeps the bullets before it is not empty: its own first bullet keeps its cue)
-		if (news && card && !carriedBullets(sb, spans, k, format).length) reveals = firstItemWithCard(reveals, seg, staticCard({news, full: cam.full, vertical: format === 'vertical', k, segmentStart: opensSegmentIn(spans, k), held: cardEnterAt !== null}));
+		// a news Short: a card that slides in on a hosts camera keeps CUT_GAP frames from the scene's cut (C2 repair 2)
+		const isStatic = staticCard({news, full: cardOnly(cam), vertical: format === 'vertical', k, segmentStart: opensSegmentIn(spans, k), held: cardEnterAt !== null});
+		if (news && card && format === 'vertical' && !isStatic && reveals.card < CUT_GAP) {
+			const d = CUT_GAP - reveals.card;
+			reveals = {card: CUT_GAP, items: reveals.items.map((x) => x + d), meter: reveals.meter === null ? null : reveals.meter + d};
+		}
+		if (news && card && !carriedBullets(sb, spans, k, format).length) reveals = firstItemWithCard(reveals, seg, staticCard({news, full: cardOnly(cam), vertical: format === 'vertical', k, segmentStart: opensSegmentIn(spans, k), held: cardEnterAt !== null}));
 		scenes.push({
 			shot,
 			expression: sc.zoo?.expression ?? DEFAULT_EXPRESSION[seg],
@@ -411,8 +505,9 @@ export const planShow = (p: PlanInput): ShowPlan => {
 		} else if (cam.point && seg === 'zooOneFix') gestures.push({frame: cardAt + 8, hold: Math.min(48, span.durationInFrames - reveals.card - 30)});
 		// a glance toward the card's side when Zoo is alone with it and cannot point at it
 		if (cam.format === 'landscape' && card && !cam.point && isZooSingle(cam) && cam.graphic !== null) glances.push({frame: cardAt + 6, lookX: cam.graphic === 'left' ? -0.8 : 0.8, lookY: 0.1, hold: 14});
-		// Shorts: up at the card above the desk (full-frame cameras too, as before), never from a Badger single
-		if (cam.format === 'vertical' && card && !isBadgerSingle(cam)) glances.push({frame: cardAt + 6, lookX: 0, lookY: -0.85, hold: 12});
+		// Shorts: up at the card above the desk (full-frame cameras too, as before), never from a Badger single, and not
+		// on a news Short's board, where Zoo is not in shot (C2)
+		if (cam.format === 'vertical' && card && !isBadgerSingle(cam) && (cam.full || cam.cast.includes('zoo'))) glances.push({frame: cardAt + 6, lookX: 0, lookY: -0.85, hold: 12});
 		const sb_ = sceneBeats(sc, span, ts.words, reveals, fps, sb.lang);
 		beats.push(...sb_);
 		if (seg === 'coldOpen' && !sb_.length && ts.words.length) browBeats.push(span.from + msToFrame(ts.words[ts.words.length - 1].endMs, fps) + 4);
@@ -456,8 +551,69 @@ export const planShow = (p: PlanInput): ShowPlan => {
 	zoo.blinks = zoo.blinks.filter((bl) => bl.long || !beats.some((b) => bl.start + 7 >= b.at - 14 && bl.start <= b.at + b.hold));
 	const onAirFrom = spans[0]?.segment === 'coldOpen' ? 6 : 0;
 	const plan: ShowPlan = {format, fps, frames, seed, spans, scenes, beats, zoo, badger, onAirFrom, issues: []};
-	plan.issues = heroShortIssues(plan);
+	// news, landscape: camera changes at sentence boundaries inside a long scene (studio/pacing.ts); every news scene of
+	// either format is then checked for a camera that still holds too long (pacing.hold)
+	const holds: Issue[] = [];
+	const lastCam = (j: number): CameraSpec => scenes[j].runs?.[scenes[j].runs.length - 1].cam ?? scenes[j].cam;
+	spans.forEach((span, k) => {
+		const p = scenes[k];
+		if (p.staging.studio === 'podcast') return;
+		const ev = sceneEvents(plan, k);
+		if (format === 'vertical') {
+			const words = tl.scenes[span.index].words.filter((w) => msToFrame(w.startMs, fps) < span.durationInFrames);
+			if (words.length) {
+				// the sentence boundaries and the closing pause (cuts), the clause boundaries (soft) and the sentences that name
+				// the card (named): studio/opening.ts keeps every cutaway off those
+				const sents = sentencesOf(words, fps);
+				const lastTo = sents[sents.length - 1].to;
+				p.cuts = [...boundariesOf(sents).map((b) => b.at), ...(span.durationInFrames - lastTo >= 10 ? [lastTo + 4] : [])];
+				p.soft = words.slice(0, -1).flatMap((w, i) => (/[,;:]["'”’)\]]*$/.test(w.text.trim()) ? [Math.round((msToFrame(w.endMs, fps) + msToFrame(words[i + 1].startMs, fps)) / 2)] : []));
+				p.named = sents.filter((x) => NAMES_CARD.test(x.text)).map((x): [number, number] => [x.from, x.to]);
+			}
+		}
+		if (format === 'landscape') {
+			const words = tl.scenes[span.index].words.filter((w) => msToFrame(w.startMs, fps) < span.durationInFrames);
+			const local = beats.filter((b) => b.at >= span.from && b.at < span.from + span.durationInFrames).map((b) => ({at: b.at - span.from, hold: b.hold}));
+			const runs = landRuns({
+				dur: span.durationInFrames,
+				seg: span.segment,
+				topic: p.staging.topic,
+				own: p.cam,
+				spec: STUDIO_SPECS[p.staging.studio],
+				events: ev.events,
+				entrances: ev.entrances,
+				card: p.hasCard ? p.reveals.card : null,
+				sentences: sentencesOf(words, fps),
+				beats: local,
+				opening: openingCam(plan, k),
+				establish: p.staging.studioChange && p.staging.intent !== null && !p.cam.full && p.cam.cast.length < 2,
+				// C4: a picture change that would land on a held camera lands on a cut to the other hosts camera instead
+				pictureCut: k > 0 && p.staging.wipeFrom !== null && lastCam(k - 1).id === p.cam.id,
+			});
+			if (runs.length > 1) p.runs = runs;
+		}
+	});
+	// (after every scene has its runs: planRuns memoizes the whole render's runs on first use)
+	spans.forEach((span, k) => {
+		if (scenes[k].staging.studio !== 'podcast') holds.push(...holdIssues(span.id, span.durationInFrames, planRuns(plan, k), sceneEvents(plan, k).events, fps));
+	});
+	plan.issues = [...heroShortIssues(plan), ...holds];
 	return plan;
+};
+
+/**
+ * News: the scene-local frames where something changes on screen in scene k (its first frame, the card's entrance,
+ * each node, bullet or row, the meter, the headline plate) and the entrances a cut must keep clear of (card, plate).
+ */
+export const sceneEvents = (plan: ShowPlan, k: number): {events: number[]; entrances: number[]} => {
+	const p = plan.scenes[k];
+	const seg = plan.spans[k].segment;
+	const entrances: number[] = [];
+	if (p.hasCard && !cardStatic(plan, k, opensSegmentIn(plan.spans, k))) entrances.push(p.reveals.card);
+	if (seg === 'headline' && k > 0 && opensSegmentIn(plan.spans, k)) entrances.push(PLATE_IN);
+	const items = p.hasCard ? [...p.reveals.items, ...(p.reveals.meter !== null ? [p.reveals.meter] : [])] : [];
+	const events = [...new Set([0, ...entrances, ...items].filter((e) => e >= 0 && e < plan.spans[k].durationInFrames))].sort((a, b) => a - b);
+	return {events, entrances};
 };
 
 /** Zoo's rig channels at frame f, drawn by the scene of span `k` (its expression holds until its own cut). */
@@ -484,6 +640,16 @@ export const pushAt = (plan: ShowPlan, k: number, frame: number): number => {
 	const span = plan.spans[k];
 	const cam = plan.scenes[k]?.cam;
 	if (!span || !cam || cam.full) return 1;
+	// news, landscape: a scene that changes camera pushes in over each run, with that run's camera
+	const runs = plan.scenes[k]?.runs;
+	if (runs && runs.length > 1) {
+		const local = frame - span.from;
+		const n = runs.reduce((a, r, i) => (r.from <= local ? i : a), 0);
+		const r = runs[n];
+		const len = (n + 1 < runs.length ? runs[n + 1].from : span.durationInFrames) - r.from;
+		if (r.cam.full || r.cam.push <= 1 || len < PUSH_MIN_FRAMES) return 1;
+		return 1 + (r.cam.push - 1) * EASE.sinInOut((local - r.from) / len);
+	}
 	if (cam.push <= 1 || span.durationInFrames < PUSH_MIN_FRAMES) return 1;
 	return 1 + (cam.push - 1) * EASE.sinInOut((frame - span.from) / span.durationInFrames);
 };

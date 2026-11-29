@@ -14,16 +14,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {ShowStoryboard} from '../types.ts';
 import {spansFrames} from '../timing.ts';
-import {buttonChipBox, cardEntrySide, carriedBullets, firstItemWithCard, ITEM_AT_ONCE, newsReveals, opensSegmentIn, planShow, staticCard} from '../perf/plan.ts';
+import {buttonChipBox, cardEntrySide, carriedBullets, firstItemWithCard, ITEM_AT_ONCE, newsReveals, planShow, staticCard} from '../perf/plan.ts';
 import {validateShowStoryboard} from '../validate.ts';
 import {stageShow} from '../studio/resolve.ts';
 import {STUDIO_SPECS} from '../studio/registry.ts';
 import {topicFor} from '../studio/categories.ts';
-import {wipeBarX, wipeTopic, WIPE_BAR_FRAMES, WIPE_SWAP} from '../studio/wipe.ts';
+import {wipeBarX, WIPE_BAR_FRAMES} from '../studio/wipe.ts';
 import {checkSlots, slotItems} from '../studio/checks.ts';
-import {NEWS_STUDIO_IDS, ZOO_SINGLE_SIDE} from '../studio/types.ts';
-import {placementAt, tagKeyAt} from '../furniture/rules.ts';
-import {showLabel} from '../ui.ts';
+import {NEWS_STUDIO_IDS} from '../studio/types.ts';
+import {placementAt} from '../furniture/rules.ts';
 import {board, scene} from './fixtures/newsBoards.ts';
 import {fixture, mock} from './helpers.ts';
 
@@ -36,23 +35,36 @@ const planOf = (sb: ShowStoryboard, format: 'landscape' | 'vertical', shortId: s
 
 test('repair 2: no news card lands empty: its first node, bullet or row comes with it (demo episode and every Short)', () => {
 	const sb = demo();
+	// [card frame, first item frame] per card scene (round 3: literal expectations; ITEM_AT_ONCE (-11) = drawn on the
+	// static card's first frame, otherwise the first item enters on the card's own frame)
+	const want: Record<string, Record<string, [number, number]>> = {
+		// C3: the hosted Scam of the Week slides in beside Zoo with its first row, on that row's cue word (was the static
+		// full-frame card, [0, -11])
+		episode: {s02: [4, 4], s04: [115, 115], s08: [36, 36], s12: [104, 104], s14: [199, 199], s17: [4, 4]},
+		'short-hack': {s04: [0, -11]},
+		// C2: the explainer is the launch Short's first board after Zoo's headline single: the picture is held, then the card
+		// C2 repair: the board holds the picture 2.2 s (66; was 36)
+		'short-launch': {s12: [66, 66]},
+		// C2: the desk card follows Zoo's headline single: the courthouse is held on the board first (was [4, 4])
+		'short-courts': {s08: [66, 66]},
+	};
 	for (const [format, shortId] of [['landscape', null], ...(sb.shorts ?? []).map((s) => ['vertical', s.id])] as Array<['landscape' | 'vertical', string | null]>) {
 		const {staged, plan} = planOf(sb, format, shortId);
+		const got: Record<string, [number, number]> = {};
 		plan.scenes.forEach((p, k) => {
 			const seg = staged.spans[k].segment;
 			if (!p.hasCard || !['howItWorked', 'desk', 'scamOfTheWeek'].includes(seg) || !p.reveals.items.length) return;
 			if (carriedBullets(sb, staged.spans, k, format).length) return;
-			const still = staticCard({news: true, full: p.cam.full, vertical: format === 'vertical', k, segmentStart: opensSegmentIn(staged.spans, k), held: p.cardEnterAt !== null});
-			const where = `${shortId ?? 'episode'} ${staged.spans[k].id}`;
-			if (still) assert.equal(p.reveals.items[0], -11, `${where}: drawn in full on the first frame`);
-			else assert.equal(p.reveals.items[0], p.reveals.card, `${where}: enters with the card`);
+			got[staged.spans[k].id] = [p.reveals.card, p.reveals.items[0]];
 		});
+		assert.deepEqual(got, want[shortId ?? 'episode'], shortId ?? 'episode');
 	}
-	// the launch Short's full-frame explainer (s12) and the hack Short's (s04): there at once, node and all
-	for (const [shortId, id] of [['short-launch', 's12'], ['short-hack', 's04']]) {
+	// C2: the explainers are on the board; the hack Short's (s04, after the meter on the board) is there at once, node
+	// and all; the launch Short's (s12, after Zoo's headline single) holds the picture, then lands with its first node
+	for (const [shortId, id, want] of [['short-launch', 's12', ['board', 66, 66]], ['short-hack', 's04', ['board', 0, ITEM_AT_ONCE]]] as const) {
 		const {staged, plan} = planOf(sb, 'vertical', shortId);
 		const k = staged.spans.findIndex((s) => s.id === id);
-		assert.deepEqual([plan.scenes[k].cam.full, plan.scenes[k].reveals.card, plan.scenes[k].reveals.items[0]], [true, 0, ITEM_AT_ONCE], `${shortId} ${id}`);
+		assert.deepEqual([plan.scenes[k].cam.id, plan.scenes[k].reveals.card, plan.scenes[k].reveals.items[0]], want, `${shortId} ${id}`);
 	}
 });
 
@@ -71,9 +83,10 @@ test('repair 2: a desk card under the same title keeps the bullets before it, on
 	assert.deepEqual(carriedBullets(sb, staged.spans, k, 'vertical'), []);
 });
 
-test('repair 2: a correction shows the right fact within 30 frames of its card', () => {
-	assert.deepEqual(firstItemWithCard({card: 40, items: [52, 160], meter: null}, 'correction', false), {card: 40, items: [52, 70], meter: null});
-	assert.deepEqual(firstItemWithCard({card: 0, items: [12, 160], meter: null}, 'correction', true), {card: 0, items: [12, 30], meter: null});
+test('repair 2: a correction shows the right fact within 30 frames of its card (round 3: with "We said", never after it)', () => {
+	// round 3 pins (were [52, 70] and [12, 30]): "Correct" comes in on the frame "We said" does
+	assert.deepEqual(firstItemWithCard({card: 40, items: [52, 160], meter: null}, 'correction', false), {card: 40, items: [52, 52], meter: null});
+	assert.deepEqual(firstItemWithCard({card: 0, items: [12, 160], meter: null}, 'correction', true), {card: 0, items: [12, 12], meter: null});
 	const {staged, plan} = planOf(demo(), 'landscape', null);
 	const p = plan.scenes[staged.spans.findIndex((s) => s.id === 's19')];
 	assert.ok(p.reveals.items[1] - p.reveals.card <= 30, `s19: correct at ${p.reveals.items[1]}, card at ${p.reveals.card}`);
@@ -102,24 +115,16 @@ test('repair 2: the courts Short opens on its headline plate at frame 0 (no fram
 	assert.equal(placementAt(sb, e.staged, e.plan.scenes, e.staged.spans[k].from, false)!.plateEnterAt, 4);
 });
 
-test('repair 2: a backdrop wipe swaps the whole picture on one frame behind a crossing bar; the tag changes on that frame', () => {
-	assert.deepEqual([0, 1, 3, 4, 5, 11].map((l) => wipeTopic(l, 'courts', 'neutral')), ['courts', 'courts', 'courts', 'neutral', 'neutral', 'neutral']);
-	assert.equal(wipeTopic(0, null, 'neutral'), 'neutral');
-	assert.equal(WIPE_SWAP, 4);
+test('repair 2: the backdrop wipe bar crosses the frame in WIPE_BAR_FRAMES (round 3 L3: the tag and picture are the new scene\'s from frame 0, studio-repair3)', () => {
 	// the bar crosses the whole frame in WIPE_BAR_FRAMES (6-8) and is gone after
 	assert.equal(WIPE_BAR_FRAMES, 8);
 	const xs = [0, 1, 2, 3, 4, 5, 6, 7].map((l) => wipeBarX(l, 1920) as number);
 	assert.deepEqual(xs, [-30, 230, 490, 750, 1010, 1270, 1530, 1790]);
 	assert.equal(wipeBarX(8, 1920), null);
 	assert.equal(wipeBarX(-1, 1920), null);
-	// the demo's courts -> plain wall wipe (s09): ENFORCEMENT stays with the courthouse, INDUSTRY comes with the wall
-	const sb = demo();
-	const {staged, plan} = planOf(sb, 'landscape', null);
-	const k = staged.spans.findIndex((s) => s.id === 's09');
-	assert.equal(staged.scenes[k].wipeFrom, 'courts');
-	assert.deepEqual([0, 3, 4, 20].map((l) => tagKeyAt(staged, k, l)), ['tagEnforcement', 'tagEnforcement', 'tagCompany', 'tagCompany']);
-	const from = staged.spans[k].from;
-	assert.deepEqual([placementAt(sb, staged, plan.scenes, from + 3, false)!.tag, placementAt(sb, staged, plan.scenes, from + 4, false)!.tag], [showLabel(sb, 'tagEnforcement'), showLabel(sb, 'tagCompany')]);
+	// the demo's courts -> plain wall wipe (s09)
+	const {staged} = planOf(demo(), 'landscape', null);
+	assert.equal(staged.scenes[staged.spans.findIndex((s) => s.id === 's09')].wipeFrom, 'courts');
 });
 
 test('repair 2: the courthouse and gavel only for a court\'s decision; a passed rule and a settlement get the plain wall', () => {
@@ -133,14 +138,19 @@ test('repair 2: the courthouse and gavel only for a court\'s decision; a passed 
 });
 
 test('repair 2: a dubbed storyboard must translate every label its Shorts show, not only the episode\'s (showUi.missing)', () => {
-	// in the episode s4 is the outro (no tag); in the Short it takes the lead story's tag, ENFORCEMENT
-	const sb = board([scene('s0', 'coldOpen'), scene('s1', 'badgerRedFlag'), scene('s2', 'correction'), scene('s3', 'badgerRedFlag'), scene('s4', 'outroEndScreen')], {
+	// in the episode s4 is the outro (no tag); in the Short it took the lead story's tag, ENFORCEMENT, until round C5
+	// (L2: an outro listed in a story is never one of its scenes, in a Short too): the Short now shows no tag the
+	// episode lacks, so nothing more is needed; once a tagged scene of inc1 (s5) is on air it is needed
+	const sb = board([scene('s0', 'coldOpen'), scene('s1', 'badgerRedFlag'), scene('s2', 'correction'), scene('s3', 'badgerRedFlag'), scene('s5', 'desk'), scene('s4', 'outroEndScreen')], {
 		format: 'weekly-roundup',
 		incidentIds: ['inc0', 'inc1'],
 		categories: {inc0: 'regulation', inc1: 'enforcement'},
 		stories: [{incidentId: 'inc0', sceneIds: ['s1', 's2']}, {incidentId: 'inc1', sceneIds: ['s4']}],
 	}, {lang: 'es', translation: {status: 'machine'}, shorts: [{id: 'short1', title: 'S', sceneIds: ['s4', 's0']}]} as Partial<ShowStoryboard>);
 	sb.showUi = {source: 'Fuente', redFlag: 'Alerta', correction: 'Corrección', correct: 'Correcto', explainer: 'Explicador', latest: 'Lo último', subscribe: 'Suscríbete', linkedBelow: 'Enlaces abajo', tagRegulation: 'REGULACIÓN', tagCorrection: 'CORRECCIÓN'};
+	assert.deepEqual(validateShowStoryboard(sb, {channel: '_dev', slug: 'studio-plan', lang: 'es', short: true, shortId: 'short1'}).filter((i) => i.level === 'error'), []);
+	(sb.news as {stories: Array<{incidentId: string; sceneIds: string[]}>}).stories[1].sceneIds = ['s4', 's5'];
+	sb.shorts = [{id: 'short1', title: 'S', sceneIds: ['s5', 's4', 's0']}];
 	const issues = validateShowStoryboard(sb, {channel: '_dev', slug: 'studio-plan', lang: 'es', short: true, shortId: 'short1'}).filter((i) => i.level === 'error');
 	assert.deepEqual(issues.map((i) => `${i.code} ${i.where}: ${i.msg}`), ['showUi.missing storyboard.showUi: lang es must translate: tagEnforcement (en: "ENFORCEMENT")']);
 	sb.showUi.tagEnforcement = 'SANCIONES';
@@ -180,5 +190,4 @@ test('repair 2: while a studio change opens on the two-shot, the single camera\'
 			for (const mode of ['lowerThird', 'tagRow'] as const) assert.deepEqual(checkSlots(two, slotItems('landscape', slots, mode, true)), [], `${studio} ${intent} ${mode}`);
 		}
 	}
-	assert.ok(Object.keys(ZOO_SINGLE_SIDE).length >= 3);
 });

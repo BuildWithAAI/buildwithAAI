@@ -8,13 +8,13 @@
   "fiction": false,
   "news": {
     "format": "weekly-roundup",
-    "incidentIds": ["inc-a-fixtureswap-drain", "inc-b-court-fixturevault-order", "inc-c-fixturechain-support-desk", "inc-d-fixturechain-recovery-date", "inc-e-refund-desk-messages", "inc-f-assembly-wallet-checks"],
+    "incidentIds": ["inc-a-fixtureswap-drain", "inc-e-refund-desk-messages", "inc-d-fixturechain-recovery-date", "inc-b-court-fixturevault-order", "inc-c-fixturechain-support-desk", "inc-f-assembly-wallet-checks"],
     "stories": [
       {"incidentId": "inc-a-fixtureswap-drain", "slot": "lead", "sceneIds": ["s03", "s04", "s05", "s06"]},
+      {"incidentId": "inc-e-refund-desk-messages", "slot": "scam-of-the-week", "sceneIds": ["s14", "s15"]},
+      {"incidentId": "inc-d-fixturechain-recovery-date", "slot": "story-4", "sceneIds": ["s11", "s12"]},
       {"incidentId": "inc-b-court-fixturevault-order", "slot": "story-2", "sceneIds": ["s07", "s08"]},
       {"incidentId": "inc-c-fixturechain-support-desk", "slot": "story-3", "sceneIds": ["s09", "s10"]},
-      {"incidentId": "inc-d-fixturechain-recovery-date", "slot": "story-4", "sceneIds": ["s11", "s12"]},
-      {"incidentId": "inc-e-refund-desk-messages", "slot": "scam-of-the-week", "sceneIds": ["s14"]},
       {"incidentId": "inc-f-assembly-wallet-checks", "slot": "story-5", "sceneIds": ["s16", "s17", "s18"]}
     ],
     "categories": {
@@ -57,17 +57,17 @@
       "id": "s02",
       "type": "talk",
       "segment": "desk",
-      "narration": "Here is the rundown. An incident, a court ruling, a company move, a feature date, a scam warning and a proposal.",
+      "narration": "Here is the rundown. An incident, a scam warning, a feature date, a court ruling, a company move and a proposal.",
       "onScreen": {
         "title": "In this broadcast",
-        "bullets": ["A pool drain", "A court ruling", "A support desk move", "A feature date", "A scam warning", "A proposal"]
+        "bullets": ["A pool drain", "A scam warning", "A feature date", "A court ruling", "A support desk move", "A proposal"]
       }
     },
     {
       "id": "s02b",
       "type": "talk",
       "segment": "desk",
-      "narration": "Each kind of story has its own room. Incidents go to the ops desk. Court rulings, rules and company news stay in the newsroom. Launches and safety tips go to the virtual set. The picture behind us follows the story: a court ruling gets the courthouse, a launch with a date gets the network picture, and anything not final gets the plain wall."
+      "narration": "Each kind of story has its own room. Incidents and scams go to the ops desk. Court rulings, rules and company news stay in the newsroom. Launches and safety tips go to the virtual set. The picture behind us follows the story. A court ruling gets the courthouse once it is decided, and a launch with a date gets the network picture. An incident gets the vault, unless it is only alleged. A ruling not yet decided, a rule or a proposal gets the studio's own wall."
     },
     {
       "id": "s03",
@@ -109,7 +109,7 @@
       "type": "talk",
       "segment": "beat",
       "narration": "",
-      "minDurationSec": 1.4,
+      "minDurationSec": 2,
       "badgerBeats": [{"reaction": "judge"}]
     },
     {
@@ -122,38 +122,29 @@
       }
     },
     {
-      "id": "s07",
+      "id": "s14",
       "type": "talk",
-      "segment": "headline",
-      "narration": "Example Court ordered FixtureVault to return its users' deposits, according to Example Wire International Security Desk [src:src-court].",
+      "segment": "scamOfTheWeek",
+      "narration": "Scam of the week, also made up: fake refund desks. Example Security Lab warns that a message offers a refund and asks you to connect your wallet [src:src-scam]. The tell: a refund you never asked for. The fix: ignore it, and contact the service yourself.",
       "onScreen": {
-        "title": "Example Court orders FixtureVault to return deposits"
-      }
+        "title": "Fake “refund desk” messages",
+        "how": "A message offers a refund and asks you to connect your wallet.",
+        "tell": "A refund you never asked for.",
+        "fix": "Ignore it. Contact the service yourself.",
+        "cues": ["message", "tell", "fix"]
+      },
+      "badger": {
+        "present": true
+      },
+      "badgerBeats": [{"reaction": "judge"}]
     },
     {
-      "id": "s08",
+      "id": "s15",
       "type": "talk",
-      "segment": "desk",
-      "narration": "The order covers deposits FixtureVault held for its users, the same report says [src:src-court].",
-      "onScreen": {
-        "title": "What happened",
-        "bullets": ["The court has ruled", "Deposits go back to users", "Money it held for users"]
-      }
-    },
-    {
-      "id": "s09",
-      "type": "talk",
-      "segment": "headline",
-      "narration": "Story three is company news. It stays in the newsroom, so only the picture behind us changes, from the courthouse to the plain wall. FixtureChain says it has completed the move of its support desk [src:src-chain].",
-      "onScreen": {
-        "title": "FixtureChain says it has completed the move of its customer support desk"
-      }
-    },
-    {
-      "id": "s10",
-      "type": "talk",
-      "segment": "desk",
-      "narration": "Company news has no drawn picture of its own yet, so it gets the plain wall."
+      "segment": "beat",
+      "narration": "",
+      "minDurationSec": 2,
+      "badgerBeats": [{"reaction": "slowBlink"}]
     },
     {
       "id": "s11",
@@ -189,34 +180,44 @@
       }
     },
     {
-      "id": "s14",
+      "id": "s07",
       "type": "talk",
-      "segment": "scamOfTheWeek",
-      "narration": "Scam of the week, also made up: fake refund desks. Example Security Lab warns that a message offers a refund and asks you to connect your wallet [src:src-scam]. The tell: a refund you never asked for. The fix: ignore it, and contact the service yourself.",
+      "segment": "headline",
+      "narration": "Example Court ordered FixtureVault to return its users' deposits, according to Example Wire International Security Desk [src:src-court].",
       "onScreen": {
-        "title": "Fake \"refund desk\" messages",
-        "how": "A message offers a refund and asks you to connect your wallet.",
-        "tell": "A refund you never asked for.",
-        "fix": "Ignore it. Contact the service yourself."
-      },
-      "badger": {
-        "present": true
-      },
-      "badgerBeats": [{"reaction": "judge"}]
+        "title": "Example Court orders FixtureVault to return deposits"
+      }
     },
     {
-      "id": "s15",
+      "id": "s08",
       "type": "talk",
-      "segment": "beat",
-      "narration": "",
-      "minDurationSec": 1.2,
-      "badgerBeats": [{"reaction": "slowBlink"}]
+      "segment": "desk",
+      "narration": "The order covers deposits FixtureVault held for its users, the same report says [src:src-court].",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": ["The court has ruled", "Ordered to return deposits", "Covers deposits it held for users"]
+      }
+    },
+    {
+      "id": "s09",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "Next is company news. It stays in the newsroom, so only the picture behind us changes, from the courthouse to the studio's own wall. FixtureChain says it has completed the move of its support desk [src:src-chain].",
+      "onScreen": {
+        "title": "FixtureChain says it has completed the move of its customer support desk"
+      }
+    },
+    {
+      "id": "s10",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Company news has no drawn picture of its own yet, so it gets the studio's own wall."
     },
     {
       "id": "s16",
       "type": "talk",
       "segment": "headline",
-      "narration": "This is a developing story. Example Assembly proposed checks for wallet apps, and it is still a proposal, according to Example Wire [src:src-proposal]. So we are back in the newsroom with the plain wall, not the courthouse.",
+      "narration": "This is a developing story. Example Assembly proposed checks for wallet apps, and it is still a proposal, according to Example Wire [src:src-proposal]. A proposal gets the studio's own wall, not the courthouse.",
       "onScreen": {
         "title": "Example Assembly proposes wallet app checks",
         "developing": "DEVELOPING"

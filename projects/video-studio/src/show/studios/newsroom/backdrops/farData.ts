@@ -231,9 +231,15 @@ const toStage = (s: FarShape, c: Cell): FarShape => {
 };
 
 /** Vertical far layer in stage units, for a hero cell (which follows the camera): clipped to the sky. */
+/**
+ * Vertical: the far layer stays inside the hero cell's width (C2: the hosts sit left of the picture in every Short
+ * camera, so nothing of it stands beside their heads, and nothing is cut by the frame edge); a shape that would cross
+ * a cell edge is left out (rings are arcs anyway and run on to it).
+ */
 export const farVertical = (topic: Topic, hero: Cell): {shapes: FarShape[]; clips: Rect[]} => {
 	const wall = STUDIO.vertical.wall;
-	return {shapes: V_SHAPES[topic].map((s) => toStage(s, hero)), clips: [{x: wall.x, y: wall.y, w: wall.w, h: hero.horizon - wall.y}]};
+	const shapes = V_SHAPES[topic].map((s) => toStage(s, hero)).filter((s) => s.t === 'ring' || (farBox(s).x >= hero.x && farBox(s).x + farBox(s).w <= hero.x + hero.w));
+	return {shapes, clips: [{x: hero.x, y: wall.y, w: hero.w, h: hero.horizon - wall.y}]};
 };
 
 // ---------------------------------------------------------------------------------------------------------------
