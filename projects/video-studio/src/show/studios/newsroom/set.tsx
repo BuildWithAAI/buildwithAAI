@@ -1,144 +1,282 @@
 /**
- * Set pieces of "The network desk", in stage units, in the character style: flat fills, one flat shadow tone per
- * colour on the side away from the key light (upper left, LS1), the near-black outline last. Colours: tokens only.
- * Corner radii: 8 or 16 stage units, or fully round (SL12); the two chairs are the show's own props and keep the
- * show's radii.
- *   <StoryWall/>  the framed video wall: the story picture, then the slate mullions and frame over it
- *   <NewsDesk/>   the wide anchor desk: slate top, silver front with panel joints; in the opening two-shot its front
- *                 carries the channel-name plaque and the two name supers
- *   <LightRail/>  the studio lights above the wall (two-shot)
+ * Set pieces of "The network desk", round D (owner decision 2026-11-29), in stage units: flat opaque fills, near-black
+ * outlines drawn last, hard edges. No gradients, opacity, blur or filters: light is drawn as flat hard-edged bands.
+ * Colours: tokens.ts D (from graphics/newsPalette.ts) and N only.
+ *   <VideoWall/>     the far layer: the dusk sky in flat bands and the invented skyline (skyline.ts), windows that switch
+ *                    slowly on the episode's own frame
+ *   <Truss/>         the ceiling, the lighting truss and its lamps (amber lenses)
+ *   <StoryScreens/>  the story screens on their rods: bezel, amber tab, the story picture (backdrops/Backdrop.tsx), and
+ *                    the hard-edged wipe when the picture changes on a held shot
+ *   <Chairs/>        the host's chair (cobalt shell, ice cushion) and the dog's taller seat (cobalt shell, plum cushion)
+ *   <AnchorDesk/>    the curved desk: indigo top, amber lip, cobalt front with a backlit strip; in a Short the desk
+ *                    front below the caption lane carries the strip, the emblem and the plum kick band
  */
 import React from 'react';
-import {fontFor} from '../../../episode/i18n/fonts';
 import type {Lang} from '../../../episode/types';
-import {Outlined, rr, useUid} from '../../set/shapes';
+import {useUid} from '../../set/shapes';
 import type {Format} from '../../types';
 import type {BackdropState, TopicId} from '../../studio/types';
 import {Backdrop} from './backdrops/Backdrop';
-import {RAD, WallWordmark} from './backdrops/kit';
-import {DESK_SLAB, DESK_TOP, MULLION, type Camera, type Cell, type StudioSpec} from './studio';
-import {N, W} from './tokens';
+import {buildingPath, CITY_BASE, SKY_BANDS, SKYLINE, VALLEY_TOP, windowsOf} from './skyline';
+import {AXIS, BEZEL, DESK_TOP, heroCellIn, lipY, STRIP, TOP_SHINE, type Camera, type Chair, type Rect, type StudioSpec} from './studio';
+import {D, W} from './tokens';
 import {wipeDone, wipeRects} from './wipe';
 
-export type StoryWallProps = {
-	format: Format;
-	spec: StudioSpec;
-	/** The picture on the wall and, during a wipe, the one it replaces (§8.2). */
-	backdrop: BackdropState;
-	hero: Cell;
-	/** A card covers the story panel: the hero is drawn in neither picture; the far layers still wipe. */
-	heroHidden?: boolean;
-	/** Neutral only: the channel name on the wall (null when the desk plaque carries it, or the channel has none). */
-	wallName: string | null;
-	lang: Lang;
-	/** The shot's camera: the wipe's edge lands on a whole screen pixel. */
-	cam: Camera;
+export const VideoWall: React.FC<{spec: StudioSpec; frame: number; fps: number}> = ({spec, frame, fps}) => {
+	const id = useUid('vwall');
+	const {wall} = spec;
+	const x0 = wall.x;
+	const w = wall.w;
+	return (
+		<g data-part="videoWall">
+			<clipPath id={id}>
+				<rect x={wall.x} y={wall.y} width={wall.w} height={wall.h} />
+			</clipPath>
+			<g clipPath={`url(#${id})`}>
+				{SKY_BANDS.map((b, i) => (
+					<rect key={i} x={x0} y={b.top} width={w} height={(SKY_BANDS[i + 1]?.top ?? VALLEY_TOP) - b.top} fill={D[b.token]} />
+				))}
+				{/* the far row: one paler tone, no windows */}
+				{SKYLINE.far.map((b, i) => (
+					<path key={`f${i}`} d={buildingPath(b)} fill={D.farCity} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="miter" />
+				))}
+				{SKYLINE.near.map((b, i) => (
+					<g key={`n${i}`}>
+						<path d={buildingPath(b)} fill={D.nearCity} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="miter" />
+						{windowsOf(b, i, frame, fps).map((c, k) => (
+							<rect key={k} x={c.x} y={c.y} width={9} height={13} fill={c.lit ? D.window : D.room} />
+						))}
+					</g>
+				))}
+				{/* the horizon: one dark band under the valley, an amber line on its top */}
+				<rect x={x0} y={VALLEY_TOP} width={w} height={CITY_BASE + 40 - VALLEY_TOP} fill={D.nearCity} />
+				<rect x={x0} y={VALLEY_TOP - 4} width={w} height={6} fill={D.window} />
+			</g>
+			{/* the wall's frame along its top (the sides run on past every camera) */}
+			<rect x={x0} y={wall.y - 22} width={w} height={22} fill={D.ink} />
+		</g>
+	);
 };
 
-export const StoryWall: React.FC<StoryWallProps> = ({format, spec, backdrop, hero, heroHidden = false, wallName, lang, cam}) => {
-	const id = useUid('wall');
-	const wipeId = useUid('wipe');
-	const {wall, frame} = spec;
-	const outer = rr(wall.x - frame, wall.y - frame, wall.w + 2 * frame, wall.h + 2 * frame, RAD.l);
-	const picture = (topic: TopicId) => <Backdrop topic={topic} format={format} spec={spec} hero={hero} showHero={!heroHidden} wallName={wallName} lang={lang} />;
-	const from = backdrop.from !== null && backdrop.from !== backdrop.to && !wipeDone(format, backdrop.local) ? backdrop.from : null;
+/** The ceiling and the lighting truss: two cobalt rails with struts, the lamps hanging under the lower rail. */
+export const Truss: React.FC<{y: number; xs: number[]; x0: number; x1: number; part?: 'rails' | 'lamps'}> = ({y, xs, x0, x1, part}) => {
+	const struts: string[] = [];
+	for (let x = x0; x < x1; x += 60) struts.push(`M ${x} ${y - 44} L ${x + 30} ${y - 8} L ${x + 60} ${y - 44}`);
+	// round D repair: the lamps are drawn after the story screens (part 'lamps'), so a screen's rod never crosses a lamp
+	if (part === 'lamps')
+		return (
+			<g data-part="lamps">
+				{xs.map((x) => (
+					<g key={x}>
+						<rect x={x - 6} y={y} width={12} height={16} fill={D.truss} stroke={D.ink} strokeWidth={W.detail} />
+						<path d={`M ${x - 24} ${y + 14} H ${x + 24} L ${x + 18} ${y + 44} H ${x - 18} Z`} fill={D.truss} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="round" />
+						<rect x={x - 16} y={y + 44} width={32} height={8} fill={D.lens} stroke={D.ink} strokeWidth={W.detail} />
+					</g>
+				))}
+			</g>
+		);
 	return (
-		<g data-part="storyWall">
-			<Outlined id={id} d={outer} fill={N.slate} />
+		<g data-part="truss">
+			<rect x={x0} y={y - 4000} width={x1 - x0} height={4000 - 40} fill={D.ink} />
+			<rect x={x0} y={y - 48} width={x1 - x0} height={8} fill={D.truss} />
+			<rect x={x0} y={y - 8} width={x1 - x0} height={8} fill={D.truss} />
+			<path d={struts.join(' ')} fill="none" stroke={D.truss} strokeWidth={4} />
+			{part === 'rails' ? null : xs.map((x) => (
+				<g key={x}>
+					<rect x={x - 6} y={y} width={12} height={16} fill={D.truss} stroke={D.ink} strokeWidth={W.detail} />
+					<path d={`M ${x - 24} ${y + 14} H ${x + 24} L ${x + 18} ${y + 44} H ${x - 18} Z`} fill={D.truss} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="round" />
+					<rect x={x - 16} y={y + 44} width={32} height={8} fill={D.lens} stroke={D.ink} strokeWidth={W.detail} />
+				</g>
+			))}
+		</g>
+	);
+};
+
+/**
+ * The story screens: a near-black bezel on two rods from the truss, an amber tab on the bezel's top left, and the story
+ * picture (both screens show the same story). A wipe (`backdrop.from`) sweeps each screen left to right.
+ */
+/**
+ * Round D repair: a screen that shows no story. `standby` (a card stands over it): the navy slate with the emblem;
+ * `ident` (the two-shot's second screen): the same slate, so the wide shot never shows one picture twice.
+ */
+const Slate: React.FC<{m: Rect}> = ({m}) => (
+	<g data-part="slate">
+		<rect x={m.x} y={m.y} width={m.w} height={m.h} fill={D.roomLift} />
+		<rect x={m.x} y={m.y + m.h * 0.78} width={m.w} height={m.h * 0.22} fill={D.room} />
+		<rect x={m.x} y={m.y + m.h * 0.78 - 3} width={m.w} height={6} fill={D.window} />
+		<Emblem x={m.x + m.w / 2} y={m.y + m.h * 0.42} r={Math.min(m.w, m.h) * 0.24} />
+	</g>
+);
+
+export const StoryScreens: React.FC<{format: Format; monitors: Rect[]; railY: number; backdrop: BackdropState; heroHidden: boolean; lang: Lang; cam: Camera; slates?: number[]}> = ({format, monitors, railY, backdrop, heroHidden, lang, cam, slates = []}) => {
+	const wipeId = useUid('wipe');
+	const from = backdrop.from !== null && backdrop.from !== backdrop.to && !wipeDone(format, backdrop.local) ? backdrop.from : null;
+	const pictures = (topic: TopicId) => monitors.map((m, i) => (slates.includes(i) ? <Slate key={i} m={m} /> : <Backdrop key={i} topic={topic} screen={m} hero={heroCellIn(m)} showHero={!heroHidden} lang={lang} />));
+	return (
+		<g data-part="storyScreens">
+			{monitors.map((m, i) => (
+				<g key={i}>
+					{[m.x + Math.min(50, m.w * 0.18), m.x + m.w - Math.min(50, m.w * 0.18)].map((x) => (
+						<rect key={x} x={x - 4} y={railY} width={8} height={m.y - BEZEL - railY + 2} fill={D.ink} />
+					))}
+					<rect x={m.x - BEZEL} y={m.y - BEZEL} width={m.w + 2 * BEZEL} height={m.h + 2 * BEZEL} rx={8} fill={D.ink} />
+					<rect x={m.x - BEZEL + 16} y={m.y - BEZEL - 10} width={Math.min(110, m.w * 0.36)} height={12} fill={D.screenTab} stroke={D.ink} strokeWidth={W.detail} />
+				</g>
+			))}
 			{from ? (
 				<>
-					{picture(from)}
+					{pictures(from)}
 					<clipPath id={wipeId}>
-						{wipeRects(format, cam, backdrop.local).map((r, i) => (
+						{wipeRects(format, monitors, cam, backdrop.local).map((r, i) => (
 							<rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} />
 						))}
 					</clipPath>
-					<g clipPath={`url(#${wipeId})`}>{picture(backdrop.to)}</g>
+					<g clipPath={`url(#${wipeId})`}>{pictures(backdrop.to)}</g>
 				</>
 			) : (
-				picture(backdrop.to)
+				pictures(backdrop.to)
 			)}
-			{spec.mullions.map((m, i) => {
-				// a Short's mullion may stop above a face's clear zone (studio.ts wallV): it ends on a flat foot
-				const end = spec.mullionEnds?.[i] ?? null;
-				return <rect key={m} x={m - MULLION} y={wall.y - 1} width={2 * MULLION} height={end === null ? wall.h + 2 : end - wall.y + 1} fill={N.slate} />;
-			})}
+			{monitors.map((m, i) => (
+				<rect key={`o${i}`} x={m.x} y={m.y} width={m.w} height={m.h} fill="none" stroke={D.ink} strokeWidth={W.outline} />
+			))}
 		</g>
 	);
 };
 
-/** A name super on the desk front: slate plate, off-white name (the hosts' names are never translated or upper-cased). */
-const NameSuper: React.FC<{cx: number; y: number; h: number; name: string; lang: Lang}> = ({cx, y, h, name, lang}) => {
-	const id = useUid('name');
-	const font = fontFor(lang, 'heading', 900);
-	const w = h * (1.5 + name.length * 0.42);
+/** A chair back: a rounded shell with its shadow side, then an inset cushion (stage units; bottom under the desk top). */
+const ChairShape: React.FC<{r: Chair; cushion: string; part: string}> = ({r, cushion, part}) => {
+	const inset = 16;
+	const bottom = DESK_TOP + 4;
+	const shell = `M ${r.x} ${bottom} V ${r.y + r.r} Q ${r.x} ${r.y} ${r.x + r.r} ${r.y} H ${r.x + r.w - r.r} Q ${r.x + r.w} ${r.y} ${r.x + r.w} ${r.y + r.r} V ${bottom} Z`;
+	const ir = r.r - inset;
+	const ix = r.x + inset;
+	const iy = r.y + inset;
+	const iw = r.w - 2 * inset;
+	const inner = `M ${ix} ${bottom} V ${iy + ir} Q ${ix} ${iy} ${ix + ir} ${iy} H ${ix + iw - ir} Q ${ix + iw} ${iy} ${ix + iw} ${iy + ir} V ${bottom} Z`;
 	return (
-		<g data-part="nameSuper">
-			<Outlined id={id} d={rr(cx - w / 2, y, w, h, RAD.m)} fill={N.slate} />
-			<text x={cx} y={y + h / 2 + 1} textAnchor="middle" dominantBaseline="central" fontFamily={font.fontFamily} fontWeight={font.fontWeight} fontSize={h * 0.56} letterSpacing={h * 0.02} fill={N.offWhite}>
-				{name}
-			</text>
+		<g data-part={part}>
+			<path d={shell} fill={D.shell} stroke={D.ink} strokeWidth={W.outline} strokeLinejoin="round" />
+			{/* the shell's shadow side (the key light is upper left, LS1): a flat band down its right edge */}
+			<path d={`M ${r.x + r.w - inset} ${bottom} V ${r.y + r.r} H ${r.x + r.w - 2} V ${bottom} Z`} fill={D.shellShade} />
+			<path d={inner} fill={cushion} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="round" />
 		</g>
 	);
 };
+
+export const Chairs: React.FC<{spec: StudioSpec; zoo: boolean; badger: boolean}> = ({spec, zoo, badger}) => (
+	<>
+		{zoo ? <ChairShape r={spec.zooChair} cushion={D.hostCushion} part="hostChair" /> : null}
+		{badger ? <ChairShape r={spec.badgerChair} cushion={D.dogCushion} part="dogSeat" /> : null}
+	</>
+);
+
+const arc = (xa: number, xb: number, dy = 0, step = 20): string[] => {
+	const n = Math.max(2, Math.ceil(Math.abs(xb - xa) / step));
+	return Array.from({length: n + 1}, (_, i) => {
+		const x = xa + ((xb - xa) * i) / n;
+		return `${x.toFixed(1)} ${(lipY(x) + dy).toFixed(1)}`;
+	});
+};
+
+/** The invented desk emblem: a sunset over two bars in a ring. No letters, no real mark. */
+export const Emblem: React.FC<{x: number; y: number; r: number}> = ({x, y, r}) => (
+	<g data-part="emblem">
+		<circle cx={x} cy={y} r={r} fill={D.ink} />
+		<circle cx={x} cy={y} r={r * 0.84} fill={D.deskTop} />
+		<path d={`M ${x - r * 0.5} ${y + r * 0.05} A ${r * 0.5} ${r * 0.5} 0 0 1 ${x + r * 0.5} ${y + r * 0.05} Z`} fill={D.lens} />
+		<rect x={x - r * 0.62} y={y + r * 0.18} width={r * 1.24} height={r * 0.13} fill={D.strip} />
+		<rect x={x - r * 0.44} y={y + r * 0.42} width={r * 0.88} height={r * 0.13} fill={D.strip} />
+	</g>
+);
 
 /**
- * `signs`: the plaque and the name supers (the opening two-shot; off whenever a lower third or a card is up). The
- * plaque carries the channel's name (`channelName`; null: no plaque).
+ * The anchor desk. `cam` places the Short's dressing on the desk front below the caption lane (screen y 1556-1920):
+ * the backlit strip, the emblem and the plum kick band fill the frame's lower quarter.
  */
-export const NewsDesk: React.FC<{spec: StudioSpec; signs: boolean; channelName: string | null; lang: Lang}> = ({spec, signs, channelName, lang}) => {
-	const id = useUid('desk');
-	const {x0, x1, joints} = spec.desk;
-	const top = DESK_TOP;
-	const faceTop = top + DESK_SLAB - 4;
-	const bottom = 420;
-	const plinth = -70;
-	const face = `M ${x0 + 30} ${faceTop} H ${x1 - 30} V ${bottom} H ${x0 + 30} Z`;
-	// the slab's cast shadow on the front: one flat band of the silver's shadow tone
-	const cast = `M ${x0} ${faceTop} H ${x1} V ${faceTop + 18} H ${x0} Z`;
-	const slab = rr(x0, top, x1 - x0, DESK_SLAB, DESK_SLAB / 2);
-	const s = spec.signs;
+export const AnchorDesk: React.FC<{spec: StudioSpec; cam: Camera; format: Format}> = ({spec, cam, format}) => {
+	const {x0, x1} = spec.desk;
+	const floor = 900;
+	const lip = arc(x0, x1);
+	const front = `M ${lip.join(' L ')} L ${x1 - 70} ${floor} H ${x0 + 70} Z`;
+	// the top: a flat back edge at DESK_TOP, the curved lip in front
+	const top = `M ${x0 + 30} ${DESK_TOP} H ${x1 - 30} L ${[...lip].reverse().join(' L ')} Z`;
+	const band = (dy: number, h: number) => `M ${arc(x0 + 12, x1 - 12, dy).join(' L ')} L ${arc(x1 - 12, x0 + 12, dy + h).join(' L ')} Z`;
+	const sy = (screenY: number) => (screenY - cam.ty) / cam.S;
+	const vertical = format === 'vertical';
+	const seamTop = vertical ? sy(1540) : 0;
+	const DX = [-760, -560, -300, 300, 560, 760];
+	// landscape: each seam starts on the backlit strip's lower edge, so it meets the strip (review:art r1)
+	const seamY0 = (dx: number) => (vertical ? seamTop : lipY(AXIS + dx) + STRIP.dy + STRIP.h - 1);
+	/** A seam's x at stage y (it leans out a little towards the floor). */
+	const seamX = (dx: number, y: number) => AXIS + dx + dx * (0.02 + (0.08 * (y - seamY0(dx))) / (floor - seamY0(dx)));
+	const seams = DX.map((dx) => `M ${seamX(dx, seamY0(dx))} ${seamY0(dx)} L ${seamX(dx, floor)} ${floor}`);
+	// round D repair (landscape): a recessed inset in each front panel and the emblem on the centre one, so the desk
+	// front reads as a built anchor desk, not a flat block (review:art r1)
+	const edges = [-1240, ...DX, 1240];
+	const insets = vertical
+		? []
+		: edges.slice(0, -1).map((a, i) => {
+				const b = edges[i + 1];
+				const y0 = lipY(AXIS) + 70;
+				const y1 = y0 + 190;
+				const xa = (y: number) => (a <= -1240 ? AXIS + a : seamX(a, y)) + 22;
+				const xb = (y: number) => (b >= 1240 ? AXIS + b : seamX(b, y)) - 22;
+				return `M ${xa(y0)} ${y0} L ${xb(y0)} ${y0} L ${xb(y1)} ${y1} L ${xa(y1)} ${y1} Z`;
+			});
 	return (
 		<g data-part="desk">
-			<Outlined id={`${id}f`} d={face} fill={N.silver} shadow={{d: cast, fill: N.silverShade}} />
-			{joints.map((x) => (
-				<path key={x} d={`M ${x} ${faceTop + 26} V ${plinth}`} stroke={N.silverShade} strokeWidth={W.wall} />
-			))}
-			{/* the plinth: one flat band of the shadow tone at the foot (only the Short sees it), its top line drawn last */}
-			<rect x={x0 + 30} y={plinth} width={x1 - x0 - 60} height={bottom - plinth} fill={N.silverShade} />
-			<path d={`M ${x0 + 30} ${plinth} H ${x1 - 30}`} stroke={N.ink} strokeWidth={W.outline} />
-			<Outlined id={`${id}t`} d={slab} fill={N.slate} />
-			{signs && s ? (
-				<g data-part="deskSigns">
-					<NameSuper cx={s.names.zoo} y={s.y + (s.plaque.h - s.names.h) / 2} h={s.names.h} name="Zoo" lang={lang} />
-					{channelName ? (
-						<g data-part="plaque">
-							<Outlined id={`${id}p`} d={rr(s.plaque.x - s.plaque.h * 3.3, s.y, s.plaque.h * 6.6, s.plaque.h, RAD.m)} fill={N.slate} />
-							<WallWordmark cx={s.plaque.x} y={s.y + s.plaque.h / 2} size={s.plaque.h * 0.56} color={N.offWhite} name={channelName} lang={lang} />
-						</g>
-					) : null}
-					<NameSuper cx={s.names.badger} y={s.y + (s.plaque.h - s.names.h) / 2} h={s.names.h} name="Badger" lang={lang} />
-				</g>
+			<path d={front} fill={D.deskFront} stroke={D.ink} strokeWidth={W.outline} strokeLinejoin="round" />
+			{/* the backlit strip just under the lip: an outer lilac step, an ice core (flat bands, no glow) */}
+			<path d={band(STRIP.dy, STRIP.h)} fill={D.stripOuter} />
+			<path d={band(STRIP.dy + 5, STRIP.h - 10)} fill={D.strip} />
+			<path d={seams.join(' ')} stroke={D.ink} strokeWidth={W.detail + 1} fill="none" />
+			{insets.length ? (
+				<>
+					<path d={insets.join(' ')} fill={D.shellShade} stroke={D.ink} strokeWidth={W.detail} strokeLinejoin="round" />
+					{/* the emblem only where the desk's centre panel is well inside the frame (the two-shot); a single sees the
+					    desk's centre at its edge, where half an emblem would crowd the desk plate and the review badge */}
+					{cam.tx + AXIS * cam.S > 400 && cam.tx + AXIS * cam.S < 1520 ? <Emblem x={AXIS} y={lipY(AXIS) + 165} r={70} /> : null}
+					{/* the kick band along the floor of the front */}
+					<rect x={x0} y={lipY(AXIS) + 300} width={x1 - x0} height={200} fill={D.kick} />
+					<rect x={x0} y={lipY(AXIS) + 296} width={x1 - x0} height={4} fill={D.ink} />
+				</>
 			) : null}
+			{vertical ? (
+				<>
+					<rect x={-4000} y={sy(1556)} width={8000} height={28 / cam.S} fill={D.stripOuter} />
+					<rect x={-4000} y={sy(1563)} width={8000} height={14 / cam.S} fill={D.strip} />
+					<Emblem x={(540 - cam.tx) / cam.S} y={sy(1722)} r={96 / cam.S} />
+					<rect x={-4000} y={sy(1862)} width={8000} height={100 / cam.S} fill={D.kick} />
+					<rect x={-4000} y={sy(1858)} width={8000} height={4 / cam.S} fill={D.ink} />
+				</>
+			) : null}
+			{/* the warm lip, then the top with a flat ice reflection along its back edge */}
+			<path d={band(-6, 10)} fill={D.deskLip} stroke={D.ink} strokeWidth={W.detail} />
+			<path d={top} fill={D.deskTop} stroke={D.ink} strokeWidth={W.outline} strokeLinejoin="round" />
+			<rect x={x0 + 40} y={DESK_TOP + TOP_SHINE[format].dy} width={x1 - x0 - 80} height={TOP_SHINE[format].h} fill={D.strip} />
 		</g>
 	);
 };
 
 /**
- * The lighting rail above the wall: a slate bar with flat lamp heads (two-shot dressing). The bar runs up past the
- * top of the frame, so no strip of wall shows above it.
+ * Round D repair: the landscape desk plate (studio.ts DESK_PLATE, screen px): an indigo plate with a near-black outline,
+ * the emblem at its left, the channel name in off-white (measured; shrunk to fit a long name, never under 22 px).
  */
-export const LightRail: React.FC<{y: number; xs: number[]}> = ({y, xs}) => {
-	const id = useUid('rail');
+export const DeskPlate: React.FC<{box: {x: number; y: number; w: number; h: number}; name: string; font: {fontFamily: string; fontWeight: number}; measure: (t: string, size: number) => number}> = ({box, name, font, measure}) => {
+	const r = box.h * 0.36;
+	const cx = box.x + 14 + r;
+	const textX = cx + r + 14;
+	const room = box.x + box.w - 18 - textX;
+	const size = Math.max(22, Math.min(32, (32 * room) / Math.max(1, measure(name, 32))));
 	return (
-		<g data-part="lightRail">
-			{xs.map((x) => (
-				<g key={x}>
-					<path d={`M ${x} ${y} V ${y + 24}`} stroke={N.ink} strokeWidth={W.outline + 4} strokeLinecap="round" />
-					<Outlined id={`${id}${x}`} d={`M ${x - 17} ${y + 22} H ${x + 17} L ${x + 27} ${y + 60} H ${x - 27} Z`} fill={N.slate} shadow={{d: `M ${x - 40} ${y + 50} H ${x + 40} V ${y + 70} H ${x - 40} Z`, fill: N.offWhite}} />
-				</g>
-			))}
-			<Outlined id={`${id}r`} d={`M -3000 ${y - 200} H 4200 V ${y + 6} H -3000 Z`} fill={N.slate} />
+		<g data-part="deskPlate">
+			<rect x={box.x} y={box.y} width={box.w} height={box.h} rx={10} fill={D.deskTop} stroke={D.ink} strokeWidth={4} />
+			<rect x={box.x + 12} y={box.y + box.h - 12} width={box.w - 24} height={4} fill={D.deskLip} />
+			<Emblem x={cx} y={box.y + box.h / 2 - 2} r={r} />
+			<text x={textX} y={box.y + box.h / 2 - 2} dominantBaseline="central" fontFamily={font.fontFamily} fontWeight={font.fontWeight} fontSize={size} fill={D.offWhite}>
+				{name}
+			</text>
 		</g>
 	);
 };

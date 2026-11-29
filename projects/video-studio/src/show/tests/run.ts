@@ -25,3 +25,5 @@ import './studio-c2repair2.test.ts';
 import './studio-c3.test.ts';
 import './studio-c4.test.ts';
 import './studio-c5.test.ts';
+// round D (owner decision 2026-11-29): the coloured newsroom, Badger beside Zoo, and round C's open items
+import './studio-d.test.ts';

@@ -6,6 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {roundC} from './helpers.ts';
 import type {ShowStoryboard} from '../types.ts';
 import {pushAt, type ShowPlan} from '../perf/plan.ts';
 import {stageShow} from '../studio/resolve.ts';
@@ -115,18 +116,27 @@ test('news: a headline without rekt has no card and no glance at one, in both fo
 	assert.deepEqual(cardGlances(rektV, 'st1h'), []);
 });
 
-test('news: the glance sign follows the camera graphic side; a Badger single gets no Zoo glance', () => {
-	// opsroom anchor: card on the left of Zoo; newsroom zoo: card on the right
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('news: the glance sign follows the camera graphic side; a Badger single gets no Zoo glance', () => roundC(() => {
+	// opsroom anchor and (round D) newsroom zoo: card on the left of Zoo; virtual set anchor: card on the right
 	const ops = planNews(weeklyLike([HACK]), {def: 150});
 	const opsDesk = sceneOf(ops, 'st1b');
 	assert.equal(opsDesk.cam.studio, 'opsroom');
 	assert.equal(opsDesk.cam.graphic, 'left');
 	assert.deepEqual(cardGlances(ops, 'st1b').map((g) => g.lookX), [-0.8]);
+	// round D (owner decision 2026-11-29): the newsroom's Zoo single has the card on his left too (the dog sits on his
+	// right), so the right-hand case is the virtual set's (was the newsroom's)
 	const nr = planNews(weeklyLike([{id: 'g-example-court', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	const nrDesk = sceneOf(nr, 'st1b');
 	assert.equal(nrDesk.cam.studio, 'newsroom');
-	assert.equal(nrDesk.cam.graphic, 'right');
-	assert.deepEqual(cardGlances(nr, 'st1b').map((g) => g.lookX), [0.8]);
+	assert.equal(nrDesk.cam.graphic, 'left');
+	assert.deepEqual(cardGlances(nr, 'st1b').map((g) => g.lookX), [-0.8]);
+	const vs = planNews(weeklyLike([{id: 'g-example-launch', category: 'launch', stage: 'live'}]), {def: 150});
+	const vsDesk = sceneOf(vs, 'st1b');
+	assert.equal(vsDesk.cam.studio, 'virtualset');
+	assert.equal(vsDesk.cam.graphic, 'right');
+	assert.deepEqual(cardGlances(vs, 'st1b').map((g) => g.lookX), [0.8]);
 	// Badger's red flag: a Badger single in landscape and vertical
 	const sb = board(
 		[scene('s01', 'coldOpen'), scene('h', 'headline'), scene('rf', 'badgerRedFlag'), scene('src', 'sources')],
@@ -148,9 +158,11 @@ test('news: the glance sign follows the camera graphic side; a Badger single get
 	assert.deepEqual(sceneOf(nv, 'rf').cam.cast, ['badger']);
 	assert.equal(sceneOf(nv, 'rf').hasCard, true);
 	assert.deepEqual(cardGlances(nv, 'rf'), []);
-});
+}));
 
-test('news: Zoo points only where the camera has point; elsewhere he glances', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('news: Zoo points only where the camera has point; elsewhere he glances', () => roundC(() => {
 	const tip = (category: Story['category'], studio: Story['studio']) =>
 		board(
 			[scene('s01', 'coldOpen'), scene('h', 'headline'), scene('how', 'howItWorked', {onScreen: {nodes: ['A key', 'A wallet']}}), scene('fix', 'zooOneFix'), scene('src', 'sources')],
@@ -175,7 +187,7 @@ test('news: Zoo points only where the camera has point; elsewhere he glances', (
 			const k = p.spans.findIndex((s) => g.frame >= s.from && g.frame < s.from + s.durationInFrames);
 			assert.equal(p.scenes[k].cam.point, true, `gesture at ${g.frame}`);
 		}
-});
+}));
 
 test('news: held cards enter at 36, at 48 after a wipe, and Zoo looks when they enter', () => {
 	// newsroom: a courts story, then a neutral one in the same studio (a backdrop wipe on its first scene)
@@ -209,7 +221,9 @@ test('news: held cards enter at 36, at 48 after a wipe, and Zoo looks when they 
 	assert.ok(d2.reveals.items[1] >= 50);
 });
 
-test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, single-scene stories, framesHero only)', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, single-scene stories, framesHero only)', () => roundC(() => {
 	const p = planNews(weeklyLike([{id: 'g-example-court', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	const held = (id: string) => sceneOf(p, id).cardEnterAt !== null;
 	assert.equal(sceneOf(p, 'st1h').hasCard, false);
@@ -253,9 +267,11 @@ test('news: the hold keep rule (rekt headline, first card scene, R4 scenes, sing
 	// round 3 (L2): the tip shows its own picture in the Short, after the wipe from the vault (C2 repair: the vertical
 	// hold is 66 + WIPE_FRAMES = 78; was 36 + 12 = 48)
 	assert.deepEqual([sceneOf(tv, 'fix').staging.topic, sceneOf(tv, 'fix').staging.wipeFrom, sceneOf(tv, 'fix').cardEnterAt], ['opsec', 'hack', 78]);
-});
+}));
 
-test('news: every story of a weekly shows its picture for at least 30 frames, in every studio', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('news: every story of a weekly shows its picture for at least 30 frames, in every studio', () => roundC(() => {
 	const stories = (studio: Story['studio']): Story[] => [
 		{id: 'inc-a', category: 'hack', studio, rekt: true, developing: true},
 		{id: 'g-b', category: 'enforcement', stage: 'decided', studio},
@@ -271,7 +287,11 @@ test('news: every story of a weekly shows its picture for at least 30 frames, in
 		const runs = heroRuns(p);
 		assert.deepEqual(runs.map((r) => r.story).sort(), ['g-b', 'g-c', 'g-d', 'inc-a', 'opsec-tip:fix'], studio);
 		for (const r of runs) assert.ok(r.frames >= 30, `${studio} ${r.story}: ${r.frames} frames`);
-		assert.deepEqual(p.issues, [], studio);
+		// round D repair (owner decision 2026-11-29 round; review:engineering d1, M09): cardHoldIssues now counts a shot
+		// carried over a scene cut, and this timeline has no words, so pacing has no sentence break to cut at: the carried
+		// Zoo-single holds of each story's desk scenes warn (they did before only when one scene held them alone)
+		assert.deepEqual(p.issues.filter((i) => i.code !== 'pacing.cardHold'), [], studio);
+		assert.deepEqual(p.issues.filter((i) => i.code === 'pacing.cardHold').map((i) => i.where), ['st1a', 'st1b', 'st2b', 'st3b', 'st4b', ...(studio === 'opsroom' ? ['sotw'] : [])], studio);
 	}
 	// a single rekt headline of 50 frames cannot hold its picture: staging.heroShort with its message
 	const sb = board([scene('s01', 'coldOpen'), scene('h', 'headline', {rekt: {usd: 1200000, source: 'a'}}), scene('src', 'sources')], {
@@ -300,14 +320,18 @@ test('news: every story of a weekly shows its picture for at least 30 frames, in
 	assert.equal(rf.cam.framesHero, false);
 	assert.equal(rf.cam.full, false);
 	assert.deepEqual(heroRuns(bp).map((r) => [r.story, r.frames]), [['inc-b', 0]]);
+	// (round D repair, M09: the headline's meter card carried into the desk scene on the same camera warns too)
 	assert.deepEqual(bp.issues, [
 		{level: 'warning', code: 'staging.heroShort', where: 'rf', msg: 'story inc-b shows its hack picture uncovered for at most 0 frames in a row (needs 30): a scene is too short to hold it before its card'},
+		{level: 'warning', code: 'pacing.cardHold', where: 'sd', msg: 'the anchor camera shows a host and the card for 10.0 s in one shot (about 8 s at most): give the line a sentence break or split the card'},
 	]);
 	// vertical plans have no hero-time rule
 	assert.deepEqual(heroRuns(planNews(weeklyLike([HACK], {shorts: true}), {format: 'vertical', shortId: 'short1'})), []);
-});
+}));
 
-test('news: pushAt is 1 on cameras at push 1 and on full frames; a pushed camera still pushes', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('news: pushAt is 1 on cameras at push 1 and on full frames; a pushed camera still pushes', () => roundC(() => {
 	const p = planNews(weeklyLike([HACK, {id: 'g-b', category: 'enforcement', stage: 'decided'}]), {def: 150});
 	let flat = 0;
 	p.scenes.forEach((s, k) => {
@@ -325,7 +349,7 @@ test('news: pushAt is 1 on cameras at push 1 and on full frames; a pushed camera
 	assert.equal(ops.scenes[k].cam.id, 'wide');
 	assert.equal(ops.scenes[k].cam.push, 1.03);
 	assert.ok(pushAt(ops, k, ops.spans[k].from + 75) > 1.01);
-});
+}));
 
 test('news: two plans of the same storyboard are identical', () => {
 	const sb = weeklyLike([{...HACK, rekt: true}, {id: 'g-b', category: 'enforcement', stage: 'decided'}], {shorts: true});

@@ -25,6 +25,8 @@ import {
 	HOME_TOPIC,
 	NEWS_STUDIO_IDS,
 	OUTRO_STUDIO,
+	RESTYLED_STUDIOS,
+	onAirStudio,
 	STORY_CATEGORIES,
 	STUDIO_CHANGES,
 	TOPIC_IDS,
@@ -200,17 +202,20 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 		if (!Object.hasOwn(cats, key)) issues.push(warn('categories.missing', where, `incident "${key}" is on air but has no category; it renders as neutral in the home studio`));
 		const cat: StoryCategory = isCategory(cats[key]) ? cats[key] : 'neutral';
 		const o = isPlainObject(overrides[key]) ? overrides[key] : {};
-		const studio: NewsStudioId = isNewsStudio(o.studio) ? o.studio : explainer ? 'virtualset' : CATEGORY_DEFAULTS[cat].studio;
+		// round D (owner 2026-11-29): a default lands only in a restyled studio; an override may still pick any
+		const studio: NewsStudioId = isNewsStudio(o.studio) ? o.studio : onAirStudio(explainer ? 'virtualset' : CATEGORY_DEFAULTS[cat].studio);
 		const stage = typeof stages[key] === 'string' ? (stages[key] as string) : undefined;
 		const topic: TopicId = isTopic(o.backdrop) ? o.backdrop : topicFor(cat, stage);
 		if (isNewsStudio(o.studio) || isTopic(o.backdrop))
 			issues.push(warn('staging.override', `storyboard.news.staging ${key}`, `story overrides its ${[isNewsStudio(o.studio) ? `studio (${o.studio})` : '', isTopic(o.backdrop) ? `backdrop (${o.backdrop})` : ''].filter(Boolean).join(' and ')}`));
+		if (isNewsStudio(o.studio) && !RESTYLED_STUDIOS.has(o.studio))
+			issues.push(warn('staging.notRestyled', `storyboard.news.staging ${key}`, `story is staged in the ${o.studio}, which keeps its round C grey look (not restyled for round D)`));
 		if (!CATEGORY_DEFAULTS[cat].drawn && !isTopic(o.backdrop)) issues.push(warn('staging.fallbackBackdrop', where, `category ${cat} has no drawn backdrop yet; the story uses neutral`));
 		const p: Place = {studio, topic, tag: CATEGORY_DEFAULTS[cat].tag, category: cat, storyKey: key};
 		placed.set(key, p);
 		return p;
 	};
-	const segmentPlace = (cat: StoryCategory): Place => ({studio: explainer ? 'virtualset' : CATEGORY_DEFAULTS[cat].studio, topic: topicFor(cat), tag: CATEGORY_DEFAULTS[cat].tag, category: cat, storyKey: null});
+	const segmentPlace = (cat: StoryCategory): Place => ({studio: onAirStudio(explainer ? 'virtualset' : CATEGORY_DEFAULTS[cat].studio), topic: topicFor(cat), tag: CATEGORY_DEFAULTS[cat].tag, category: cat, storyKey: null});
 
 	// R2 / R2f key and R4 category of each span (both formats)
 	// a correction is never part of a story, even when listed: it always shows CORRECTION and never DEVELOPING (R4)
@@ -256,8 +261,10 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 			issues.push(warn('staging.shortHeadlineLate', spans[0].id, 'the Short contains a headline but opens on another scene: its first frames show no headline and no source'));
 	} else {
 		spans.forEach((s, k) => {
-			if (s.segment === 'outroEndScreen') rule.push('outro');
-			else if (keyOf[k] !== null) rule.push('listed');
+			if (s.segment === 'outroEndScreen') {
+				rule.push('outro');
+				if (!RESTYLED_STUDIOS.has(OUTRO_STUDIO)) issues.push(warn('staging.notRestyled', s.id, `the end screen goes to the ${OUTRO_STUDIO}, which keeps its round C grey look (not restyled for round D)`));
+			} else if (keyOf[k] !== null) rule.push('listed');
 			else if (s.segment === 'beat') rule.push('beat');
 			else if (segCat[k] !== null) rule.push('segment');
 			else if (fallbackKey !== null) {

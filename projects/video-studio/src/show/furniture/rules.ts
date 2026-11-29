@@ -123,12 +123,39 @@ export const deskSignsShown = (o: {news: boolean; placement: FurniturePlacement 
 };
 
 /**
+ * Round D (round C's open standards finding: the chip was missing for 2.8 s before a card arrived): a scene's card
+ * blocks the channel chip only from the frame it starts to enter (a static card: from the scene's first frame), and only
+ * on a camera run that draws it. Before that the chip stays up.
+ */
+export const cardBlocksChipAt = (o: {cardShown: boolean; isStatic: boolean; enterAt: number; local: number}): boolean => o.cardShown && (o.isStatic || o.local >= o.enterAt);
+
+/**
  * News (C3, L5): a desk sign that gives way only where it is covered (signsYield 'overlap': the virtual set's channel
  * mark) shows unless a furniture row, the scene's card or source line (`blockers`) or the kicker/chip covers it;
  * never in podcast mode. Decided per scene, as deskSignsShown.
  */
 export const markShown = (o: {news: boolean; placement: FurniturePlacement | null; signs: Box[]; blockers: Box[]; format: Format}): boolean =>
 	o.news && !!o.placement && o.signs.length > 0 && signsClear(o.signs, [...placementBoxes(o.placement, o.format), ...o.blockers]);
+
+/**
+ * Round D repair (review:engineering d1, M03): the strap channel mark of one frame, as SceneStage draws it. The scene's
+ * card blocks it only once the card starts to enter (cardBlocksChipAt), so `blockers` is asked with that, never with
+ * "the card is drawn in this run" (which took the chip down for the whole scene).
+ */
+export const channelMarkUp = (o: {
+	news: boolean;
+	placement: FurniturePlacement | null;
+	bug: Box | null;
+	channelName: string | null;
+	lane: Box | null;
+	format: Format;
+	card: {cardShown: boolean; isStatic: boolean; enterAt: number; local: number};
+	blockers: (cardIn: boolean) => Box[];
+}): boolean => {
+	if (!o.bug || !o.channelName) return false;
+	const cardIn = cardBlocksChipAt(o.card);
+	return markShown({news: o.news, placement: o.placement, signs: [o.bug], blockers: [...o.blockers(cardIn), ...(o.lane ? [o.lane] : [])], format: o.format});
+};
 
 /** News, landscape: the Rekt Meter draws its own source line only when no lower third carries the scene's source. */
 export const meterSourceShown = (p: FurniturePlacement | null): boolean => p?.mode !== 'lowerThird';

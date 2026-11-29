@@ -45,6 +45,21 @@ Version 1, 2026-11-24. Applies to every frame rendered from `src/`: characters, 
 - **CV2 Additions to `palette.ts`** (owner sign-off needed, since the palette is a recorded continuity decision):
   - `BRAND.backgroundShadow = '#CFD3D8'` (L\* 84.4): contact shadows and the floor shadow on the default background.
   - `OUT = {outlineMin: 3, outlineMax: 6, detailMin: 2, detailMax: 4}` for SL5.
+- **CV2b News studios palette (owner decision 2026-11-29, docs/PROJECT_INSTRUCTIONS.md).** The news studios are
+  coloured TV news sets, not the plain grey ground. Their colours live in one file, `src/show/graphics/newsPalette.ts`
+  (never a hex value in studio code: the studio lint refuses it), each with its role and measured L\*: navy 14.6
+  (room), indigo 24.9, violet 40.9, lilac 61.8, peach 89.5 (the sky bands of the video wall), cobalt 34.1 (desk front,
+  chair shells, truss), ice 77.2 (backlit strips, Zoo's cushion, the story screens' sky), amber 73.8 (the warm accent:
+  desk lip, lamp lenses, windows), plum 30.3 (Badger's cushion, the desk's kick band); navy's lift 23.7 and cobalt's
+  shadow 26.1. The rest of this guide still binds them: flat opaque fills, near-black outlines, one shadow tone per
+  colour, no gradients, glow, blur, texture or opacity tints. Light is flat hard-edged bands. CV5's "60% background
+  grey" does not apply to the news studios; teal stays a small brand accent there too. Values in the newsroom (round D):
+  a dark room around a light dusk band behind the two heads; Zoo's dark jacket on his ice cushion (CV4b, L\* 77.2);
+  Badger's white head on his plum cushion (CV4a, 66 L\* darker). The furniture is the off-white "onDark" kit, and the
+  tag row, lower third and source tier keep at least 3:1 against the set behind them (tests/studio-d.test.ts).
+- **CV2c Seating in the news studios (owner decision 2026-11-29).** Badger sits right next to Zoo at the same anchor
+  desk in every news-studio shot that shows both (newsroom: his ground point 345 units right of Zoo's, his eyes about 90
+  units lower). A single shows one host only: the other is wholly out of frame, never a sliver at the edge.
 - **CV3 One shadow tone per colour,** 6–20 L\* darker than its base and in the same hue family. The approved palette steps are skin 80.9→71.4, hair 31.9→22.9, overshirt 23.7→17.7, coat 96.8→87.6 (measured P1). There are no highlight or rim tones. *Source:* PROJECT_INSTRUCTIONS.
 - **CV4 Plan the values first.** Check every style frame and one frame per shot in greyscale: render a check-only composition that wraps the scene in `<AbsoluteFill style={{filter: 'grayscale(1)'}}>` (never in final renders). The frame must read as 3–5 value groups. Approved values (L\*, measured P1): background 91.9; off-white 96.8; sneakers 92.3; skin 80.9; teal 67.8; hair and beard 31.9; collar 26.3; overshirt 23.7; trousers 12.3; tee 9.4; spots 8.9. Consequences:
   - **CV4a** Badger's coat (ΔL\* 4.9 from the background) and ZOO's sneakers (ΔL\* 0.4) separate from `#E6E8EB` only by their outline. Every shot that shows feet or paws gets a flat contact shadow in `backgroundShadow`. Every thumbnail places Badger's head against a shape at least 15 L\* darker than his coat.

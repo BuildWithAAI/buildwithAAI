@@ -25,10 +25,44 @@ export type NewsStudioId = (typeof NEWS_STUDIO_IDS)[number];
 export const HOME_STUDIO: NewsStudioId = 'newsroom';
 /** D11: the landscape outroEndScreen's studio; T6 asserts it has a `wideL` camera. */
 export const OUTRO_STUDIO: NewsStudioId = 'virtualset';
+/**
+ * Round D (owner decision 2026-11-29: colour, a newscaster room, Badger right next to Zoo at one desk): the news
+ * studios restyled to it. Default staging (a category's studio, the explainer's virtual set) lands only in these; any
+ * other studio is reached only through an explicit `news.staging` override, which raises `staging.notRestyled`, as
+ * does an outro end screen (OUTRO_STUDIO, a known exception: the newsroom has no end-screen camera yet).
+ */
+const restyled = new Set<NewsStudioId>(['newsroom']);
+export const RESTYLED_STUDIOS: ReadonlySet<NewsStudioId> = restyled;
+/**
+ * Tests only: run `fn` as if `ids` were the restyled studios, then restore the set. The ops desk and the virtual set
+ * keep their own rules (reached by override); the tests that prove those rules stage with round C's routing.
+ */
+export const withRestyledStudios = <T>(ids: readonly NewsStudioId[], fn: () => T): T => {
+	const saved = [...restyled];
+	const restore = () => {
+		restyled.clear();
+		for (const id of saved) restyled.add(id);
+	};
+	restyled.clear();
+	for (const id of ids) restyled.add(id);
+	let out: T;
+	try {
+		out = fn();
+	} catch (e) {
+		restore();
+		throw e;
+	}
+	if (out instanceof Promise) return out.finally(restore) as T;
+	restore();
+	return out;
+};
+/** The studio a default (not overridden) staging lands in: its own when restyled, else home. */
+export const onAirStudio = (s: NewsStudioId): NewsStudioId => (RESTYLED_STUDIOS.has(s) ? s : HOME_STUDIO);
 /** Which side of the frame Zoo stands on in each studio's Zoo singles (for staging.sideFlip); T6 checks it against the cameras. */
 export const ZOO_SINGLE_SIDE: Record<StudioId, Partial<Record<ShotName, 'left' | 'right'>>> = {
 	podcast: {zooR: 'right', zooL: 'left'},
-	newsroom: {zooR: 'left', zooL: 'left'},
+	// round D (owner 2026-11-29): Badger sits right next to Zoo, so the newsroom's Zoo single has him on the right
+	newsroom: {zooR: 'right', zooL: 'right'},
 	virtualset: {zooR: 'left', zooL: 'left'},
 	opsroom: {zooR: 'right', zooL: 'right'},
 };
@@ -166,6 +200,8 @@ export type SetFrame = {
 	 */
 	deskSigns: boolean;
 	frame: number; // global frame
+	/** The composition's frame rate (round D repair: the newsroom times its window lights on it, not on a constant). */
+	fps?: number;
 	/** News: this scene's card has started to enter (the ops desk darkens the monitor column beside it). */
 	cardUp?: boolean;
 	channelName: string | null;

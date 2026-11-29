@@ -229,6 +229,7 @@ the podcast set, the plan equals the pre-studio snapshots and the 173-frame pixe
 - One vertical grid for the three news studios (`studio/vertical.ts`): the header strip (tag + DEVELOPING) at y 204,
   the headline plate under it (y 300-494), the desk top at y ~1296 (desk front from y 1346, 70% of the height),
   the caption lane under the desk band (from y 1362 in the newsroom, 1397 at the ops desk and the virtual set, to 1536).
+  Round D changed the newsroom's numbers and the header row (see "Round D" below).
 - Cameras per studio: `short` (both hosts, S 1.47 since C2 repair 2, picture top right), `shortZoo` (Zoo's single, S 1.55: every
   headline without a card, its plate on top and the picture beside him), `board` (no hosts: every card scene and the
   full-frame intent; one full card {54, 300, 972, 820} with its source at y 1132), and the newsroom's `shortBadger`.
@@ -282,3 +283,76 @@ the podcast set, the plan equals the pre-studio snapshots and the 173-frame pixe
 - A landscape headline keeps the narrowest lower-third slot of its camera runs (`scenePlate`): no re-wrap on a cut.
 - `stories.fullFrame` (warning): a full-frame scene listed in a story would move the story's tag corner (L4).
 - The sign-off chip is sized to its text.
+
+## Round D: the coloured newsroom (owner decision 2026-11-29)
+
+The owner, after the round C demo: "So the background is very bland." Then: "I want color, I want a newscaster room like
+how News stations have. I want a desk with a broadcasting background. I want badger sitting right next to me. And we
+need to launch a pilot episode." The decision is recorded in `docs/PROJECT_INSTRUCTIONS.md` (it overrides the plain
+grey background and the "teal used sparingly" line for the news studios only) and in `docs/ART_GUIDE.md` CV2b and CV2c.
+
+Three code designs were drawn in the set lab (`dev/setlab`) and judged by three judges; design A, the "classic anchor
+desk", won 3 of 3. The newsroom (`studios/newsroom`) is now that design, with the judges' fixes:
+
+- **The room** (`set.tsx`, `skyline.ts`, `tokens.ts` D, colours from `graphics/newsPalette.ts`): a navy room; a video
+  wall with an invented city at dusk in flat bands (indigo, violet, a thin lilac band, a peach glow behind the heads);
+  a far row and a near row of generic blocks with amber windows, falling to a "valley" behind the pair so no outlined
+  edge stands near a face; a lighting truss with amber lamp lenses; the ON AIR sign centred above the pair (two-shots
+  only). Quiet motion: each lit window that switches does so every 3 to 5 s at its own phase (so a change happens
+  somewhere in the frame about every second), timed on the episode's own frame and fps, so nothing jumps at a cut.
+- **The story screens**: two framed screens on rods, one each side of the pair (landscape), one per Short camera. They
+  show the story picture (`backdrops/Backdrop.tsx`: an ice sky, a lilac ground, the hero). Round D repair: in the
+  two-shot the right screen shows the channel ident (a navy slate with the emblem, `spec.ts` IDENT_SCREEN), so the wide
+  shot never shows one picture twice; while a single's card is up, the screen behind it shows the same slate
+  (`spec.ts` cardScreens). The truss lamps are drawn after the screens, so a rod never crosses a lamp. The old grey far layer
+  is gone; the skyline is the far layer now. A picture change on a held shot sweeps each screen (`wipe.ts`).
+- **The seats and the desk**: Zoo's chair (cobalt shell, ice cushion behind his dark jacket) and Badger's taller seat
+  (cobalt shell, plum cushion behind his white head) side by side at one curved desk (indigo top, amber lip, a backlit
+  strip, a cobalt front; in a Short the desk front under the caption lane carries a second strip, an invented emblem
+  and a plum kick band, so the lower quarter of the phone frame is desk, not empty wall). Badger's ground point is
+  (345, -340) in both formats (was 1225 in landscape). No desk signs. Round D repair: the landscape desk front has a
+  recessed inset in each panel, the emblem on the centre panel, a plum kick band, and seams that meet the strip; the
+  channel name is the desk plate (`studio.ts` DESK_PLATE: emblem and name, bottom right, above the review badge) on
+  every desk camera, and the bottom-strap chip only on a full-frame card (one name a frame). In a Short it is the desk
+  mark; the desk top's shine ends higher there, so 4 px of indigo stand between it and the mark's cap line.
+- **Cameras** (`studio.ts` SHOTS, `spec.ts`; every change in SLOT_CHANGES): landscape `two` (S 1.0, the pair centred),
+  `zoo` (Zoo on the right, the dog just out of frame, cards and a story screen on his left; zooR, and lent for zooL:
+  the point camera is gone, since the dog sits where Zoo would point), `badger` (Badger on the left, Zoo just out of
+  frame, the card on his right). Vertical `short` (S 1.45, both hosts), `shortZoo` (S 1.43, Zoo on the right, his One
+  Fix card on his left, `V_ZOO_HOST_CARD`), `shortBadger` (S 1.5), `board`. A single never shows a sliver of the other
+  host (`checks.ts` seat rule). ZOO_SINGLE_SIDE.newsroom is right now, so the newsroom-to-virtual-set cut is the one
+  that flips Zoo's side (staging.sideFlip).
+- **The vertical frame**: every Short camera ends the desk top by y 1381 (`V_DESK_LINE`, was 1346) with the caption
+  lane 16 px under it (`{130, 1397, 820, 139}`, the same lane as the ops desk and the virtual set). In every news
+  studio the category tag and DEVELOPING now sit side by side in one header row (`V_TAG_ROW` maxW 972; no
+  `developingRight` slot), round C's open L4 finding.
+- **Furniture**: the newsroom uses the off-white "onDark" kit; the tag row and lower thirds sit on the cobalt desk front,
+  never on the light strip (contrast floors in `tests/studio-d.test.ts`).
+- **Desk cards on the Zoo single**: the card box ends on the desk top (578 px tall, from y 138). A sized desk card
+  stands on the desk line and is sized to its lines (round D repair: the round D build stretched a one-line card to
+  575 px to cover the screen behind it; now that screen shows the standby slate instead). When its rows do not fit at
+  `DESK_ROW_H`, they share the card's height (`perf/plan.ts` deskCardLayout) instead of running out onto the desk;
+  under `DESK_ROW_FLOOR` (54 px, 7 rows or more) validation warns `desk.rows`, since a wrapping bullet would fail at
+  render time. In a Short, a news desk card's bullets keep a 104 px pitch right under the title.
+
+Round C's open items fixed in round D:
+
+- **Card holds**: a host with the card up never holds one shot longer than `HOLD_MAX` (8 s), even while bullets keep
+  arriving, counting a shot that runs on over a scene cut (`studio/pacing.ts` capCardRuns, `carry`); where no sentence
+  boundary allows a cutaway, `pacing.cardHold` warns.
+- **No card pop after a cut**: a landscape card that would enter under `CUT_GAP` frames after a cut onto a new camera is
+  there on the cut frame instead (it glides in from frame 0; `perf/plan.ts`). Round D repair: a scene that opens on the
+  same camera while the scene before still had its card up (a card swap, the demo's s18 to s19) counts as a cut too
+  (`endsOnCard`). `cardHoldIssues` counts a shot carried over a scene cut, so a carried hold warns too.
+- **The channel chip** stays up until a card actually starts to enter (`furniture/rules.ts` cardBlocksChipAt).
+- **The plate-width test** pins literal widths per demo headline and plants a case (`tests/studio-c5.test.ts`).
+
+**The ops desk and the virtual set are not restyled.** They keep their round C look: grey sets, the ops desk's Badger at
+x 440 and the virtual set's Badger in his booth. Round D repair: default staging lands only in a restyled studio
+(`studio/types.ts` RESTYLED_STUDIOS, today the newsroom alone): every category's story, every segment and the explainer
+format play in the newsroom. The ops desk and the virtual set are reached only by an explicit `news.staging` override,
+which raises the warning `staging.notRestyled`. One known exception: the landscape end screen (`outroEndScreen`) still
+goes to the virtual set (R5, `OUTRO_STUDIO`), since the newsroom has no end-screen camera yet; it raises
+`staging.notRestyled` too. Their own rules still hold there, so the tests that prove them stage with round C's routing
+(`tests/helpers.ts` roundC); `tests/studio-d.test.ts` runs the seating check over every studio default staging can
+reach.

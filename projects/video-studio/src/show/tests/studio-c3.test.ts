@@ -25,7 +25,7 @@ import {revealStyle} from '../graphics/reveal.ts';
 import {WALLS} from '../studios/virtualset/walls.ts';
 import {EDGE_INSET, placeCity, placeCluster} from '../studios/virtualset/backdrops/neutralCity.ts';
 import {board, scene} from './fixtures/newsBoards.ts';
-import {fixture, mock} from './helpers.ts';
+import {fixture, mock, roundC} from './helpers.ts';
 
 const demo = () => fixture('news-studios-demo');
 const planOf = (sb: ShowStoryboard, format: 'landscape' | 'vertical', shortId: string | null) => {
@@ -48,7 +48,9 @@ const scamBoard = (): ShowStoryboard =>
 		categories: {'inc-a': 'company', 'inc-s': 'scam'},
 	});
 
-test('C3: the landscape Scam of the Week is a hosted beat on a Zoo single in its own studio, opened on the establishing camera', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C3: the landscape Scam of the Week is a hosted beat on a Zoo single in its own studio, opened on the establishing camera', () => roundC(() => {
 	const {staged, plan} = planOf(scamBoard(), 'landscape', null);
 	const k = idx(staged, 'sc');
 	const p = plan.scenes[k];
@@ -67,7 +69,7 @@ test('C3: the landscape Scam of the Week is a hosted beat on a Zoo single in its
 	assert.equal(v.plan.scenes[0].cam.id, 'board');
 	const pod = planOf({...scamBoard(), news: {...scamBoard().news, categories: undefined}}, 'landscape', null);
 	assert.equal(pod.plan.scenes[idx(pod.staged, 'sc')].cam.full, true);
-});
+}));
 
 test('C3: the scam rows land on their cue words (onScreen.cues); without cues they are spread as before', () => {
 	const words: TimelineWord[] = ['Scam', 'of', 'the', 'week.', 'A', 'message', 'offers', 'a', 'refund.', 'The', 'tell:', 'never', 'asked.', 'The', 'fix:', 'ignore', 'it.'].map((text, i) => ({text, startMs: i * 500, endMs: i * 500 + 400}));
@@ -259,7 +261,9 @@ test('C3: a headline keeps its plate on every frame of its scene, through every 
 	assert.equal(ops.slots('landscape', ops.camera('landscape', 'badgerC', {seg: 'headline', topic: 'hack', hasCard: false}))?.lowerThird, null);
 });
 
-test('C3 (L5): the virtual set channel mark gives way only where it is covered, so the episode shows it', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C3 (L5): the virtual set channel mark gives way only where it is covered, so the episode shows it', () => roundC(() => {
 	const sb = demo();
 	const {staged, plan} = planOf(sb, 'landscape', null);
 	const vs = STUDIO_SPECS.virtualset;
@@ -275,4 +279,4 @@ test('C3 (L5): the virtual set channel mark gives way only where it is covered, 
 	// third, so the episode never showed it); round C4: s12's explainer card ends above it, so it shows there too (was false)
 	assert.deepEqual([shown('s11'), shown('s12')], [true, true]);
 	assert.equal(markShown({news: false, placement: null, signs: [{x: 1404, y: 900, w: 420, h: 56}], blockers: [], format: 'landscape'}), false, 'podcast mode');
-});
+}));

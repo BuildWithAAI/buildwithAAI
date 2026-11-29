@@ -1,27 +1,30 @@
 /**
- * "The network desk": the studio in STAGE UNITS and its shot table (pure data).
+ * "The network desk", round D (owner decision 2026-11-29): the studio in STAGE UNITS and its shot table (pure data).
+ * The owner's words: "I want color, I want a newscaster room like how News stations have. I want a desk with a
+ * broadcasting background. I want badger sitting right next to me." Design A of round D ("classic anchor desk",
+ * judged the winner by all three judges), built into the engine with the judges' fixes.
  *
  * Stage units are the characters' world units, as in src/show/layout/stage.ts: Zoo's ground point is (0, 0), y grows
  * downward, Zoo is 900 units tall, and one camera transform (scale S, offset tx, ty) maps the whole stage to the
- * screen, so Zoo and Badger always share one scale. Zoo stands behind the desk as in the show (desk top at his lower
- * chest); Badger sits on his own taller seat, raised so the desk top meets his chest.
+ * screen, so Zoo and Badger always share one scale. Zoo and Badger sit side by side at ONE curved anchor desk: Badger's
+ * ground point is (345, -340), so his head is about 160 units right of Zoo's and his eyes about 90 units lower.
  *
- * The STORY WALL is the video wall behind the desk: flat panels in one slate frame. Landscape (the Short shows the
- * same picture as one tall panel, edge to edge: the hero on top, the anchors in front of its ground):
+ * The room, back to front (landscape):
  *
- *        Zoo's panel   |        STORY PANEL        |   Badger's panel        (the wall runs on past both ends)
+ *   FAR      the video wall: an invented city at dusk in flat bands (indigo, violet, lilac, a peach glow low behind
+ *            the heads), a paler far row and a darker near row of buildings with amber windows. The buildings fall to
+ *            a "valley" behind the pair, so nothing with an outline stands near a face (skyline.ts, checks.ts).
+ *   MIDDLE   the lighting truss under a dark ceiling, lamps with amber lenses, the ON AIR sign centred above the pair,
+ *            and TWO story screens on rods, one each side of the pair (they show the same story picture, so every
+ *            camera that shows a host also shows the story).
+ *   NEAR     the host's chair (cobalt shell, a light ice cushion behind his dark jacket, CV4b), the dog's taller seat
+ *            (cobalt shell, a dark plum cushion behind his white head, CV4a), and the curved desk (indigo top, amber
+ *            lip, cobalt front with a backlit strip, a plum kick band).
  *
- * The two anchors flank the story panel, so the picture that changes with the news sits in the middle of the two-shot
- * and is in frame in every single (right of Zoo, left of Badger). The story picture is ONE construction (backdrops/):
- * off-white sky, one horizon, a light ground band, a hero motif standing on the horizon in the story panel, and a far
- * layer of flat light-grey silhouettes that runs on behind the anchors. Only the picture changes with the story; the
- * frame, the panels, the horizon, the palette and the level of detail stay fixed.
- *
- * Contrast rules built into the layout (ART_GUIDE CV4):
- *   CV4b  the wall picture behind Zoo is off-white with far shapes no darker than L* 84, and his chair is silver;
- *   CV4c  mullions, the wall frame and the hero stay more than one head width from each head (checks.ts); the far
- *         layer is low contrast (12 L* from the sky) and still keeps 0.4 of a head width from each head box;
- *   CV4a  Badger keeps the darker chair back behind his white head; hero motifs stand on flat contact shadows.
+ * Singles: the dog sits right next to the host, so a single that showed one of them in the middle of the frame would
+ * cut the other in half. The host single puts Zoo at the right with the dog just out of frame (the card and the left
+ * story screen on his left); the dog single puts Badger at the left with Zoo just out of frame (the card and the
+ * right story screen on his right). No sliver of the other host is ever in frame (studio-newsroom.test.ts).
  */
 import type {Format} from '../../types.ts';
 import {BADGER_EYES, BADGER_HEAD, ZOO_EYES, ZOO_HEAD} from '../../layout/stage.ts';
@@ -30,19 +33,49 @@ export type Rect = {x: number; y: number; w: number; h: number};
 export type Camera = {S: number; tx: number; ty: number};
 
 export const DESK_TOP = -545;
+/** The desk top's depth at its ends; the front edge sags DESK_SAG lower at the centre line (a curved desk). */
 export const DESK_SLAB = 34;
+export const DESK_SAG = 16;
+/** The lowest point of the desk top's front edge (the centre line): what the lower third and the caption lane clear. */
+export const DESK_LIP = DESK_TOP + DESK_SLAB + DESK_SAG;
 /** Badger's ground point: the desk top meets him at his chest (as in the show's stage). */
 export const BADGER_Y = DESK_TOP + 205;
+/** Round D: Badger's seat right next to Zoo's (was 1225 in landscape, beyond the story panel). */
+export const BADGER_X = 345;
 
 /** Head boxes and eye lines (stage units, relative to each ground point): the show's own (layout/stage.ts). */
 export {BADGER_HEAD, ZOO_HEAD};
 export const ZOO_EYES_Y = ZOO_EYES.y;
 export const BADGER_EYES_Y = BADGER_EYES.y;
 
-/** Half width of a mullion (the slate bar between two panels). */
-export const MULLION = 7;
-/** The far layer keeps this share of a head width away from each head box (its own, stricter rule; checks.ts). */
+/** The pair's centre line (half way between Zoo's head and Badger's) and the desk's. */
+export const AXIS = 170;
+/** Half the curved desk's span: its front edge sags DESK_SAG at AXIS and DESK_SAG * (1 - u^2) at u = (x - AXIS) / DESK_HALF. */
+export const DESK_HALF = 1300;
+/** The desk's front edge (the lip): stage y at stage x, lowest at the pair's centre line. */
+export const lipY = (x: number): number => {
+	const u = (x - AXIS) / DESK_HALF;
+	return DESK_TOP + DESK_SLAB + DESK_SAG * (1 - u * u);
+};
+/** The backlit strip just under the lip (stage units below the lip): an outer lilac step and an ice core. */
+export const STRIP = {dy: 10, h: 20} as const;
+/**
+ * The flat ice reflection along the desk top's back edge (stage units below DESK_TOP). In a Short it ends higher, so at
+ * least 4 px of indigo separate it from the channel mark's cap line (review:standards r1: the cap line merged into it).
+ */
+export const TOP_SHINE: Record<Format, {dy: number; h: number}> = {landscape: {dy: 6, h: 6}, vertical: {dy: 2, h: 3}};
+/**
+ * Round D repair (review:art r1, "the desk front carries no show name"): the landscape desk plate, screen px: the
+ * invented emblem and the channel name on an indigo plate on the desk front, right of the caption lane and above the
+ * review badge, the same place on every desk camera (the bottom-strap chip stays for full-frame cards only).
+ */
+export const DESK_PLATE = {x: 1476, y: 790, w: 348, h: 72} as const;
+/** Half width of a video-wall seam (a thin near-black bar between two wall tiles). */
+export const MULLION = 2;
+/** The skyline keeps this share of a head width away from each head box (checks.ts; what a chair hides does not count). */
 export const FAR_CLEAR = 0.4;
+/** The story screens' bezel (stage units). */
+export const BEZEL = 14;
 
 export type Cell = {
 	/** Left edge and width of the cell the hero motif is drawn in (stage units). */
@@ -54,105 +87,68 @@ export type Cell = {
 	k: number;
 };
 
-/** A free strip beside an anchor where far-layer shapes may stand: centre x and usable width. */
-export type Column = {cx: number; w: number};
-/** A panel beside the story panel: its inner edges, the two free columns and the bottom of its free top band. */
-export type SidePanel = {x0: number; x1: number; left: Column; right: Column; band: number};
+export type Chair = Rect & {r: number};
 
 export type StudioSpec = {
 	badgerX: number;
-	/** Picture area of the wall (inside the frame). Its bottom is hidden by the desk. */
+	/** The video wall's picture area (the skyline), stage units. Its bottom is hidden by the desk. */
 	wall: Rect;
-	frame: number; // thickness of the wall's outer frame
-	/** x of each mullion centre. */
+	/** x of each wall seam (none may stand in a face's clear zone, checks.ts). */
 	mullions: number[];
-	/** Landscape: the story panel's inner edges and the panels beside it (Zoo's, Badger's). */
-	story: {x0: number; x1: number} | null;
-	sides: SidePanel[];
-	zooChair: Rect & {r: number};
-	badgerChair: Rect & {r: number};
-	desk: {x0: number; x1: number; joints: number[]};
-	/** Desk-front signs of the two-shot (landscape): the channel-name plaque and the two name supers. */
-	signs: {y: number; plaque: {x: number; h: number}; names: {zoo: number; badger: number; h: number}} | null;
-	/** The ON AIR sign on the wall frame: centre x, top y, height. */
+	/** The story screens (picture area inside the bezel), stage units. */
+	monitors: Rect[];
+	zooChair: Chair;
+	badgerChair: Chair;
+	/** The curved desk: its ends (stage x). */
+	desk: {x0: number; x1: number};
+	/** The ON AIR sign: centre x, top y, height (stage); null: not in this camera. */
 	onAir: {x: number; y: number; h: number} | null;
-	/** Vertical (C2 repair): where each mullion ends (stage y); null or absent: at the wall's bottom. */
-	mullionEnds?: ReadonlyArray<number | null>;
-	/** Vertical (C2 repair): the light rail over the wall: its stage y and the lamps' stage x. */
-	lamps?: {y: number; xs: number[]};
+	/** The lighting truss: the stage y of its lower rail and the lamps' stage x. */
+	lamps: {y: number; xs: number[]};
+	/** Desk signs: none since round D (the channel mark is the bottom-strap chip in landscape, the desk mark in a Short). */
+	signs: null;
 };
 
-const WALL_TOP = -1062;
-/** The horizon of the landscape picture: 55 units of ground band show above the desk top. */
-const HORIZON = -600;
-/** Centre axis of the story panel (and of the two-shot). */
-export const AXIS = 585;
-const M1 = 240;
-const M2 = 2 * AXIS - M1; // 930
-const SIDE = 580; // width of a side panel, mullion centre to mullion centre
-const BADGER_X = 1225;
-/** Half width of Badger's chair: 356 wide (the show's is 300), so its straight shadow band starts well right of his dark ear tip. */
-const CHAIR = 178;
+const CHAIRS = {
+	zoo: {x: -170, y: -770, w: 340, h: DESK_TOP + 4 - -770, r: 48},
+	// 60 units taller than Zoo's: its plum cushion stands behind Badger's white head (CV4a), which is lower than Zoo's
+	badger: {x: BADGER_X - 120, y: -830, w: 240, h: DESK_TOP + 4 - -830, r: 48},
+} as const;
 
-const zooExcl = ZOO_HEAD.w * FAR_CLEAR;
-/** Scale of the two-shot and the stage x of its left and right frame edges (the story panel is centred in it). */
-const TWO_S = 1.1;
-const TWO_LEFT = AXIS - 960 / TWO_S;
-const TWO_RIGHT = AXIS + 960 / TWO_S;
-/** Right limit of Zoo's left column: clear of his head and 12 units clear of his chair (its left edge is x -175). */
-const ZOO_LEFT_LIMIT = Math.min(ZOO_HEAD.x - zooExcl - 8, -175 - 12);
+/** The two landscape story screens, mirrored about the pair's centre line, each clear of the nearer head's zone. */
+const MONITOR_W = 300;
+const MONITOR_H = 230;
+const MONITOR_Y = -905;
+const M_RIGHT = 640;
 
 export const STUDIO: Record<Format, StudioSpec> = {
 	landscape: {
 		badgerX: BADGER_X,
-		wall: {x: M1 - 3 * SIDE, y: WALL_TOP, w: M2 - M1 + 6 * SIDE, h: 560},
-		frame: 30,
-		mullions: [M1 - 2 * SIDE, M1 - SIDE, M1, M2, M2 + SIDE, M2 + 2 * SIDE],
-		story: {x0: M1 + MULLION, x1: M2 - MULLION},
-		sides: [
-			// Zoo's panel: columns left and right of his head (0.4 of a head width clear), the band above it. The left
-			// column is the part the two-shot shows (the panel runs on past the frame's left edge), 12 units clear of
-			// his chair.
-			{
-				x0: M1 - SIDE + MULLION,
-				x1: M1 - MULLION,
-				left: {cx: (TWO_LEFT + 6 + ZOO_LEFT_LIMIT) / 2, w: ZOO_LEFT_LIMIT - (TWO_LEFT + 6)},
-				right: {cx: (ZOO_HEAD.x + ZOO_HEAD.w + zooExcl + M1 - MULLION) / 2, w: M1 - MULLION - (ZOO_HEAD.x + ZOO_HEAD.w + zooExcl) - 16},
-				band: ZOO_HEAD.y - zooExcl - 4,
-			},
-			// Badger's panel: columns left and right of his chair, the band above the chair. The right column is the
-			// narrow strip the two-shot shows between the chair and the frame's right edge.
-			{
-				x0: M2 + MULLION,
-				x1: M2 + SIDE - MULLION,
-				left: {cx: (M2 + MULLION + BADGER_X - CHAIR) / 2, w: BADGER_X - CHAIR - (M2 + MULLION) - 16},
-				right: {cx: (BADGER_X + CHAIR + 6 + TWO_RIGHT - 6) / 2, w: TWO_RIGHT - 6 - (BADGER_X + CHAIR + 6)},
-				band: -908,
-			},
+		wall: {x: -1300, y: -1150, w: 2940, h: 640},
+		mullions: [],
+		monitors: [
+			{x: 2 * AXIS - M_RIGHT - MONITOR_W, y: MONITOR_Y, w: MONITOR_W, h: MONITOR_H},
+			{x: M_RIGHT, y: MONITOR_Y, w: MONITOR_W, h: MONITOR_H},
 		],
-		zooChair: {x: -175, y: -770, w: 350, h: 260, r: 48},
-		badgerChair: {x: BADGER_X - CHAIR, y: -900, w: 2 * CHAIR, h: 390, r: 70},
-		desk: {x0: -1900, x1: 3100, joints: [M1 - 2 * SIDE, M1 - SIDE, M1, M2, M2 + SIDE, M2 + 2 * SIDE]},
-		signs: {y: DESK_TOP + DESK_SLAB + 33, plaque: {x: AXIS, h: 76}, names: {zoo: -9, badger: BADGER_X - 4, h: 58}},
-		onAir: {x: AXIS, y: WALL_TOP - 68, h: 62},
+		zooChair: CHAIRS.zoo,
+		badgerChair: CHAIRS.badger,
+		desk: {x0: AXIS - DESK_HALF, x1: AXIS + DESK_HALF},
+		onAir: {x: AXIS, y: -1138, h: 50},
+		lamps: {y: -1170, xs: [-1060, -830, -150, 490, 1170, 1400]},
+		signs: null,
 	},
 	vertical: {
-		badgerX: 380,
-		// one tall picture, edge to edge and up past the top of the frame (at S 1.1 an anchor's clear zone reaches the
-		// frame's right edge, so no side bar fits); the hero's cell follows the camera (heroCell)
-		wall: {x: -900, y: -1900, w: 2200, h: 1400},
-		frame: 30,
+		badgerX: BADGER_X,
+		// one tall wall up past the top of every Short frame; each camera adds its own screen, sign and lamps (studioOf)
+		wall: {x: -1300, y: -2400, w: 2940, h: 1890},
 		mullions: [],
-		story: null,
-		sides: [],
-		zooChair: {x: -175, y: -770, w: 350, h: 260, r: 48},
-		badgerChair: {x: 380 - CHAIR, y: -900, w: 2 * CHAIR, h: 390, r: 70},
-		// C2 repair 2: the front's joints outside the caption lane in every Short camera (were -192, 168, 528: a joint ran
-		// down from under the caption box)
-		desk: {x0: -1300, x1: 1700, joints: [-560, 660]},
+		monitors: [],
+		zooChair: CHAIRS.zoo,
+		badgerChair: CHAIRS.badger,
+		desk: {x0: AXIS - DESK_HALF, x1: AXIS + DESK_HALF},
+		onAir: null,
+		lamps: {y: -2400, xs: []},
 		signs: null,
-		// C2: the two-shot's ON AIR sign, on the wall left of the picture, above Zoo's clear zone (screen x 72-288, y 470)
-		onAir: {x: (180 - 174) / 1.3, y: (470 - (1300 - DESK_TOP * 1.3)) / 1.3, h: 48},
 	},
 };
 
@@ -160,124 +156,101 @@ export const STUDIO: Record<Format, StudioSpec> = {
 export const camAt = (S: number, stage: {x: number; y: number}, screen: {x: number; y: number}): Camera => ({S, tx: screen.x - stage.x * S, ty: screen.y - stage.y * S});
 
 export type Cast = 'zoo' | 'badger';
-export type ShotName = 'two' | 'zoo' | 'point' | 'badger' | 'short' | 'shortZoo' | 'shortBadger' | 'board';
+export type ShotName = 'two' | 'zoo' | 'badger' | 'short' | 'shortZoo' | 'shortBadger' | 'board';
 export type Shot = {
 	format: Format;
 	camera: Camera;
 	cast: Cast[];
-	/** Two-shot dressing: the ON AIR sign and the light rail (a single would crop them). */
+	/** Two-shot dressing: the ON AIR sign. */
 	dressing: boolean;
 	/** The lower third of this shot: 'full' (tabs, headline, source), 'tags' (the tab row only), or none. */
 	strap: 'full' | 'tags' | null;
-	/** Vertical: where the hero stands on screen (centre x, horizon y) and its on-screen scale (k x S). */
-	hero?: {x: number; y: number; scale: number};
 	/**
-	 * Vertical (C2 repair), screen px: the newsroom's windows and lamps in every Short camera (board A): the mullions
-	 * (centre x; y1 where one stops above a face's clear zone), the ON AIR sign (centre x, top y, height) and the lamps
-	 * of the light rail over the top edge.
+	 * Vertical, screen px: this camera's story screen(s), its ON AIR sign (two-shot only) and the lamps of the truss
+	 * along the frame's top (y V_RAIL_Y). Landscape cameras see the one landscape room (STUDIO.landscape).
 	 */
-	wallV?: {mullions: Array<{x: number; y1?: number}>; onAir: {x: number; y: number; h: number}; lamps: number[]};
+	wallV?: {monitors: Rect[]; onAir: {x: number; y: number; h: number} | null; lamps: number[]};
 };
 
-const L = STUDIO.landscape;
-const V = STUDIO.vertical;
+/** The vertical truss's lower rail (screen y): its lamps hang to about y 120, clear of the header strip at 204. */
+export const V_RAIL_Y = 60;
+const V_LAMPS = [150, 400, 680, 930];
 
 /**
- * The shot table of this look. Outlines are 3.5 x S px on screen: S 1.1-1.5 gives 3.9-5.3 px (SL5).
+ * The shot table. Outlines are 3.5 x S px on screen: S 1.0-1.5 gives 3.5-5.25 px (SL5).
  *
- *   landscape  two     both anchors, the story panel between them, the wall frame, light rail and ON AIR sign on top;
- *                      three panels fill the width exactly (the outer mullions are off screen)
- *              zoo     Zoo's single: Zoo on the left third, the story panel large on the right
- *              point   Zoo further left, pointing at a story board that takes over the story panel
- *              badger  Badger's reaction single: Badger on the right third, the story panel on the left
- *              (the outro uses `two` with the end-screen cards over the story panel; a full-frame graphic has no set)
- *   vertical   short        both anchors at the desk (desk top y 1300, the front from y 1344), Zoo on the left; the
- *                           hero right of Zoo's clear zone, above Badger's, under the kicker's place
- *              shortZoo     Zoo's single, larger: the headline plate across the top, the hero beside him on the right
- *              shortBadger  Badger's single, left; the hero above and right of him
- *              board        no hosts: the wall as one large picture over the empty desk; every card of a Short sits
- *                           over it (C2: one full-card treatment), after the picture is held (D20)
- * A single's camera is a separate angle, as in the show: the other anchor and his chair are not drawn.
- * Every landscape shot keeps the desk slab above y 732, so the lower third (top 738-767) never crosses the desk edge.
- * Every vertical shot ends the desk slab by y 1346 (studio/vertical.ts V_DESK_LINE), over the caption lane.
+ *   landscape  two          both anchors at the desk (S 1.0, the pair's centre line at x 960), both story screens,
+ *                           the truss, the lamps and the ON AIR sign
+ *              zoo          Zoo's single: Zoo on the right (head x 1483-1704), the dog just out of frame (his seat
+ *                           starts at x 1935); the left story screen and the card on Zoo's left
+ *              badger       Badger's single: Badger on the left (head x 108-371), Zoo just out of frame (his chair ends
+ *                           at x 0); the right story screen and the card on Badger's right
+ *   vertical   short        both anchors (S 1.45, Zoo's shoulder 80 px in from the left edge); the story screen in the
+ *                           corner both faces' clear zones leave (top right); the ON AIR sign top left
+ *              shortZoo     Zoo's single for a headline: Zoo on the right under the headline plate, the dog out of
+ *                           frame, the story screen on his left
+ *              shortBadger  Badger's single: Badger on the left, Zoo out of frame, the story screen on his right
+ *              board        no hosts: one large story screen over the empty desk; every card of a Short sits over it
+ * Every landscape shot keeps the desk's front edge above the tag-row home (y 784). Every vertical shot ends the desk top
+ * by y 1381 (studio/vertical.ts V_DESK_LINE); the caption lane starts 16 px under it, and the desk front fills the
+ * frame below the lane with the backlit strip and the desk emblem.
  */
 export const SHOTS: Record<ShotName, Shot> = {
-	two: {format: 'landscape', camera: camAt(TWO_S, {x: AXIS, y: ZOO_EYES_Y}, {x: 960, y: 396}), cast: ['zoo', 'badger'], dressing: true, strap: 'full'},
-	zoo: {format: 'landscape', camera: camAt(1.4, {x: 0, y: ZOO_EYES_Y}, {x: 430, y: 305}), cast: ['zoo'], dressing: false, strap: 'full'},
-	point: {format: 'landscape', camera: camAt(1.4, {x: 0, y: ZOO_EYES_Y}, {x: 258, y: 305}), cast: ['zoo'], dressing: false, strap: 'full'},
-	badger: {format: 'landscape', camera: camAt(1.4, {x: L.badgerX, y: BADGER_Y + BADGER_EYES_Y}, {x: 1360, y: 436}), cast: ['badger'], dressing: false, strap: 'full'},
-	// round C2: the Shorts redesign (spec.ts SLOT_CHANGES); stage (0, DESK_TOP) is Zoo's desk point
-	// C2 repair 2: the hosts 1.4x the round-3 size (Zoo's head 232 px; was S 1.3, 205 px), desk top 1296 (slab ends 1346)
+	two: {format: 'landscape', camera: camAt(1.0, {x: AXIS, y: ZOO_EYES_Y}, {x: 960, y: 393.5}), cast: ['zoo', 'badger'], dressing: true, strap: 'full'},
+	zoo: {format: 'landscape', camera: {S: 1.4, tx: 1606, ty: 1434}, cast: ['zoo'], dressing: false, strap: 'full'},
+	badger: {format: 'landscape', camera: {S: 1.4, tx: -238, ty: 1434}, cast: ['badger'], dressing: false, strap: 'full'},
 	short: {
 		format: 'vertical',
-		camera: camAt(1.47, {x: 0, y: DESK_TOP}, {x: 200, y: 1296}),
+		camera: {S: 1.45, tx: 293.5, ty: 2098},
 		cast: ['zoo', 'badger'],
 		dressing: true,
 		strap: null,
-		// the picture in the one corner both clear zones leave: right of Zoo's (x 535), above Badger's (y 664)
-		hero: {x: 782, y: 650, scale: 0.86},
-		// one mullion at the right edge, stopping above Badger's clear zone; ON AIR over Zoo's zone (it starts at y 541)
-		wallV: {mullions: [{x: 1040, y1: 640}], onAir: {x: 180, y: 470, h: 48}, lamps: [150, 400, 700, 950]},
+		wallV: {monitors: [{x: 650, y: 400, w: 370, h: 250}], onAir: {x: 160, y: 440, h: 48}, lamps: V_LAMPS},
 	},
-	// C2 repair 2: Zoo's single at S 1.55 (head 245 px; was 1.45), desk top 1293 (slab ends 1346): his clear zone starts at y 496, under the plate (ends 494)
 	shortZoo: {
 		format: 'vertical',
-		camera: camAt(1.55, {x: 0, y: DESK_TOP}, {x: 200, y: 1293}),
+		camera: {S: 1.43, tx: 762, ty: 2011},
 		cast: ['zoo'],
 		dressing: false,
 		strap: 'full',
-		hero: {x: 795, y: 1080, scale: 0.84},
-		// the right-hand mullion; ON AIR at the right between the plate (ends 494) and the picture, clear of Zoo's zone
-		wallV: {mullions: [{x: 1040}], onAir: {x: 880, y: 512, h: 44}, lamps: [150, 400, 700, 950]},
+		wallV: {monitors: [{x: 64, y: 560, w: 316, h: 380}], onAir: null, lamps: V_LAMPS},
 	},
-	// C2 repair: Badger in the middle (head centre x 540), the picture above him (round C2 had him left, x 207, with
-	// the picture top right and the right half of the frame empty)
 	shortBadger: {
 		format: 'vertical',
-		camera: camAt(1.5, {x: V.badgerX, y: DESK_TOP}, {x: 546, y: 1295}),
+		camera: {S: 1.5, tx: -255, ty: 2123.5},
 		cast: ['badger'],
 		dressing: false,
 		strap: 'tags',
-		hero: {x: 610, y: 612, scale: 0.86},
-		// both mullions outside his clear zone (x 117-963); ON AIR top left, beside the picture
-		wallV: {mullions: [{x: 60}, {x: 1020}], onAir: {x: 190, y: 316, h: 44}, lamps: [150, 400, 700, 950]},
+		wallV: {monitors: [{x: 704, y: 380, w: 316, h: 470}], onAir: null, lamps: V_LAMPS},
 	},
 	board: {
 		format: 'vertical',
-		camera: camAt(1.3, {x: 0, y: DESK_TOP}, {x: 174, y: 1300}),
+		camera: {S: 1.3, tx: 319, ty: 2024.5},
 		cast: [],
 		dressing: false,
 		strap: null,
-		hero: {x: 540, y: 1010, scale: 1.45},
-		// two mullions frame the picture; ON AIR under a card's source line, over the wall's ground (x 750-917)
-		wallV: {mullions: [{x: 80}, {x: 1000}], onAir: {x: 833, y: 1196, h: 48}, lamps: [150, 400, 700, 950]},
+		wallV: {monitors: [{x: 64, y: 312, w: 952, h: 850}], onAir: null, lamps: V_LAMPS},
 	},
 };
 
 /** Width of a hero drawing's cell in its own units (heroes are drawn in x 0-590, y 0 = the horizon). */
 export const CELL_W = 590;
+/** The hero box inside its cell (cell units): checks.ts uses it; the drawings stay inside it. */
+export const HERO_BOX = {x: 20, w: 550, top: 400, h: 410} as const;
 
-/** The hero's cell in a shot: the story panel in landscape; in a Short it follows the camera. */
-export const heroCell = (shot: Shot): Cell => {
-	if (shot.format === 'landscape' || !shot.hero) {
-		const k = 1.05;
-		return {x: AXIS - (CELL_W * k) / 2, w: CELL_W * k, horizon: HORIZON, k};
-	}
-	const {S, tx, ty} = shot.camera;
-	const k = shot.hero.scale / S;
+/** The hero's cell inside one story screen: centred, standing on a horizon 16% above the screen's bottom. */
+export const heroCellIn = (m: Rect): Cell => {
+	const k = Math.min((m.w * 0.9) / CELL_W, (m.h * 0.74) / HERO_BOX.top);
 	const w = CELL_W * k;
-	return {x: (shot.hero.x - tx) / S - w / 2, w, horizon: (shot.hero.y - ty) / S, k};
+	return {x: m.x + (m.w - w) / 2, w, horizon: m.y + m.h * 0.84, k};
 };
 
 export const toScreen = (c: Camera, p: {x: number; y: number}) => ({x: c.tx + p.x * c.S, y: c.ty + p.y * c.S});
 export const rectToScreen = (c: Camera, r: Rect): Rect => ({x: c.tx + r.x * c.S, y: c.ty + r.y * c.S, w: r.w * c.S, h: r.h * c.S});
 
-/** The light rail's screen y in a Short (its lamps hang to about y 130, clear of the header strip at 204). */
-const V_RAIL_Y = 36;
-
 /**
- * The studio as one camera sees it: the landscape studio as is; a Short's wall with that camera's mullions, ON AIR sign
- * and lamps (Shot.wallV), converted from screen px to stage units.
+ * The studio as one camera sees it: the landscape room as is; a Short's wall with that camera's story screen, ON AIR
+ * sign and truss (Shot.wallV), converted from screen px to stage units.
  */
 export const studioOf = (format: Format, shot: ShotName): StudioSpec => {
 	const base = STUDIO[format];
@@ -288,9 +261,11 @@ export const studioOf = (format: Format, shot: ShotName): StudioSpec => {
 	const sy = (y: number) => (y - ty) / S;
 	return {
 		...base,
-		mullions: v.mullions.map((m) => sx(m.x)),
-		mullionEnds: v.mullions.map((m) => (m.y1 === undefined ? null : sy(m.y1))),
-		onAir: {x: sx(v.onAir.x), y: sy(v.onAir.y), h: v.onAir.h / S},
+		monitors: v.monitors.map((m) => ({x: sx(m.x), y: sy(m.y), w: m.w / S, h: m.h / S})),
+		onAir: v.onAir ? {x: sx(v.onAir.x), y: sy(v.onAir.y), h: v.onAir.h / S} : null,
 		lamps: {y: sy(V_RAIL_Y), xs: v.lamps.map(sx)},
 	};
 };
+
+/** The hero cells of one camera: one per story screen it sees. */
+export const heroCells = (format: Format, shot: ShotName): Cell[] => studioOf(format, shot).monitors.map(heroCellIn);

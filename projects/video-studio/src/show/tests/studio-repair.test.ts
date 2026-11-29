@@ -20,7 +20,7 @@ import {developingSite, placementAt, placementBoxes, signsClear, tagRowBox, tagS
 import {plateBoxes} from '../studios/opsroom/spec.ts';
 import {REVIEW_NEWS} from '../layout/boxes.ts';
 import {board, planNews, scene, weeklyLike} from './fixtures/newsBoards.ts';
-import {fixture, mock} from './helpers.ts';
+import {fixture, mock, roundC} from './helpers.ts';
 
 const sceneOf = (p: ReturnType<typeof planNews>, id: string) => p.scenes[p.spans.findIndex((s) => s.id === id)];
 const kOf = (p: ReturnType<typeof planNews>, id: string) => p.spans.findIndex((s) => s.id === id);
@@ -75,24 +75,30 @@ test('repair: an explainer\'s card comes with its first node (no empty slots), a
 	assert.deepEqual(newsReveals(r, {seg: 'desk', cam: anchor, k: 3, format: 'landscape', durationInFrames: 300}), r);
 });
 
-test('repair: a studio change that jumps Zoo across the frame opens on the establishing camera while the picture holds', () => {
-	// rundown desk in the newsroom (Zoo single on the left), then a rekt incident headline at the ops desk (Zoo right)
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('repair: a studio change that jumps Zoo across the frame opens on the establishing camera while the picture holds', () => roundC(() => {
+	// round D (owner decision 2026-11-29): the newsroom's Zoo single has Zoo on the RIGHT (the dog sits on his right),
+	// as the ops desk's anchor does, so the jump is newsroom -> virtual set now (was newsroom -> ops desk)
+	// rundown desk in the newsroom (Zoo single on the right), then a rekt incident headline in the virtual set (Zoo left)
 	const sb = board([scene('s01', 'coldOpen'), scene('s02', 'desk'), scene('h', 'headline', {rekt: {usd: 1200000, source: 'a'}}), scene('d', 'desk')], {
 		format: 'weekly-roundup',
 		incidentIds: ['inc-a'],
 		stories: [{incidentId: 'inc-a', sceneIds: ['h', 'd']}],
 		categories: {'inc-a': 'hack'},
+		staging: {'inc-a': {studio: 'virtualset'}},
 	});
 	const p = planNews(sb, {def: 150});
 	const k = kOf(p, 'h');
-	assert.deepEqual([sceneOf(p, 's02').cam.studio, sceneOf(p, 's02').cam.id, p.scenes[k].cam.studio, p.scenes[k].cam.id], ['newsroom', 'zoo', 'opsroom', 'anchor']);
+	assert.deepEqual([sceneOf(p, 's02').cam.studio, sceneOf(p, 's02').cam.id, p.scenes[k].cam.studio], ['newsroom', 'zoo', 'virtualset']);
 	const o = openingCam(p, k);
 	assert.ok(o);
-	assert.deepEqual([o.cam.studio, o.cam.id, o.cam.cast.length, o.until], ['opsroom', 'wide', 2, 36]);
-	// no jump, no opening: the virtual set's anchor keeps Zoo on the left, as the newsroom's Zoo single does
-	const vs = planNews({...sb, news: {...sb.news, staging: {'inc-a': {studio: 'virtualset'}}}} as ShowStoryboard, {def: 150});
-	assert.equal(openingCam(vs, k), null);
-});
+	assert.deepEqual([o.cam.studio, o.cam.cast.length, o.until], ['virtualset', 2, 36]);
+	// no jump, no opening: the ops desk's anchor keeps Zoo on the right, as the newsroom's Zoo single does now
+	const ops = planNews({...sb, news: {...sb.news, staging: {}}} as ShowStoryboard, {def: 150});
+	assert.deepEqual([ops.scenes[k].cam.studio, ops.scenes[k].cam.id], ['opsroom', 'anchor']);
+	assert.equal(openingCam(ops, k), null);
+}));
 
 test('repair: the sign-off (a desk scene with only a button) draws its button in news mode, never in podcast mode', () => {
 	const cta = scene('cta', 'desk', {type: 'cta', onScreen: {button: 'Subscribe'}} as Partial<ShowScene>);

@@ -24,7 +24,7 @@ import {SEGMENT_BOXES, type SegmentBoxes} from '../../layout/boxes.ts';
 import {BADGER_EYES, ZOO_EYES} from '../../layout/stage.ts';
 import {camWhere, lowerThirdEnvelope, slotItems, tokenLightness, type Labeled} from '../../studio/checks.ts';
 import type {CameraCtx, CameraSlots, CameraSpec, GraphicSide, StudioSpec, TopicId} from '../../studio/types.ts';
-import {V_DEVELOPING, V_LANE, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
+import {V_LANE_D, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
 import {CHANNEL_BUG, TOPIC_IDS} from '../../studio/types.ts';
 import {BADGER_Y, BEZEL, CAMS, clearZone, DESK_TOP, HERO, headsOnScreen, PLATE, rectToScreen, type Cam, type Layout} from './studio.ts';
 import {C} from './tokens.ts';
@@ -238,7 +238,7 @@ export const HOME_ROW = {x: 1824, y: 784, maxW: 880, align: 'right'} as const;
 /** The news caption lanes: landscape §6.3's lane over the console; vertical the show's own band (it lies on the console). */
 // C2 repair 2: a Short's lane starts 16 px under the console's slate lip (it ends by 1381), as the virtual set's
 // (139 px holds two caption lines at the 44 px floor)
-export const CAPTION_LANE: Record<Format, Box> = {landscape: {x: 460, y: 876, w: 1000, h: 144}, vertical: {x: V_LANE.x, y: 1397, w: V_LANE.w, h: 1536 - 1397}};
+export const CAPTION_LANE: Record<Format, Box> = {landscape: {x: 460, y: 876, w: 1000, h: 144}, vertical: V_LANE_D};
 
 const LANE_L = CAPTION_LANE.landscape;
 const LANE_V = CAPTION_LANE.vertical;
@@ -268,10 +268,10 @@ const SLOTS: Record<OpsCamId | 'fullL' | 'fullV', CameraSlots> = {
 		segmentTag: {x: 1200, y: 54, maxW: 624},
 		captions: LANE_L,
 	},
-	short: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	short: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
 	// C2 repair: the plate 12 px inside the rail (y 304-526), 16 px clear of the light screen and of DEVELOPING
-	shortZoo: {lowerThird: {...V_LOWER_THIRD, y: 316}, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
-	board: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	shortZoo: {lowerThird: {...V_LOWER_THIRD, y: 316}, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	board: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
 	fullL: {
 		lowerThird: null,
 		tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'},
@@ -282,9 +282,10 @@ const SLOTS: Record<OpsCamId | 'fullL' | 'fullV', CameraSlots> = {
 	},
 	fullV: {
 		lowerThird: null,
-		tagRow: {x: 54, y: 204, maxW: 500, align: 'left'},
-		tagRowCaptioned: {x: 54, y: 204, maxW: 500, align: 'left'},
-		developingRight: {right: 1026, y: 204, maxW: 440},
+		// round D (owner 2026-11-29 decision round): the tag and DEVELOPING on one row (L4), as every Short camera
+		tagRow: V_TAG_ROW,
+		tagRowCaptioned: V_TAG_ROW,
+		developingRight: null,
 		segmentTag: {x: 54, y: 204, maxW: 500},
 		captions: LANE_V,
 	},

@@ -22,7 +22,7 @@ import type {CameraSpec, SceneStaging, SetFrame, Staged} from '../studio/types';
 import {STUDIO_SPECS} from '../studio/registry';
 import {STUDIO_LAYERS} from '../studio/layers';
 import {StudioStage} from '../studio/StudioStage';
-import {deskSignsShown, markShown, placementAt} from '../furniture/rules';
+import {channelMarkUp, deskSignsShown, markShown, placementAt} from '../furniture/rules';
 import {stageBackdrop} from '../studio/wipe';
 import {ChannelBug} from '../furniture/ChannelBug';
 
@@ -100,6 +100,7 @@ export const SceneStage: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 		onAir: g >= ctx.plan.onAirFrom,
 		deskSigns: deskSignsUp(ctx, shotCam, cardShown),
 		frame: g,
+		fps: ctx.plan.fps,
 		cardUp: news && cardShown && sp.hasCard && ctx.seg !== 'coldOpen' && local >= (cardStatic(ctx.plan, ctx.k, ctx.segmentStart) ? 0 : sp.reveals.card),
 		channelName: ctx.channelName,
 		lang: ctx.lang,
@@ -108,7 +109,17 @@ export const SceneStage: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 	// (the scene's cards are drawn in its own camera's boxes, so those block it on every run too)
 	const bug = news ? (STUDIO_SPECS[shotCam.studio].channelBug?.(ctx.format, shotCam) ?? null) : null;
 	const lane = ctx.captions ? STUDIO_SPECS[shotCam.studio].captionBand(ctx.format, shotCam) : null;
-	const bugUp = !!bug && !!ctx.channelName && markShown({news, placement: scenePlacement(ctx), signs: [bug], blockers: [...signBlockers(ctx, shotCam, cardShown, true).blockers, ...signBlockers(ctx, ctx.cam, cardShown, true).blockers, ...(lane ? [lane] : [])], format: ctx.format});
+	// round D: the scene's card blocks the chip only once it starts to enter (furniture/rules.ts channelMarkUp)
+	const bugUp = channelMarkUp({
+		news,
+		placement: scenePlacement(ctx),
+		bug,
+		channelName: ctx.channelName,
+		lane,
+		format: ctx.format,
+		card: {cardShown, isStatic: cardStatic(ctx.plan, ctx.k, ctx.segmentStart), enterAt: sp.reveals.card, local},
+		blockers: (cardIn) => [...signBlockers(ctx, shotCam, cardIn, true).blockers, ...signBlockers(ctx, ctx.cam, cardIn, true).blockers],
+	});
 	return (
 		<>
 			<StudioStage

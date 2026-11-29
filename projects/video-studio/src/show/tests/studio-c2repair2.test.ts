@@ -21,7 +21,7 @@ import {overlap} from '../layout/checks.ts';
 import {lipBand, shortMarkY as opsMarkY} from '../studios/opsroom/spec.ts';
 import {shortMarkY as newsMarkY} from '../studios/newsroom/spec.ts';
 import {DESK_SLAB, DESK_TOP} from '../studios/newsroom/studio.ts';
-import {fixture, mock} from './helpers.ts';
+import {fixture, mock, roundC} from './helpers.ts';
 
 const planOf = (sb: ShowStoryboard, shortId: string) => {
 	const tl = mock(sb);
@@ -63,7 +63,9 @@ const longest = (fs: Frame[], pred: (f: Frame, i: number) => boolean): {len: num
 	return best;
 };
 
-test('C2 repair 2: in a Short a camera cut and a card entrance are never within 12 frames (the hack Short opened with both on f90)', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C2 repair 2: in a Short a camera cut and a card entrance are never within 12 frames (the hack Short opened with both on f90)', () => roundC(() => {
 	for (const id of SHORTS) {
 		const plan = planOf(fixture('news-studios-demo'), id);
 		const fs = frames(plan);
@@ -82,7 +84,7 @@ test('C2 repair 2: in a Short a camera cut and a card entrance are never within 
 	assert.deepEqual(cutCardClashes([90], [90]), ['cut at 90, card enters at 90']);
 	assert.deepEqual(cutCardClashes([90], [101]), ['cut at 90, card enters at 101']);
 	assert.deepEqual(cutCardClashes([90], [102]), []);
-});
+}));
 
 test('C2 repair 2: a Short shows a card at most 8 s without the hosts, one hosts camera at most 8 s in a scene, and ends on the hosts', () => {
 	for (const id of SHORTS) {

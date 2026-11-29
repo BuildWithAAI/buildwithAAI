@@ -10,8 +10,8 @@ import {neededLabels, validateShowStoryboard} from '../validate.ts';
 import {EN_SHOW_UI} from '../ui.ts';
 import {stageShow} from '../studio/resolve.ts';
 import {categoryFromIncident, topicFor} from '../studio/categories.ts';
-import {STORY_CATEGORIES, STORY_STAGES, type SceneStaging, type Staged, type StoryCategory} from '../studio/types.ts';
-import {clone, fixture, mock} from './helpers.ts';
+import {OUTRO_STUDIO, RESTYLED_STUDIOS, STORY_CATEGORIES, STORY_STAGES, type SceneStaging, type Staged, type StoryCategory} from '../studio/types.ts';
+import {clone, fixture, mock, roundC} from './helpers.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = join(HERE, 'fixtures', 'studio-resolve');
@@ -102,7 +102,9 @@ const TABLE: Array<[StoryCategory, string, string, string | null, string | undef
 	['neutral', 'newsroom', 'neutral', null, undefined],
 ];
 
-test('resolve: every §3 row routes a listed story to its studio, backdrop and tag; head scenes go home', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: every §3 row routes a listed story to its studio, backdrop and tag; head scenes go home', () => roundC(() => {
 	assert.equal(TABLE.length, STORY_CATEGORIES.length);
 	for (const [cat, studio, topic, tag, st] of TABLE) {
 		const s = by(stage(weekly([['inc-a', cat, st]])));
@@ -120,7 +122,7 @@ test('resolve: every §3 row routes a listed story to its studio, backdrop and t
 		['tagHack', 'tagScam', 'tagAiSecurity', 'tagOpsecTip', 'tagRegulation', 'tagEnforcement', 'tagLaunch', 'tagCompany', 'tagCorrection'].map((k) => EN_SHOW_UI[k as 'tagHack']),
 		['INCIDENT', 'SCAM WATCH', 'AI SECURITY', 'OPSEC TIP', 'REGULATION', 'ENFORCEMENT', 'LAUNCHES', 'INDUSTRY', 'CORRECTION'],
 	);
-});
+}));
 
 test('resolve: topicFor gives courts and launch art only at a final stage; a missing or unknown stage is the least final', () => {
 	// repair round 2: only a court's decision gets the courthouse; a passed rule and a settlement get the plain wall
@@ -168,7 +170,9 @@ const daily = (): ShowStoryboard =>
 		categories: {'inc-a': 'hack'},
 	});
 
-test('resolve: without news.stories, R5 sends the outro to the virtual set and R4 the One Fix; R2f takes the first categorized incident', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: without news.stories, R5 sends the outro to the virtual set and R4 the One Fix; R2f takes the first categorized incident', () => roundC(() => {
 	const s = by(stage(daily()));
 	assert.deepEqual(pick(s.s01), {studio: 'opsroom', topic: 'hack', tag: 'tagHack', rule: 'fallback'});
 	assert.deepEqual(pick(s.s02), {studio: 'opsroom', topic: 'hack', tag: 'tagHack', rule: 'fallback'});
@@ -184,9 +188,11 @@ test('resolve: without news.stories, R5 sends the outro to the virtual set and R
 	// a beat at frame 0 takes the next span's place
 	const lead = board([scene('b0', 'beat'), ...daily().scenes], daily().news);
 	assert.deepEqual(pick(by(stage(lead)).b0), {studio: 'opsroom', topic: 'hack', tag: 'tagHack', rule: 'beat'});
-});
+}));
 
-test('resolve: a weekly-roundup without stories never falls back; the no-stories label stays on every frame but a tagless cold open', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: a weekly-roundup without stories never falls back; the no-stories label stays on every frame but a tagless cold open', () => roundC(() => {
 	const sb = clone(fixture());
 	sb.news = {...sb.news, categories: {'inc-fixtureswap': 'hack'}};
 	const st = stageShow(sb, mock(sb), 'landscape', null, 30);
@@ -200,9 +206,11 @@ test('resolve: a weekly-roundup without stories never falls back; the no-stories
 	// round 3 (L4): every frame but the cold open, which never shows DEVELOPING without a tag beside it (was every frame)
 	for (const x of st.scenes) assert.deepEqual(x.developing, x.sceneId === 's01' ? null : {label: 'DEVELOPING', asOf: 'as of Nov 24, 08:00 UTC'}, x.sceneId);
 	assert.equal(s.s01.tag, null);
-});
+}));
 
-test('resolve: overrides and the explainer format; an all-full-frame story keeps the previous studio and takes its own backdrop', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: overrides and the explainer format; an all-full-frame story keeps the previous studio and takes its own backdrop', () => roundC(() => {
 	const o = by(stage(weekly([['inc-a', 'hack']], {staging: {'inc-a': {studio: 'newsroom', backdrop: 'courts'}}})));
 	assert.deepEqual(pick(o.s1h), {studio: 'newsroom', topic: 'courts', tag: 'tagHack', rule: 'listed'});
 	const e = by(stage(weekly([['inc-a', 'hack'], ['inc-b', 'enforcement', 'decided']], {format: 'explainer'})));
@@ -235,6 +243,44 @@ test('resolve: overrides and the explainer format; an all-full-frame story keeps
 	assert.deepEqual(pick(g.s03), {studio: 'newsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
 	assert.equal(g.s03.studioChange, false);
 	assert.equal(g.s04.studioChange, true);
+}));
+
+test('round D (owner 2026-11-29): every default lands in the newsroom; only an override reaches a grey studio, with a warning', () => {
+	assert.deepEqual([...RESTYLED_STUDIOS], ['newsroom']);
+	// a listed story of every category, in both formats; the explainer format; a segment (One Fix); a fallback story
+	for (const [cat, , topic, tag, st] of TABLE) {
+		for (const format of ['landscape', 'vertical'] as const) {
+			const sb = weekly([['inc-a', cat, st]], {}, true);
+			if (format === 'vertical') sb.shorts = [{id: 'sh', sceneIds: ['s1h', 's1d', 'fix'], title: 'Example Short'}];
+			const st2 = stage(sb, {format, shortId: format === 'vertical' ? 'sh' : null});
+			assert.deepEqual([...new Set(st2.scenes.map((x) => x.studio))], ['newsroom'], `${cat} ${format}`);
+			if (format === 'landscape') assert.deepEqual(pick(by(st2).s1h), {studio: 'newsroom', topic, tag, rule: 'listed'}, cat);
+		}
+		const e = by(stage(weekly([['inc-a', cat, st]], {format: 'explainer'})));
+		assert.equal(e.s1h.studio, 'newsroom', `${cat} explainer`);
+		assert.equal(e.fix.studio, 'newsroom', `${cat} explainer One Fix`);
+	}
+	const d = by(stage(daily()));
+	assert.deepEqual([d.s02.studio, d.s02.rule, d.s03.studio, d.s03.rule], ['newsroom', 'fallback', 'newsroom', 'segment']);
+	// R5: the end screen still goes to the virtual set (the newsroom has no end-screen camera yet): a known exception
+	assert.deepEqual([d.s05.studio, d.s05.rule], [OUTRO_STUDIO, 'outro']);
+	assert.deepEqual(msgs(val(daily()), 'staging.notRestyled'), ['s05: the end screen goes to the virtualset, which keeps its round C grey look (not restyled for round D)']);
+	// an explicit override still reaches the ops desk, and says so
+	const o = weekly([['inc-a', 'regulation']], {staging: {'inc-a': {studio: 'opsroom'}}});
+	assert.equal(by(stage(o)).s1h.studio, 'opsroom');
+	assert.deepEqual(msgs(val(o), 'staging.notRestyled'), ['storyboard.news.staging inc-a: story is staged in the opsroom, which keeps its round C grey look (not restyled for round D)']);
+	// a newsroom override and a plain story raise nothing
+	assert.deepEqual(msgs(val(weekly([['inc-a', 'hack']], {staging: {'inc-a': {studio: 'newsroom'}}})), 'staging.notRestyled'), []);
+	assert.deepEqual(msgs(val(weekly([['inc-a', 'hack']])), 'staging.notRestyled'), []);
+});
+
+test('round D: the demo fixture plays every scene of the episode and of each Short in the newsroom', () => {
+	const sb = fixture('news-studios-demo');
+	for (const [format, shortId] of [['landscape', null], ...(sb.shorts ?? []).map((x) => ['vertical', x.id])] as Array<['landscape' | 'vertical', string | null]>) {
+		const st = stageShow(sb, mock(sb), format, shortId, 30);
+		assert.deepEqual([...new Set(st.scenes.map((x) => x.studio))], ['newsroom'], `${format} ${shortId ?? 'episode'}`);
+	}
+	assert.deepEqual(msgs(val(sb), 'staging.notRestyled'), []);
 });
 
 // --- Shorts -----------------------------------------------------------------------------------------------------
@@ -251,7 +297,9 @@ const shortBoard = (sceneIds: string[]): ShowStoryboard =>
 		{shorts: [{id: 'sh', sceneIds, title: 'Example Short'}]},
 	);
 
-test('resolve: a Short takes the lead story\'s studio and backdrop from frame 0, keeps each scene\'s own tag, and looks scenes up by id', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: a Short takes the lead story\'s studio and backdrop from frame 0, keeps each scene\'s own tag, and looks scenes up by id', () => roundC(() => {
 	const sb = shortBoard(['s05', 's04', 's02', 's03', 's01']);
 	const st = stage(sb, {format: 'vertical', shortId: 'sh'});
 	assert.deepEqual(
@@ -288,9 +336,11 @@ test('resolve: a Short takes the lead story\'s studio and backdrop from frame 0,
 		's04: the Short contains a headline but opens on another scene: its first frames show no headline and no source',
 	]);
 	assert.deepEqual(msgs(val(sb, {short: true, shortId: 'sh'}), 'staging.shortHeadlineLate'), []);
-});
+}));
 
-test('resolve: the dev fixture Short is staged by scene id under reordering', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: the dev fixture Short is staged by scene id under reordering', () => roundC(() => {
 	const sb = clone(fixture());
 	sb.news = {...sb.news, format: 'what-we-know', stories: [{incidentId: 'inc-fixtureswap', sceneIds: ['s02', 's03', 's04']}], categories: {'inc-fixtureswap': 'hack'}};
 	sb.shorts = [{id: 'short1', sceneIds: ['s04', 's02', 's05', 's01', 's09'], title: 'x'}];
@@ -308,7 +358,7 @@ test('resolve: the dev fixture Short is staged by scene id under reordering', ()
 	assert.deepEqual([s.s04.storyKey, s.s05.storyKey], ['inc-fixtureswap', null]);
 	// C2: a Short's story scenes are candidates too (plan.ts holds one only where the board follows the hosts)
 	assert.deepEqual([s.s05.holdHero, s.s02.holdHero, s.s04.holdHero, s.s01.holdHero, s.s09.holdHero], [true, true, true, false, false], 'vertical: story, tip, correction and scam scenes are candidates');
-});
+}));
 
 // --- wipes and forced cuts --------------------------------------------------------------------------------------
 
@@ -325,7 +375,9 @@ const sameStudio = (o: {between?: ShowScene; transition?: 'fade'} = {}): ShowSto
 		},
 	);
 
-test('resolve: a backdrop wipe only within one studio, never after a full-frame scene, never under 24 frames (round 3: in a Short too)', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: a backdrop wipe only within one studio, never after a full-frame scene, never under 24 frames (round 3: in a Short too)', () => roundC(() => {
 	const s = by(stage(sameStudio()));
 	assert.deepEqual([s.s01.wipeFrom, s.s02.wipeFrom, s.s03.wipeFrom, s.s04.wipeFrom, s.s05.wipeFrom], [null, 'neutral', null, 'courts', null]);
 	assert.deepEqual([s.s02.studioChange, s.s04.studioChange], [false, false]);
@@ -338,9 +390,11 @@ test('resolve: a backdrop wipe only within one studio, never after a full-frame 
 	// another studio: a cut, no wipe
 	const cut = by(stage(weekly([['inc-a', 'hack'], ['inc-b', 'regulation', 'passed']])));
 	assert.deepEqual([cut.s2h.studioChange, cut.s2h.wipeFrom], [true, null]);
-});
+}));
 
-test('resolve: a forced cut replaces the authored transition; applyForcedCuts keeps every from and the length', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: a forced cut replaces the authored transition; applyForcedCuts keeps every from and the length', () => roundC(() => {
 	const sb = sameStudio({transition: 'fade'});
 	const tl = timeline(sb);
 	const raw = episodeSpans(sb, tl, 30);
@@ -372,7 +426,7 @@ test('resolve: a forced cut replaces the authored transition; applyForcedCuts ke
 	const raws = shortSpans(short, timeline(short), 'sh', 30);
 	assert.deepEqual(sst.spans, applyForcedCuts(raws, ['s05']), 'a wipe in a Short forces its cut');
 	assert.deepEqual(by(sst).s05.wipeFrom, 'hack');
-});
+}));
 
 // --- D21 establishing shot, entry shot and side flip -------------------------------------------------------------
 
@@ -385,7 +439,9 @@ const change = (from: StoryCategory, to: StoryCategory, q: ShowScene): ShowStory
 	});
 const REKT: Partial<ShowScene> = {rekt: {usd: 1000000, source: 'a'}, onScreen: {title: 'FixtureSwap reports a drain', loss: '$1M'}};
 
-test('resolve: D21 a studio change on a headline without rekt opens on the establishing intent in every studio', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: D21 a studio change on a headline without rekt opens on the establishing intent in every studio', () => roundC(() => {
 	for (const [from, to, studio] of [['hack', 'regulation', 'newsroom'], ['regulation', 'launch', 'virtualset'], ['regulation', 'hack', 'opsroom']] as const) {
 		const s = by(stage(change(from, to, scene('s04', 'headline'))));
 		assert.deepEqual([s.s04.studio, s.s04.studioChange, s.s04.intent], [studio, true, 'wide'], studio);
@@ -393,15 +449,16 @@ test('resolve: D21 a studio change on a headline without rekt opens on the estab
 	}
 	// no change: the single stays
 	assert.equal(by(stage(change('company', 'regulation', scene('s04', 'headline')))).s04.intent, null);
-	// with rekt: the single stays; Zoo jumps sides newsroom -> opsroom, not newsroom -> virtualset
+	// with rekt: the single stays. Round D (owner decision 2026-11-29): Zoo's newsroom single has him on the right (the
+	// dog sits on his right), as at the ops desk, so he jumps sides newsroom -> virtualset now, not newsroom -> opsroom
 	const ops = change('regulation', 'hack', scene('s04', 'headline', REKT));
 	assert.equal(by(stage(ops)).s04.intent, null);
-	assert.deepEqual(msgs(val(ops), 'staging.sideFlip'), ['s04: the cut from newsroom to opsroom jumps Zoo from the left to the right of the frame']);
-	assert.deepEqual(msgs(val(change('regulation', 'launch', scene('s04', 'headline', REKT))), 'staging.sideFlip'), []);
+	assert.deepEqual(msgs(val(ops), 'staging.sideFlip'), []);
+	assert.deepEqual(msgs(val(change('regulation', 'launch', scene('s04', 'headline', REKT))), 'staging.sideFlip'), ['s04: the cut from newsroom to virtualset jumps Zoo from the right to the left of the frame']);
 	// a studio change landing on Badger alone
 	assert.deepEqual(msgs(val(change('regulation', 'hack', scene('s04', 'badgerRedFlag'))), 'staging.entryShot'), ['s04: the cut from newsroom to opsroom lands on a badgerR shot; the new studio is never established']);
 	assert.deepEqual(msgs(val(change('regulation', 'hack', scene('s04', 'headline'))), 'staging.entryShot'), []);
-});
+}));
 
 test('resolve: holdHero marks every story and R4 scene in landscape; in vertical (C2) the story scenes too, with the tip, correction and scam', () => {
 	const sb = weekly([['inc-a', 'hack']]);
@@ -430,13 +487,15 @@ test('resolve: holdHero marks every story and R4 scene in landscape; in vertical
 	);
 });
 
-test('resolve: staging.changes fires at 3 studio changes inside 60 s and not at 2', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: staging.changes fires at 3 studio changes inside 60 s and not at 2', () => roundC(() => {
 	const three = weekly([['inc-a', 'hack'], ['inc-b', 'regulation'], ['inc-c', 'hack']], {}, false);
 	assert.deepEqual(msgs(stage(three).issues, 'staging.changes'), ['s1h: more than 2 studio changes start within 60 s of this scene']);
 	assert.deepEqual(msgs(stage(weekly([['inc-a', 'hack'], ['inc-b', 'regulation']], {}, false)).issues, 'staging.changes'), []);
 	assert.deepEqual(msgs(stage(three, {frames: {s2d: 1800}}).issues, 'staging.changes'), [], 'the third change starts 64 s after the first');
 	assert.deepEqual(msgs(val(three), 'staging.changes'), [], 'a timed code: stageShow reports it, not validation');
-});
+}));
 
 // --- D18 DEVELOPING ---------------------------------------------------------------------------------------------
 
@@ -533,7 +592,9 @@ const good = (): ShowStoryboard => {
 	return sb;
 };
 
-test('validate: a good news storyboard raises no news issue; each §4.2 code fires on a minimal bad one with its message', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('validate: a good news storyboard raises no news issue; each §4.2 code fires on a minimal bad one with its message', () => roundC(() => {
 	assert.deepEqual(val(good()), []);
 	assert.deepEqual(stage(good()).issues, []);
 	// the One Fix in the virtual set, then sources at home: the cut lands on a full-frame card
@@ -585,7 +646,16 @@ test('validate: a good news storyboard raises no news issue; each §4.2 code fir
 		],
 		['staging.split', bad((sb) => sb.scenes.splice(6, 0, ...sb.scenes.splice(3, 1))), ['s1d: story inc-a comes back after other scenes; the studio would leave and return']],
 		['staging.entryShot', bad((sb) => (sb.scenes[2] = scene('s1h', 'badgerRedFlag'))), ['s1h: the cut from newsroom to opsroom lands on a badgerR shot; the new studio is never established']],
-		['staging.sideFlip', bad((sb) => Object.assign(sb.scenes[4], REKT)), ['s2h: the cut from opsroom to newsroom jumps Zoo from the right to the left of the frame']],
+		// round D (owner decision 2026-11-29): Zoo's newsroom single is on the right, as the ops desk's, so the planted flip
+		// is opsroom -> virtualset (was opsroom -> newsroom)
+		[
+			'staging.sideFlip',
+			bad((sb) => {
+				Object.assign(sb.scenes[4], REKT);
+				(news(sb).categories as Record<string, string>)['inc-b'] = 'launch';
+			}),
+			['s2h: the cut from opsroom to virtualset jumps Zoo from the right to the left of the frame'],
+		],
 		['headline.long', bad((sb) => (sb.scenes[2].onScreen = {title: 'FixtureSwap says an example attacker drained its example pools over one long night'})), ['scenes[2] s1h: the headline is 82 characters; over 70 it may not fit the lower third (render-time error)']],
 		['tag.long', bad((sb) => (sb.showUi = {tagHack: 'SECURITY INCIDENT'})), ['storyboard.showUi.tagHack: tag "SECURITY INCIDENT" is 17 characters; the tag row is sized for 12']],
 		['developing.unassigned', bad((sb) => (news(sb).developing = {label: 'DEVELOPING', asOf: '2026-11-28'})), ['storyboard.news.developing: news.developing is set but no listed story carries onScreen.developing; DEVELOPING is shown on every story frame']],
@@ -603,7 +673,7 @@ test('validate: a good news storyboard raises no news issue; each §4.2 code fir
 	const unrouted = bad((sb) => news(sb).incidentIds = [...(news(sb).incidentIds as string[]), 'inc-x']);
 	assert.deepEqual(msgs(unrouted, 'categories.missing'), ['storyboard.news.categories inc-x: incident "inc-x" is on air but has no category; it renders as neutral in the home studio']);
 	// the timed codes are stageShow's (tested above): staging.changes, staging.transition
-});
+}));
 
 test('validate: without news.categories nothing changes; neededLabels adds the tags and DEVELOPING only in news mode', () => {
 	const plain = good();
@@ -652,7 +722,9 @@ test('resolve: a Short that ends on the sign-off shows no topic tag there; only 
 	assert.deepEqual([s.cta.studio, s.cta.topic], ['newsroom', 'neutral'], 'the sign-off stays in the Short\'s one studio, on the plain wall');
 });
 
-test('resolve: a beat after the Scam of the Week shows that story\'s own backdrop with its tag (no SCAM WATCH over the tip art)', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('resolve: a beat after the Scam of the Week shows that story\'s own backdrop with its tag (no SCAM WATCH over the tip art)', () => roundC(() => {
 	const sb = board([scene('s01', 'coldOpen'), scene('s02', 'zooOneFix'), scene('s03', 'scamOfTheWeek'), scene('s04', 'beat'), scene('s05', 'headline')], {
 		format: 'weekly-roundup',
 		incidentIds: ['inc-s', 'inc-c'],
@@ -666,7 +738,7 @@ test('resolve: a beat after the Scam of the Week shows that story\'s own backdro
 	assert.deepEqual(pick(s.s03), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'listed'});
 	assert.deepEqual(pick(s.s04), {studio: 'opsroom', topic: 'neutral', tag: 'tagScam', rule: 'beat'});
 	assert.deepEqual([s.s03.studioChange, s.s03.wipeFrom, s.s04.studioChange, s.s04.wipeFrom], [true, null, false, null]);
-});
+}));
 
 test('resolve: a correction listed under a developing story still shows CORRECTION and never DEVELOPING', () => {
 	const sb = board([scene('s01', 'headline', {onScreen: {title: 'FixtureSwap reports a drain', developing: 'DEVELOPING'}}), scene('s02', 'desk'), scene('s03', 'correction')], {
@@ -683,10 +755,12 @@ test('resolve: a correction listed under a developing story still shows CORRECTI
 	assert.equal(v.s03.tag, 'tagCorrection');
 });
 
-test('categories: an alleged incident gets the plain wall, not the open vault', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('categories: an alleged incident gets the plain wall, not the open vault', () => roundC(() => {
 	assert.equal(topicFor('hack', 'alleged'), 'neutral');
 	assert.equal(topicFor('hack'), 'hack');
 	assert.equal(topicFor('hack', 'reported'), 'hack');
 	const sb = weekly([['inc-a', 'hack']], {stages: {'inc-a': 'alleged'}});
 	assert.deepEqual(pick(by(stage(sb)).s1h), {studio: 'opsroom', topic: 'neutral', tag: 'tagHack', rule: 'listed'});
-});
+}));

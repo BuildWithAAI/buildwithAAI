@@ -2,13 +2,14 @@
  * "The network desk" as a news studio (pure; SPEC §6.1-§6.3, §7.1). The look's shot table (studio.ts SHOTS) behind the
  * engine's camera vocabulary: scenes keep asking for the engine's ShotNames and this file answers with the look's
  * cameras, flagging every substitution (D5).
- *  - Cameras: landscape `two` (wide, the establishing shot), `zoo` (Zoo's single with the story panel on his right;
- *    lent for zooR), `point` (zooL: he points right at the card), `badger` (badgerR; lent for badgerC); vertical
+ *  - Cameras (round D, owner 2026-11-29: Badger right next to Zoo): landscape `two` (wide, the establishing shot),
+ *    `zoo` (Zoo's single on the right, the card and a story screen on his left; zooR, lent for zooL), `badger`
+ *    (Badger's single on the left, the card and a story screen on his right; badgerC, lent for badgerR); vertical
  *    `short`, `shortZoo`, `shortBadger`, `board` (C2: studio/vertical.ts picks it per scene); `full` on the flat
- *    studio ground (landscape). No wideL: the outro never comes here (R5).
+ *    studio ground (landscape). No wideL: the outro never comes here (R5). No point gesture since round D.
  *  - Push-in is 1 on every camera (D16): the matrix has not been proven with a push yet.
- *  - Boxes: the podcast box object itself wherever the card sits on the podcast's side; the mirror (with `from`
- *    flipped) where it does not; new boxes only where §6.3 gives one.
+ *  - Boxes: the podcast box object itself where it fits (the kicker, the full-frame cards, the board's cards); the
+ *    singles' cards are the round D boxes beside the host in shot.
  *  - Slots: §6.3, with the changes the matrix proved (recorded in SLOT_CHANGES).
  *  - Palette: tokens only. PALETTE_ALIASES records the palette tokens tokens.ts imports under a local alias (§6.1 (g)).
  */
@@ -16,56 +17,74 @@ import type {Format, ShowSegment} from '../../types.ts';
 import {type Dressing, type ShotName} from '../../layout/shots.ts';
 import {SEGMENT_BOXES, type SegmentBoxes} from '../../layout/boxes.ts';
 import type {Box} from '../../diagram/layout.ts';
-import {PROP_COLORS} from '../../../characters/palette.ts';
+import {BADGER_EYES, ZOO_EYES} from '../../layout/stage.ts';
 import type {CameraCtx, CameraSlots, CameraSpec, GraphicSide, StudioSpec} from '../../studio/types.ts';
 import {CHANNEL_BUG} from '../../studio/types.ts';
-import {V_DEVELOPING, V_LANE, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
-import {problems} from './checks.ts';
-import {BADGER_Y, DESK_SLAB, DESK_TOP, SHOTS, STUDIO, type ShotName as LookShot} from './studio.ts';
+import {V_LANE_D, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
+import {problems, screensBehind} from './checks.ts';
+import {BADGER_X, BADGER_Y, DESK_SLAB, DESK_TOP, SHOTS, STUDIO, type ShotName as LookShot} from './studio.ts';
+import {D} from './tokens.ts';
 
 /** tokens.ts: palette tokens with no show-theme token of the same value, imported under a local alias (§6.1 (g)). */
 export const PALETTE_ALIASES = {ON_SLATE: 'CHART_DARK (charts/tokens.ts): N.onSlateMuted = axisText, N.slateRule = grid'} as const;
 
-/** The chairs' tokens (Back layer). Zoo's is silver: the light shape behind his dark torso (CV4b). */
+/**
+ * The chairs' cushions (Back layer), the fill right behind each host (round D, owner 2026-11-29). Zoo's is ice, the
+ * light shape behind his dark torso (CV4b); Badger's is plum, the dark shape behind his white head (CV4a).
+ */
 export const CHAIRS = {
-	zoo: {fill: PROP_COLORS.desk, shade: PROP_COLORS.deskShadow},
-	badger: {fill: PROP_COLORS.chair, shade: PROP_COLORS.chairShadow},
+	zoo: {fill: D.hostCushion, shade: D.shellShade},
+	badger: {fill: D.dogCushion, shade: D.shellShade},
 } as const;
 
 export type NewsroomCamId = LookShot | 'full';
 
 /**
- * Push-in per camera (D16: 1 until the matrix passes with the push included) and the point it scales about: the
- * screen point each shot anchors (studio.ts SHOTS).
+ * Push-in per camera (D16: 1 until the matrix passes with the push included) and the point it scales about: between
+ * the eyes of the hosts in shot.
  */
+const eyes = (shot: LookShot): {x: number; y: number} => {
+	const {S, tx, ty} = SHOTS[shot].camera;
+	const zoo = {x: tx + ZOO_EYES.x * S, y: ty + ZOO_EYES.y * S};
+	const badger = {x: tx + (BADGER_X + BADGER_EYES.x) * S, y: ty + (BADGER_Y + BADGER_EYES.y) * S};
+	const cast = SHOTS[shot].cast;
+	if (cast.length === 2) return {x: (zoo.x + badger.x) / 2, y: (zoo.y + badger.y) / 2};
+	if (cast[0] === 'badger') return badger;
+	if (cast[0] === 'zoo') return zoo;
+	return {x: 540, y: 960};
+};
 export const PUSH: Record<LookShot, {push: number; anchor: {x: number; y: number}}> = {
-	two: {push: 1, anchor: {x: 960, y: 396}},
-	zoo: {push: 1, anchor: {x: 430, y: 305}},
-	point: {push: 1, anchor: {x: 258, y: 305}},
-	badger: {push: 1, anchor: {x: 1360, y: 436}},
-	short: {push: 1, anchor: {x: 174, y: 1300}},
-	shortZoo: {push: 1, anchor: {x: 188, y: 1296}},
-	shortBadger: {push: 1, anchor: {x: 207, y: 1295}},
-	board: {push: 1, anchor: {x: 540, y: 1300}},
+	two: {push: 1, anchor: eyes('two')},
+	zoo: {push: 1, anchor: eyes('zoo')},
+	badger: {push: 1, anchor: eyes('badger')},
+	short: {push: 1, anchor: eyes('short')},
+	shortZoo: {push: 1, anchor: eyes('shortZoo')},
+	shortBadger: {push: 1, anchor: eyes('shortBadger')},
+	board: {push: 1, anchor: eyes('board')},
 };
 
 type Route = {id: NewsroomCamId; graphic: GraphicSide; point: boolean; substitute: boolean};
 const r = (id: NewsroomCamId, graphic: GraphicSide = null, point = false, substitute = false): Route => ({id, graphic, point, substitute});
 
-/** §6.2: shot intent -> camera. Intents a format does not offer are answered too (camera() is total), as substitutes. */
+/**
+ * §6.2: shot intent -> camera. Round D: Badger sits right next to Zoo, so Zoo's single has him on the right with the
+ * card on his left, and no camera gets the point gesture (his rig points screen-right only, where Badger sits): zooL
+ * is Zoo's single with him glancing at the card, as at the ops desk (K3). Badger's single has him on the left with the
+ * card on his right. Intents a format does not offer are answered too (camera() is total), as substitutes.
+ */
 const ROUTES: Record<Format, Record<ShotName, Route>> = {
 	landscape: {
 		wide: r('two'),
-		zooR: r('zoo', 'right', false, true),
-		zooL: r('point', 'right', true),
-		badgerR: r('badger', 'left'),
-		badgerC: r('badger', null, false, true),
+		zooR: r('zoo', 'left'),
+		zooL: r('zoo', 'left', false, true),
+		badgerR: r('badger', 'right', false, true),
+		badgerC: r('badger'),
 		// never produced by planShow (R5 sends the outro to the virtual set)
 		wideL: r('two', null, false, true),
 		none: r('full'),
 		two: r('two', null, false, true),
-		zoo: r('zoo', 'right', false, true),
-		badger: r('badger', 'left', false, true),
+		zoo: r('zoo', 'left', false, true),
+		badger: r('badger', 'right', false, true),
 	},
 	vertical: {
 		two: r('short'),
@@ -116,16 +135,16 @@ export const newsroomCamera = (format: Format, intent: ShotName, ctx?: CameraCtx
 		graphic: format === 'vertical' ? null : route.graphic,
 		point: route.point,
 		full: false,
-		// the story panel (landscape) or the hero beside the anchors (vertical) is in every news shot of this set
+		// a story screen is in every news camera of this set
 		framesHero: true,
-		// the light rail and the ON AIR sign hang in the two-shot only; no show logo plate in news mode
+		// the ON AIR sign hangs in the two-shots only; no show logo plate in news mode
 		dressing: {logo: false, onAir: shot.dressing},
 		substitute: route.substitute,
 	};
 };
 
 /** The camera each format's own intents use (one per camera id), in the look's order. */
-const PRIMARY: Record<Format, ShotName[]> = {landscape: ['wide', 'zooR', 'zooL', 'badgerR', 'none'], vertical: ['two', 'zoo', 'badger', 'none']};
+const PRIMARY: Record<Format, ShotName[]> = {landscape: ['wide', 'zooR', 'badgerC', 'none'], vertical: ['two', 'zoo', 'badger', 'none']};
 // vertical: short, shortZoo, shortBadger, board (the intent's own route, no scene context)
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -133,51 +152,82 @@ const PRIMARY: Record<Format, ShotName[]> = {landscape: ['wide', 'zooR', 'zooL',
 
 const PL = SEGMENT_BOXES.landscape;
 const PV = SEGMENT_BOXES.vertical;
-/** L_LEFT + L_SRC_LEFT mirrored: the podcast's own right-hand card and source (howItWorked's), entering from the right. */
-const L_RIGHT_MIRROR: SegmentBoxes = {card: PL.howItWorked.card, source: PL.howItWorked.source, from: 'right'};
-/** `zoo`: the Rekt Meter alone, below the 60 px segment tag (D9). */
-const HEADLINE_METER: SegmentBoxes = {card: {x: 1000, y: 138, w: 824, h: 538}, source: {x: 1000, y: 688, w: 824, h: 44}, from: 'right'};
-/** `point`: the fingertip ends near x 790, so the right-hand cards start at 900 and are 100 px wider than the podcast's. */
-// round 3 (L4): they end above the tag-row home (y 784), which runs to x 976 (were h 812 / 660, sources at 966 / 856)
-const POINT_HOW: SegmentBoxes = {card: {x: 900, y: 138, w: 924, h: 578}, source: {x: 900, y: 728, w: 924, h: 44}, from: 'right'};
-const POINT_FIX: SegmentBoxes = {card: {x: 900, y: 180, w: 924, h: 536}, source: {x: 900, y: 728, w: 924, h: 44}, from: 'right'};
-/** `badger`: the red flag on Badger's left, ending above the tag-row home (round 3, L4; the podcast's ran to y 958). */
-const BADGER_FLAG: SegmentBoxes = {card: {x: 96, y: 138, w: 860, h: 578}, source: {x: 96, y: 728, w: 860, h: 44}, from: 'left'};
+
+/**
+ * Round D, `zoo` (Zoo on the right): every card on his left, ending above the tag-row home (y 784), wide enough to
+ * cover the left story screen (x 746-1206 with its bezel), so a card never leaves half a screen showing beside it.
+ * Zoo's face clear zone starts at x 1262.
+ */
+const ZOO_LEFT_CARD = {x: 96, y: 138, w: 1140, h: 578};
+const ZOO_LEFT_SRC = {x: 96, y: 728, w: 1140, h: 44};
+const ZOO_LEFT: SegmentBoxes = {card: ZOO_LEFT_CARD, source: ZOO_LEFT_SRC, from: 'left'};
+/** The Rekt Meter alone on Zoo's left, under the 60 px segment tag (D9), as wide as the other cards. */
+const HEADLINE_METER: SegmentBoxes = {card: {x: 96, y: 138, w: 1140, h: 538}, source: {x: 96, y: 688, w: 1140, h: 44}, from: 'left'};
+/** One Fix: the podcast's zooOneFix height (from y 180), on Zoo's left. */
+const ZOO_FIX: SegmentBoxes = {card: {x: 96, y: 180, w: 1140, h: 536}, source: ZOO_LEFT_SRC, from: 'left'};
+/**
+ * Round D, `badger` (Badger on the left): the red flag on his right, over the right story screen (x 638-1098 with its
+ * bezel), ending above the tag-row home row's height; Badger's face ends at x 371.
+ */
+const BADGER_FLAG: SegmentBoxes = {card: {x: 600, y: 138, w: 1224, h: 578}, source: {x: 600, y: 728, w: 1224, h: 44}, from: 'right'};
 
 /**
  * C2, vertical: every card is the one full card on the `board` camera (studio/vertical.ts V_CARD, its source under
  * it where the segment has one); the hosts' cameras carry only the cold-open kicker (and the sign-off chip) under the
- * header strip.
+ * header strip, and (C4) the cards named after a host.
  */
 const V_BOARD = Object.fromEntries(Object.entries(PV).map(([seg, b]) => [seg, vCardBoxes(seg as ShowSegment, b.source !== null)])) as Record<ShowSegment, SegmentBoxes>;
 const V_HOSTS = Object.fromEntries(Object.entries(PV).map(([seg, b]) => [seg, vHostBoxes(seg as ShowSegment, b.from)])) as Record<ShowSegment, SegmentBoxes>;
+/**
+ * Round D: Zoo's vertical single has him on the right (x 636-862; his clear zone from x 410), so the card named after
+ * him (One Fix, C4) stands on his left, over the story screen, from the header strip's line down to y 800.
+ */
+export const V_ZOO_HOST_CARD: SegmentBoxes = {card: {x: 54, y: 300, w: 340, h: 500}, source: {x: 54, y: 812, w: 340, h: 44}, from: 'top'};
+
+/**
+ * Round D repair (review:art r1, "cards with one or two lines look empty"): a card is sized to its lines and stands on
+ * the desk line; while it is up, the story screens behind it go to the standby slate (set.tsx StoryScreens), so the
+ * top of a screen above a short card never shows half a picture. The screens a landscape single's card stands over.
+ */
+export const cardScreens = (cam: CameraSpec): number[] => {
+	if (cam.format !== 'landscape' || cam.full) return [];
+	if (cam.id === 'zoo') return screensBehind('landscape', cam, ZOO_LEFT_CARD);
+	if (cam.id === 'badger') return screensBehind('landscape', cam, BADGER_FLAG.card!);
+	return [];
+};
+/** Round D repair (review:art r1, "the same picture twice"): in the two-shot the right screen shows the channel ident. */
+export const IDENT_SCREEN: Partial<Record<NewsroomCamId, number>> = {two: 1};
 
 /** The two-shot's cold-open kicker (and sign-off button chip) bottom right: the tag row holds the desk band's left. */
 export const KICKER_RIGHT: SegmentBoxes = {card: {x: 1264, y: 930, w: 560, h: 72}, source: null, from: 'right'};
 
 export const newsroomBoxes = (format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxes => {
-	if (format === 'vertical') return cam.id === 'board' ? V_BOARD[seg] : V_HOSTS[seg];
+	if (format === 'vertical') {
+		if (cam.id === 'board') return V_BOARD[seg];
+		if (cam.id === 'shortZoo' && seg === 'zooOneFix') return V_ZOO_HOST_CARD;
+		return V_HOSTS[seg];
+	}
 	if (cam.id === 'two' && seg === 'coldOpen') return KICKER_RIGHT;
 	if (cam.id === 'zoo') {
 		if (seg === 'headline') return HEADLINE_METER;
-		// C3: a hosted Scam of the Week staged here (a studio override) takes the desk card's place
-		if (seg === 'correction' || seg === 'desk' || seg === 'scamOfTheWeek') return L_RIGHT_MIRROR;
+		if (seg === 'zooOneFix') return ZOO_FIX;
+		if (seg === 'coldOpen') return PL.coldOpen;
+		return seg === 'beat' ? PL.beat : ZOO_LEFT;
 	}
-	if (cam.id === 'point') {
-		if (seg === 'howItWorked') return POINT_HOW;
-		if (seg === 'zooOneFix') return POINT_FIX;
-	}
-	if (cam.id === 'badger' && seg === 'badgerRedFlag') return BADGER_FLAG;
+	if (cam.id === 'badger') return seg === 'beat' ? PL.beat : BADGER_FLAG;
 	return PL[seg];
 };
 
 // ------------------------------------------------------------------------------------------------------------------
 // Furniture slots (§6.3; screen px, never pushed in).
 
-/** The news caption lanes: landscape over the desk front; vertical the shared lane below the desk slab (ends by y 1346). */
+/**
+ * The news caption lanes: landscape over the desk front; vertical 16 px under the desk top (it ends by y 1381 in every
+ * Short camera since round D), as the ops desk's and the virtual set's: one lane for the three news studios.
+ */
 export const LANES: Record<Format, Box> = {
 	landscape: {x: 460, y: 876, w: 1000, h: 144},
-	vertical: V_LANE,
+	vertical: V_LANE_D,
 };
 
 /**
@@ -186,6 +236,10 @@ export const LANES: Record<Format, Box> = {
  * 784 + the 84 px row clears the caption lane (876); the tallest lower third ends at 1026 (SAFE).
  */
 export const HOME_ROW = {x: 96, y: 784, maxW: 880, align: 'left'} as const;
+
+/** Round D: the vertical header row holds the category tag and DEVELOPING side by side (one row, L4), full width. */
+const V_ROW_D = V_TAG_ROW;
+const vSlots = (lower: CameraSlots['lowerThird']): CameraSlots => ({lowerThird: lower, tagRow: V_ROW_D, tagRowCaptioned: V_ROW_D, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical});
 
 const SLOTS: Record<NewsroomCamId, CameraSlots> = {
 	two: {
@@ -201,15 +255,7 @@ const SLOTS: Record<NewsroomCamId, CameraSlots> = {
 		tagRow: HOME_ROW,
 		tagRowCaptioned: HOME_ROW,
 		developingRight: null,
-		segmentTag: {x: 1000, y: 54, maxW: 824},
-		captions: LANES.landscape,
-	},
-	point: {
-		lowerThird: null,
-		tagRow: HOME_ROW,
-		tagRowCaptioned: HOME_ROW,
-		developingRight: null,
-		segmentTag: {x: 900, y: 54, maxW: 924},
+		segmentTag: {x: 96, y: 54, maxW: 900},
 		captions: LANES.landscape,
 	},
 	badger: {
@@ -217,16 +263,16 @@ const SLOTS: Record<NewsroomCamId, CameraSlots> = {
 		tagRow: HOME_ROW,
 		tagRowCaptioned: HOME_ROW,
 		developingRight: null,
-		segmentTag: {x: 96, y: 54, maxW: 500},
+		segmentTag: {x: 600, y: 54, maxW: 900},
 		captions: LANES.landscape,
 	},
-	short: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical},
-	shortZoo: {lowerThird: V_LOWER_THIRD, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical},
-	shortBadger: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical},
-	board: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical},
+	short: vSlots(null),
+	shortZoo: vSlots(V_LOWER_THIRD),
+	shortBadger: vSlots(null),
+	board: vSlots(null),
 	full: {lowerThird: null, tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'}, tagRowCaptioned: {x: 1824, y: 54, maxW: 900, align: 'right'}, developingRight: null, segmentTag: {x: 96, y: 54, maxW: 800}, captions: LANES.landscape},
 };
-const FULL_V: CameraSlots = {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANES.vertical};
+const FULL_V: CameraSlots = vSlots(null);
 
 /** Where these slots and boxes differ from §6.3's starting values, and why (the matrix, tests/studio-newsroom.test.ts). */
 export const SLOT_CHANGES = [
@@ -246,40 +292,36 @@ export const SLOT_CHANGES = [
 	"C2 repair 2 (art check, all Shorts): short S 1.3 -> 1.47 (Zoo's head 205 -> 232 px, 1.4x round 3; NEWS_V_TWO_BAND 215-245 replaces HEAD_BAND.vertical.two 165-210 for news two-shots), Zoo at x 174 -> 200, desk top 1300 -> 1296 (slab ends 1346); hero {748,728,0.84} -> {782,650,0.86} (right of Zoo's clear zone, x 535, above Badger's, y 664); mullions {530,y1 720} + {1040} -> {1040, y1 640} (at 1.47 the x 530 mullion stood in Zoo's zone)",
 	"C2 repair 2: shortZoo S 1.45 -> 1.55 (Zoo's head 229 -> 245 px), Zoo at x 188 -> 200, desk top 1296 -> 1293 (slab ends 1346; his clear zone starts at y 496, under the plate, which ends at 494); hero {778,1050,0.88} -> {795,1080,0.84}",
 	'C2 repair 2: the Short caption lane V_LANE {130,1348,820,188} -> {130,1362,820,174}, 16 px under the desk slab; the desk front joints [-192,168,528] -> [-560,660] (outside the lane in every Short camera); the channel mark on the slab in every Short camera (L5, studio/ShortMark.tsx), the wall name above the globe off in a Short (one name per frame)',
-	'C2 repair 2: the red flag and the One Fix cards sized to their one line: V_CARD {54,300,972,820} -> {54,300,972,560}, source at 872 (studio/vertical.ts V_CARD_H); the card title is the segment name when the scene has none',
+	'C2 repair 2: the red flag and the One Fix cards sized to their one line: V_CARD {54,300,972,820} -> {54,300,972,560}, source at 872 (studio/vertical.ts V_CARD_H)',
+	// round D (owner decision 2026-11-29: colour, a newscaster room, Badger right next to Zoo; design A of round D)
+	'round D (owner 2026-11-29): Badger seated right next to Zoo at one desk, his ground (1225, -340) -> (345, -340) in landscape and (380, -340) -> (345, -340) in vertical; the story picture moves from the wall panels to two story screens (landscape x -600..-300 and 640..940, y -1010..-780 stage) and one screen per Short camera',
+	'round D: two S 1.1 -> 1.0 (the pair centred, x 960; both story screens, the truss and ON AIR in shot); zoo: Zoo on the right (head x 1483-1704, was on the left at x 307), the dog just out of frame, every card on his left {96,138,1140,578} + source {96,728,1140,44} (the meter 538 tall; were on his right from x 1000); point removed (zooL takes zoo, no point gesture: the dog sits where Zoo would point); badger: Badger on the left (head x 108-371, was right of centre), Zoo just out of frame, the red flag on his right {600,138,1224,578} (was on his left); badger segment tag {96,54,500} -> {600,54,900}; zoo segment tag {1000,54,824} -> {96,54,900}',
+	'round D (Shorts): short S 1.47 -> 1.45 (both hosts at the desk, Zoo\'s shoulder 80 px in from the edge), shortZoo S 1.55 -> 1.43 (Zoo on the right, the dog out of frame; his One Fix card on his left {54,300,340,500}), shortBadger S 1.5 (Badger on the left, Zoo out of frame), board S 1.3; the desk top ends by y 1381 in every Short camera (was 1346) and the caption lane is {130,1397,820,139} as at the ops desk and the virtual set (was {130,1362,820,174}); the story screen: short {650,400,370,250}, shortZoo {64,560,316,380}, shortBadger {704,380,316,470}, board {64,312,952,850}; ON AIR in the two-shot only {160,440}',
+	'round D (Shorts, all news studios): DEVELOPING rides in the tag row beside the category tag (developingRight V_DEVELOPING -> null; studio/vertical.ts V_TAG_ROW maxW 500 -> 972), so the tag and DEVELOPING share one row (L4)',
 ] as const;
 
 export const newsroomSlots = (format: Format, cam: CameraSpec): CameraSlots => (cam.full && format === 'vertical' ? FULL_V : SLOTS[cam.id as NewsroomCamId]);
 
-/**
- * The desk signs the two-shot draws (set.tsx NewsDesk: the channel plaque and the two name supers), screen px, so the
- * engine drops them where the furniture would cover one (round 3: the tag-row home at y 784 runs over the desk front).
- * The name supers are fitted to their text; their boxes are the widest a name super is drawn (240 stage units).
- */
-export const newsroomSignBoxes = (format: Format, cam: CameraSpec): Box[] => {
-	const s = STUDIO[format].signs;
-	if (!s || cam.full || !cam.dressing.onAir) return [];
-	const scr = (x: number, y: number, w: number, h: number): Box => ({x: cam.tx + x * cam.S, y: cam.ty + y * cam.S, w: w * cam.S, h: h * cam.S});
-	const nameY = s.y + (s.plaque.h - s.names.h) / 2;
-	return [scr(s.plaque.x - s.plaque.h * 3.3, s.y, s.plaque.h * 6.6, s.plaque.h), scr(s.names.zoo - 120, nameY, 240, s.names.h), scr(s.names.badger - 120, nameY, 240, s.names.h)];
-};
+/** Round D: no desk signs (no plaque, no name supers); the channel mark is the strap chip (landscape) or the desk mark. */
+export const newsroomSignBoxes = (): Box[] => [];
 
-/** L5 in a Short (C2 repair 2): the channel mark's centre line, on the desk slab (studio/ShortMark.tsx), screen px. */
+/** L5 in a Short (C2 repair 2): the channel mark's centre line, on the desk top (studio/ShortMark.tsx), screen px. */
 export const shortMarkY = (cam: CameraSpec): number => cam.ty + (DESK_TOP + DESK_SLAB / 2) * cam.S;
 
 export const newsroomSpec: StudioSpec = {
 	id: 'newsroom',
 	topics: ['neutral', 'hack', 'courts', 'launch', 'opsec'],
 	badgerGround: {landscape: {x: STUDIO.landscape.badgerX, y: BADGER_Y}, vertical: {x: STUDIO.vertical.badgerX, y: BADGER_Y}},
-	furnitureTone: 'onLight',
+	// round D: the dark coloured room takes the off-white plates (owner 2026-11-29)
+	furnitureTone: 'onDark',
 	cameras: (format) => PRIMARY[format].map((s) => newsroomCamera(format, s)),
 	camera: (format, intent, ctx) => newsroomCamera(format, intent, ctx),
 	boxes: newsroomBoxes,
 	slots: newsroomSlots,
 	captionBand: (format, cam) => newsroomSlots(format, cam).captions,
 	signBoxes: newsroomSignBoxes,
-	// right end of the bottom strap, as on board A (the lower thirds hang from the tag home on the left)
-	channelBug: (format) => (format === 'landscape' ? {x: 1824 - CHANNEL_BUG.w, y: CHANNEL_BUG.y, w: CHANNEL_BUG.w, h: CHANNEL_BUG.h} : null),
+	// right end of the bottom strap, as on board A (the lower thirds hang from the tag home on the left); round D repair:
+	// only on a full-frame card, since every desk camera carries the name on the desk plate (DESK_PLATE): one name a frame
+	channelBug: (format, cam) => (format === 'landscape' && cam.full ? {x: 1824 - CHANNEL_BUG.w, y: CHANNEL_BUG.y, w: CHANNEL_BUG.w, h: CHANNEL_BUG.h} : null),
 	problems,
 };
-

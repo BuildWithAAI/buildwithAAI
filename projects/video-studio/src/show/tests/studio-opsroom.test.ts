@@ -245,8 +245,10 @@ const lt = (x: number, y: number, edge: 'top' | 'bottom', maxW: number, sourceAl
 const row = (x: number, y: number, maxW: number, align: 'left' | 'right', stack?: 'up' | 'down') => (stack ? {x, y, maxW, align, stack} : {x, y, maxW, align});
 const seg = (x: number, y: number, maxW: number) => ({x, y, maxW});
 const LANE_L = {x: 460, y: 876, w: 1000, h: 144};
-const V_ROW = row(54, 204, 500, 'left');
-const V_DEV = {right: 1026, y: 204, maxW: 440};
+// round D (owner decision 2026-11-29 round, and round C's open L4 finding): the category tag and DEVELOPING share one
+// header row in every Short camera (was {54, 204, 500} with DEVELOPING alone at {right 1026, y 204, maxW 440})
+const V_ROW = row(54, 204, 972, 'left');
+const V_DEV = null;
 const V_SEG = seg(54, 204, 500);
 /** Slots of every camera of a studio, keyed format/intent:camera id. */
 const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: CameraSpec): CameraSlots | null}) =>

@@ -30,7 +30,7 @@ import {bandMarkBox} from '../studios/virtualset/spec.ts';
 import {SAFE} from '../layout/shots.ts';
 import {showLabel} from '../ui.ts';
 import {board, scene} from './fixtures/newsBoards.ts';
-import {clone, fixture, mock} from './helpers.ts';
+import {clone, fixture, mock, roundC} from './helpers.ts';
 
 const demo = () => fixture('news-studios-demo');
 const planOf = (sb: ShowStoryboard, format: 'landscape' | 'vertical', shortId: string | null) => {
@@ -152,7 +152,9 @@ const tagAnchor = (p: FurniturePlacement): string | null => {
 	return p.tagRow ? `${p.tagRow.align} ${p.tagRow.x} ${p.tagRow.y}` : null;
 };
 
-test('repair 3 (L4): one landscape tag-row home per studio, on every studio camera, captions on or off', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('repair 3 (L4): one landscape tag-row home per studio, on every studio camera, captions on or off', () => roundC(() => {
 	const homes: Record<string, string> = {newsroom: 'left 96 784', virtualset: 'left 96 784', opsroom: 'right 1824 784'};
 	for (const id of NEWS_STUDIO_IDS) {
 		const spec = STUDIO_SPECS[id];
@@ -180,17 +182,23 @@ test('repair 3 (L4): one landscape tag-row home per studio, on every studio came
 	});
 	for (const [key, anchors] of byStory) assert.equal(anchors.size, 1, `${key}: ${[...anchors].join(' / ')}`);
 	assert.deepEqual([...(byStory.get('inc-a-fixtureswap-drain') ?? [])], ['right 1824 784'], 'the ops desk story stays bottom right');
-	// the newsroom two-shot's plaque and name supers sit where the home row runs: they give way to it (s10), and stay
-	// on the head scenes with no row (s02b)
+	// desk signs give way to the home row where they sit under it. Round D (owner decision 2026-11-29): the newsroom
+	// draws no desk signs any more (was the plaque and two name supers, which gave way at s10 and stood at s02b); the
+	// rule is kept on the ops desk's name plates, which sit under its right-hand home row
 	const signsAt = (id: string) => {
 		const k = idx(staged, id);
 		const cam = plan.scenes[k].cam;
 		const p = placementAt(sb, staged, plan.scenes, staged.spans[k].from + 20, false);
-		return deskSignsShown({news: true, placement: p, chip: false, hasCard: plan.scenes[k].hasCard, signs: STUDIO_SPECS.newsroom.signBoxes?.('landscape', cam) ?? [], kicker: null, format: 'landscape'});
+		return deskSignsShown({news: true, placement: p, chip: false, hasCard: plan.scenes[k].hasCard, signs: STUDIO_SPECS[cam.studio].signBoxes?.('landscape', cam) ?? [], kicker: null, format: 'landscape'});
 	};
-	assert.equal(STUDIO_SPECS.newsroom.signBoxes?.('landscape', plan.scenes[idx(staged, 's10')].cam).length, 3);
-	assert.deepEqual([signsAt('s10'), signsAt('s02b')], [false, true]);
-});
+	assert.equal(STUDIO_SPECS.newsroom.signBoxes?.('landscape', plan.scenes[idx(staged, 's10')].cam).length, 0);
+	const opsWithSigns = staged.scenes.map((x, k) => k).filter((k) => plan.scenes[k].cam.studio === 'opsroom' && !plan.scenes[k].cam.full && (STUDIO_SPECS.opsroom.signBoxes?.('landscape', plan.scenes[k].cam).length ?? 0) > 0);
+	assert.ok(opsWithSigns.length > 0, 'the demo has ops desk scenes with name plates in shot');
+	assert.ok(opsWithSigns.some((k) => !signsAt(staged.scenes[k].sceneId)), 'a plate under a furniture row gives way');
+	// both directions, as the newsroom pin before it (round D repair, review:engineering d1): a plate stays up where no
+	// row covers it
+	assert.ok(opsWithSigns.some((k) => signsAt(staged.scenes[k].sceneId)), 'a plate clear of every furniture row stays up');
+}));
 
 test('repair 3 (L4): the cold open never shows a DEVELOPING tab without a category tag beside it', () => {
 	const sb = board([scene('s01', 'coldOpen'), scene('h', 'headline'), scene('d', 'desk')], {format: 'weekly-roundup', categories: {}, developing: {label: 'DEVELOPING', asOf: '2026-11-28T06:00:00Z'}} as ShowStoryboard['news']);

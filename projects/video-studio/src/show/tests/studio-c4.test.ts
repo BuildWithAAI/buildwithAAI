@@ -14,7 +14,7 @@ import {spansFrames} from '../timing.ts';
 import {markShown, placementAt} from '../furniture/rules.ts';
 import {placeHero} from '../studios/virtualset/backdrops/heroArt.ts';
 import {board, scene, timeline} from './fixtures/newsBoards.ts';
-import {clone, fixture, mock} from './helpers.ts';
+import {clone, fixture, mock, roundC} from './helpers.ts';
 
 const devById = (sb: ShowStoryboard, format: 'landscape' | 'vertical', shortId: string | null) => {
 	const st = stageShow(sb, timeline(sb), format, shortId, 30);
@@ -111,7 +111,9 @@ test('C4: a desk card that the next scene keeps adding to has its final size fro
 
 // --- L3: a picture change lands on a camera cut ---------------------------------------------------------------------
 
-test('C4 (L3): a picture change inside one studio opens on the other hosts camera, so no bar crosses a held shot', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C4 (L3): a picture change inside one studio opens on the other hosts camera, so no bar crosses a held shot', () => roundC(() => {
 	const sb = fixture('news-studios-demo');
 	const tl = mock(sb);
 	const staged = stageShow(sb, tl, 'landscape', null, 30);
@@ -136,7 +138,7 @@ test('C4 (L3): a picture change inside one studio opens on the other hosts camer
 	const cut = landRuns({dur: 200, seg: 'headline', topic: 'neutral', own: plan.scenes[k13].cam, spec: STUDIO_SPECS.virtualset, events: [0], entrances: [], card: null, sentences: [{from: 0, to: 80, text: 'One.'}, {from: 90, to: 190, text: 'Two.'}], beats: [], opening: null, establish: false, pictureCut: true});
 	assert.deepEqual(cut.map((r) => [r.from, r.kind]), [[0, 'open'], [85, 'scene']]);
 	assert.equal(flat.length, 1);
-});
+}));
 
 // --- Shorts ---------------------------------------------------------------------------------------------------------
 
@@ -146,7 +148,9 @@ const shortPlan = (sb: ShowStoryboard, id: string) => {
 	return {staged, plan: planShow({sb, tl, spans: staged.spans, format: 'vertical', fps: 30, frames: spansFrames(staged.spans), seed: 'c4', staged})};
 };
 
-test('C4: a Short\'s cards named after a host go over that host\'s camera, never on the board without them', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C4: a Short\'s cards named after a host go over that host\'s camera, never on the board without them', () => roundC(() => {
 	const sb = fixture('news-studios-demo');
 	for (const [shortId, id, who] of [['short-hack', 's06', 'badger'], ['short-launch', 's13', 'zoo']] as const) {
 		const {staged, plan} = shortPlan(sb, shortId);
@@ -157,9 +161,11 @@ test('C4: a Short\'s cards named after a host go over that host\'s camera, never
 	// the explainer keeps the board
 	const {staged, plan} = shortPlan(sb, 'short-launch');
 	assert.equal(plan.scenes[staged.spans.findIndex((s) => s.id === 's12')].cam.id, 'board');
-});
+}));
 
-test('C4: a Short\'s shots last at least 2 s and no cutaway covers a sentence that names the card', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C4: a Short\'s shots last at least 2 s and no cutaway covers a sentence that names the card', () => roundC(() => {
 	const sb = fixture('news-studios-demo');
 	for (const id of ['short-hack', 'short-launch', 'short-courts']) {
 		const {staged, plan} = shortPlan(sb, id);
@@ -182,11 +188,13 @@ test('C4: a Short\'s shots last at least 2 s and no cutaway covers a sentence th
 		});
 		for (const s of shots.slice(0, -1)) assert.ok(s.to - s.from >= 60, `${id}: ${s.cam} shot of ${s.to - s.from} frames at f${s.from}`);
 	}
-});
+}));
 
 // --- the virtual set: channel mark on every camera, hero margin -----------------------------------------------------
 
-test('C4 (L5): the virtual set shows its channel mark on Zoo\'s single through the explainer and the One Fix', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C4 (L5): the virtual set shows its channel mark on Zoo\'s single through the explainer and the One Fix', () => roundC(() => {
 	const sb = fixture('news-studios-demo');
 	const tl = mock(sb);
 	const staged = stageShow(sb, tl, 'landscape', null, 30);
@@ -201,7 +209,7 @@ test('C4 (L5): the virtual set shows its channel mark on Zoo\'s single through t
 		assert.deepEqual(mark, [{x: 1404, y: 858, w: 420, h: 56}], id);
 		assert.equal(markShown({news: true, placement: placementAt(sb, staged, plan.scenes, staged.spans[k].from + 150, false), signs: mark, blockers: [b.card, b.source].filter((x): x is NonNullable<typeof x> => !!x), format: 'landscape'}), true, id);
 	}
-});
+}));
 
 test('C4: a landscape story picture that does not bleed keeps 64 px from the frame edge; bleeding art and Shorts as before', () => {
 	const bay = {x0: 1000, x1: 1894, top: 100, base: 700, kMax: 5};

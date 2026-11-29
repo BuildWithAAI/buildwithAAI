@@ -166,7 +166,7 @@ test('studio checks: tokenLightness gives CIE L* of a palette token', () => {
 	const L = (t: string) => Math.round(tokenLightness(t) * 10) / 10;
 	assert.equal(L('#FFFFFF'), 100);
 	assert.equal(L('#000000'), 0);
-	// the values the looks' token files note (VS/tokens.ts, NR/backdrops/farData.ts)
+	// the values the looks' token files note (VS/tokens.ts, graphics/newsPalette.ts)
 	assert.equal(L(BRAND.nearBlack), 3.3);
 	assert.equal(L(BRAND.slate), 9.2);
 	assert.equal(L(BRAND.offWhite), 96.8);

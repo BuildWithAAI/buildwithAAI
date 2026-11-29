@@ -123,7 +123,8 @@ test('money.ts is imported only by the Rekt Meter and its existing users', () =>
 	};
 	const all = walkFiles(join(PROJECT, 'src')).filter(importsMoney);
 	assert.deepEqual(all.map((f) => relative(PROJECT, f)).sort(), [
-		'src/show/dev/looks/newsroom/graphics.tsx',
+		// round D (owner decision 2026-11-29): the old network-desk style frames (dev/looks/newsroom) were removed with
+		// the look they drew, so one importer fewer is allowed
 		'src/show/graphics/RektMeter.tsx',
 		'src/show/tests/contracts.test.ts',
 		// C2 repair: the tall meter's label test reads the real tick labels (en, es)

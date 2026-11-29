@@ -1,11 +1,10 @@
 /**
  * Drawing kit for the story backdrops. One construction for every topic, so a story change reads as "the picture on
  * the wall changed":
- *   - sky: off-white; ground: the background grey under ONE horizon; contact shadows in the background's shadow tone;
+ *   - sky: ice; ground: lilac under ONE horizon; contact shadows in violet (round D, the coloured screens);
  *   - a HERO motif of 1 dominant object + at most 2 supporting ones, flat fills with at most one shadow tone each
  *     (LS3: fill, shadow clipped to the same path, near-black outline last), one small teal accent;
- *   - a FAR layer of flat silhouettes in the background's shadow tone, no line (backdrops/farData.ts, far.tsx): low
- *     contrast only, so it may run behind the anchors (CV4c).
+ *   - (round D) no far layer on the screens: the video wall's skyline is the room's far layer (../skyline.ts).
  * Heroes are drawn in CELL units: x from 0 to 590 (left to right), y from 0 (the horizon) upward as negative numbers.
  * Corner radii come from the house scale only: 4, 8, 16 or fully round (ART_GUIDE SL12).
  */
@@ -15,8 +14,8 @@ import type {Lang} from '../../../../episode/types';
 import {measureFor} from '../../../../episode/text/measure';
 import {useUid} from '../../../set/shapes';
 import type {Cell} from '../studio';
-import {N, W} from '../tokens';
-import type {Topic} from './farData';
+import {D, N, W} from '../tokens';
+import type {Topic} from './topics';
 
 export type {Topic};
 
@@ -84,7 +83,8 @@ export const Tube: React.FC<{d: string; width: number; fill: string; cap?: 'roun
 };
 
 /** The flat contact shadow of a hero object on the ground band (LS4). */
-export const Contact: React.FC<{cx: number; rx: number; ry?: number}> = ({cx, rx, ry = 13}) => <ellipse cx={cx} cy={5} rx={rx} ry={ry} fill={N.bgShade} />;
+// round D: the screens' ground band is lilac, so the contact shadow is its one shadow tone, violet
+export const Contact: React.FC<{cx: number; rx: number; ry?: number}> = ({cx, rx, ry = 13}) => <ellipse cx={cx} cy={5} rx={rx} ry={ry} fill={D.sky2} />;
 
 /** Places hero art in its cell: origin at the cell's left end of the horizon, scaled by the cell's k. */
 export const InCell: React.FC<{cell: Cell; children: React.ReactNode}> = ({cell, children}) => (

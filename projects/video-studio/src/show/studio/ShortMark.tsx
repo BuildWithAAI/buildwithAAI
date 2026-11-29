@@ -9,8 +9,8 @@ import {fontFor} from '../../episode/i18n/fonts';
 import {measureFor} from '../../episode/text/measure';
 import type {Lang} from '../types';
 
-/** Right edge (px) and text size of the mark; the square and gap follow the virtual set's Short mark. */
-export const SHORT_MARK = {right: 950, size: 26, sq: 12, gap: 10, maxW: 420} as const;
+import {SHORT_MARK} from './vertical';
+export {SHORT_MARK};
 
 export const ShortMark: React.FC<{cy: number; name: string; lang: Lang; text: string; square: string}> = ({cy, name, lang, text, square}) => {
 	// measured with the browser's own metrics (the show renders only after loadLangFonts(lang) has resolved)

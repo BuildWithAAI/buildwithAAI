@@ -20,7 +20,8 @@ import {headlineMisfits, narrowestPlate, PLATE} from './furniture/headlineFit.ts
 import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, rundownMarks, TIMED_CODES} from './studio/resolve.ts';
 import {BUTTON_MAX_CHARS, HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, SEGMENT_MAX_CHARS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
 import {TAG_LABEL_EN} from './studio/categories.ts';
-import {shotForScene} from './perf/plan.ts';
+import {deskCardLayout, deskCardRows, DESK_ROW_FLOOR, shotForScene} from './perf/plan.ts';
+import {STUDIO_SPECS} from './studio/registry.ts';
 
 export const SHOW_CHANNELS = ['zoora-security', '_dev'] as const;
 export const ZOO_VOICE = 'im_nicola';
@@ -222,6 +223,24 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 		if (!marks || !marks.some(Boolean) || marks.length === stories.length || marks.length === stories.length - 1) return;
 		out.push(warn('rundown.lines', `scenes[${k}] ${sc.id}`, `the rundown has ${marks.length} lines for ${stories.length} stories; its developing marks follow news.stories in order, so check each marked line`));
 	});
+	// round D repair (review:engineering d1): a sized landscape desk card shares its box's height among its rows; under
+	// DESK_ROW_FLOOR a two-line bullet no longer fits at the 24 px floor and FitText throws at render time
+	const landStaged = newsStaging(sb, null);
+	if (landStaged) {
+		const spans = orderSpans(sb, null);
+		spans.forEach((span, k) => {
+			const sc = sb.scenes[span.index];
+			const st = landStaged.scenes[k];
+			if (span.segment !== 'desk' || !st || st.studio === 'podcast' || str(sc, 'quote') || !(list(sc, 'bullets').length || list(sc, 'steps').length)) return;
+			const spec = STUDIO_SPECS[st.studio];
+			const box = spec.boxes('landscape', 'desk', spec.camera('landscape', 'zooR', {seg: 'desk', topic: st.topic, hasCard: true})).card;
+			if (!box) return;
+			const rows = deskCardRows(sb, spans, k, 'landscape');
+			const {rowH} = deskCardLayout(box, 40, !!str(sc, 'title'), rows);
+			if (rowH < DESK_ROW_FLOOR)
+				out.push(warn('desk.rows', `scenes[${span.index}] ${String(sc.id)}`, `the desk card has ${rows} rows; each gets ${Math.floor(rowH)} px, under the ${DESK_ROW_FLOOR} px a two-line bullet needs at its 24 px floor (a bullet that wraps fails at render time): split the card or keep every bullet to one line`));
+		});
+	}
 	const staged = newsStaging(sb, o.short ? (o.shortId ?? null) : null);
 	// a tag on air in this render over the budget is an error: the furniture is proven (T5b probe) for TAG_MAX_CHARS
 	// only, and a longer tag can throw at render time; an unused one is a warning

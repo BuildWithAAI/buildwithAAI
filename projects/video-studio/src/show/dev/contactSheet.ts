@@ -59,10 +59,13 @@ const tile = (files: Tile[], format: Format, cols: number, rows: number, out: st
 		const batch = files.slice(k * perSheet, (k + 1) * perSheet);
 		const inputs = batch.flatMap((f) => ['-i', f.file]);
 		const label = (i: number) => batch[i].label.replace(/[:\\']/g, ' ');
-		const parts = batch.map((_, i) => `[${i}:v]scale=${tw}:${th}${font ? `,drawbox=x=0:y=ih-34:w=iw:h=34:color=0x0B0C0F:t=fill,drawtext=fontfile=${font}:text='${label(i)}':x=8:y=h-26:fontsize=18:fontcolor=0xF4F6F8` : ''}[t${i}]`);
+		// round D repair (review:standards r1): the label sits in a band UNDER the whole scaled frame, never over its bottom
+		// (it hid the DEV FIXTURE badge and the strap's foot on every landscape tile)
+		const LB = font ? 34 : 0;
+		const parts = batch.map((_, i) => `[${i}:v]scale=${tw}:${th}${font ? `,pad=iw:ih+${LB}:0:0:color=0x0B0C0F,drawtext=fontfile=${font}:text='${label(i)}':x=8:y=h-26:fontsize=18:fontcolor=0xF4F6F8` : ''}[t${i}]`);
 		const n = Math.ceil(batch.length / cols);
-		const layout = batch.map((_, i) => `${(i % cols) * tw}_${Math.floor(i / cols) * th}`).join('|');
-		const pad = batch.length === 1 ? `[t0]pad=${tw * cols}:${th * n}[out]` : `${batch.map((_, i) => `[t${i}]`).join('')}xstack=inputs=${batch.length}:layout=${layout}:fill=0xE6E8EB[out]`;
+		const layout = batch.map((_, i) => `${(i % cols) * tw}_${Math.floor(i / cols) * (th + LB)}`).join('|');
+		const pad = batch.length === 1 ? `[t0]pad=${tw * cols}:${(th + LB) * n}[out]` : `${batch.map((_, i) => `[t${i}]`).join('')}xstack=inputs=${batch.length}:layout=${layout}:fill=0xE6E8EB[out]`;
 		const sheet = join(out, `${name}-sheet-${k + 1}.png`);
 		execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `${parts.join(';')};${pad}`, '-map', '[out]', '-frames:v', '1', sheet]);
 		sheets.push(sheet);

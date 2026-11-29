@@ -3,7 +3,8 @@
  * cameras share these screen numbers, so a cut from one studio's Short camera to another's keeps the header strip,
  * the headline plate, the card and the caption lane in the same place:
  *
- *   y 204-288    the header strip: the topic tag (left) and DEVELOPING (right), one row, one place (L4)
+ *   y 204-288    the header strip: the topic tag and DEVELOPING side by side from the left, one row, one place (L4;
+ *                round D: DEVELOPING was at the right edge, 600 px from its tag)
  *   y 300-494    the lower third (headline plate + source), only on the Zoo single (`shortZoo`) a headline scene takes
  *   y 300-1176   the full card of every card scene (one treatment: the `board` camera, the studio's wall around it)
  *   y ~1300      the desk top; the desk's dark band (slab, console lip, teal-ruled band) ends by y 1381 (70-72%)
@@ -29,18 +30,29 @@ import type {ShotName} from '../layout/shots.ts';
 import type {ShowSegment} from '../types.ts';
 import type {CameraCtx, DevelopingRightSlot, LowerThirdSlot, SegmentTagSlot, TagRowSlot} from './types.ts';
 
-/** The header strip: the tag row at the left, DEVELOPING at the right (as before C2). */
-export const V_TAG_ROW: TagRowSlot = {x: 54, y: 204, maxW: 500, align: 'left'};
+/**
+ * The header strip: the tag row from the left, full width. Round D (round C's open art and standards finding, L4): the
+ * category tag and DEVELOPING sit side by side in this one row (was maxW 500 with DEVELOPING alone at the right edge,
+ * V_DEVELOPING, about 600 px away). No Short camera has a developingRight slot any more.
+ */
+export const V_TAG_ROW: TagRowSlot = {x: 54, y: 204, maxW: 972, align: 'left'};
+/** Before round D: DEVELOPING alone at the header row's right. Kept for the furniture probe's old-layout cases; no camera uses it. */
 export const V_DEVELOPING: DevelopingRightSlot = {right: 1026, y: 204, maxW: 440};
 export const V_SEGMENT_TAG: SegmentTagSlot = {x: 54, y: 204, maxW: 500};
 
 /** The headline plate and its source, under the header strip, full width (the Zoo single's clear zone starts lower). */
 export const V_LOWER_THIRD: LowerThirdSlot = {x: 54, y: 300, edge: 'top', maxW: 972, sourceAlign: 'left', sourceMaxW: 972};
 
-/** The caption lane: on the desk front, 16 px under the desk slab (it ends by 1346), above the player's bottom 384 px. */
+/** Round C's caption lane (16 px under a desk slab that ended by 1346; the podcast's Short lane). News Shorts use V_LANE_D. */
 export const V_LANE: Box = {x: 130, y: 1362, w: 820, h: 174};
-/** The desk front starts at or above this y in every vertical studio camera (the lane starts under it). */
-export const V_DESK_LINE = 1346;
+/** Round D: the one news Short caption lane, 16 px under a desk that ends by y 1381 (newsroom, ops desk, virtual set). */
+export const V_LANE_D: Box = {x: 130, y: 1397, w: 820, h: 139};
+/**
+ * The desk top ends by this y in every vertical news studio camera (the lane starts 16 px under it). Round D: 1346 ->
+ * 1381 for the newsroom (the desk sits lower in the phone frame, round C's open art finding); the ops desk and the
+ * virtual set already ended theirs by 1381.
+ */
+export const V_DESK_LINE = 1381;
 
 /** The one full-card treatment: every card of a Short, any segment, any studio (the source line under it). */
 export const V_CARD: Box = {x: 54, y: 300, w: 972, h: 820};
@@ -81,3 +93,6 @@ export const verticalRole = (intent: ShotName, ctx: CameraCtx): VerticalRole => 
 	if (ctx.hasCard && ctx.seg !== 'coldOpen') return 'board';
 	return ctx.seg === 'headline' ? 'headline' : 'hosts';
 };
+
+/** The Short's channel mark (studio/ShortMark.tsx): right edge (px) and text size; the square and gap follow the virtual set's. */
+export const SHORT_MARK = {right: 950, size: 26, sq: 12, gap: 10, maxW: 420} as const;

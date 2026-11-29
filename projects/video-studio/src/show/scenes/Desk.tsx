@@ -10,14 +10,12 @@ import {list, str} from '../segments';
 import {Card, enter, enterShown, revealStyle} from '../graphics/parts';
 import {FitText, t} from '../graphics/text';
 import {G, R} from '../graphics/theme';
-import {buttonChipBox, carriedBullets, deskButton, deskCardRows, ITEM_AT_ONCE} from '../perf/plan';
+import {buttonChipBox, carriedBullets, deskButton, deskCardLayout, deskCardRows, DESK_TITLE_H, ITEM_AT_ONCE, V_DESK_ROW_H} from '../perf/plan';
 import {rundownMarks} from '../studio/resolve';
 import {showLabel} from '../ui';
 import {RundownMark, useMarkFit} from '../furniture/RundownMark';
 
-/** News landscape bullet cards (C3): one row per line (a two-line bullet at 40 px fits) and the title band. */
-export const DESK_ROW_H = 100;
-export const DESK_TITLE_H = 132;
+export {DESK_ROW_H, DESK_TITLE_H} from '../perf/plan';
 
 export const Desk: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 	const {sc, lang, format} = ctx;
@@ -56,11 +54,16 @@ export const Desk: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 	const sized = ctx.staged.news && land && !quote && items.length > 0;
 	const titleH = title ? (land ? (sized ? DESK_TITLE_H : 170) : 100) : 0;
 	const rowsFor = sized ? deskCardRows(ctx.sb, ctx.plan.spans, ctx.k, format) : 0;
-	const fitH = 2 * pad + titleH + (title ? 16 : 0) + rowsFor * DESK_ROW_H;
-	const card = sized && fitH < box.h ? {...box, y: box.y + box.h - fitH, h: fitH} : box;
-	const top = card.y + pad + titleH + (title ? 16 : 0);
-	const avail = card.y + card.h - pad - top;
-	const rowH = sized ? DESK_ROW_H : items.length ? avail / Math.max(items.length, land ? 4 : 3) : 0;
+	// round D: deskCardLayout shares the box's height among the rows when they do not fit at DESK_ROW_H
+	const fit = sized ? deskCardLayout(box, pad, !!title, rowsFor) : null;
+	const card = fit ? fit.card : box;
+	const top0 = fit ? fit.rowsTop : card.y + pad + titleH + (title ? 16 : 0);
+	const avail = card.y + card.h - pad - top0;
+	// round D repair (review:art r1): a news Short's few bullets keep a fixed pitch right under the title, not spread
+	// over the whole card (three bullets were 110 px apart in a 560 px card)
+	const vNews = ctx.staged.news && !land && !quote && items.length > 0;
+	const rowH = fit ? fit.rowH : vNews ? Math.min(V_DESK_ROW_H, avail / items.length) : items.length ? avail / Math.max(items.length, land ? 4 : 3) : 0;
+	const top = top0;
 	return (
 		<>
 			<SceneStage ctx={ctx} />
@@ -79,7 +82,7 @@ export const Desk: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 					return (
 						<div key={i} style={{position: 'absolute', inset: 0, ...revealStyle(p, ctx.staged.news)}}>
 							<div style={{position: 'absolute', left: card.x + pad, top: y + rowH / 2 - 9, width: 18, height: 18, backgroundColor: G.slate, borderRadius: R.s}} />
-							<FitText text={item} spec={t('body', 700, land ? 40 : 32, 24, 2, 1.12)} lang={lang} box={{x: card.x + pad + 36, y, w: textW, h: rowH}} color={G.ink} valign="center" what={`${sc.id} bullet ${i + 1}`} />
+							<FitText text={item} spec={t('body', 700, land ? 40 : vNews ? 36 : 32, 24, 2, 1.12)} lang={lang} box={{x: card.x + pad + 36, y, w: textW, h: rowH}} color={G.ink} valign="center" what={`${sc.id} bullet ${i + 1}`} />
 							{marked && mark ? <RundownMark fit={mark} right={card.x + card.w - pad} cy={y + rowH / 2} lang={lang} /> : null}
 						</div>
 					);

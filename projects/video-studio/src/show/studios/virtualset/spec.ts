@@ -21,7 +21,7 @@ import {SEGMENT_BOXES, type SegmentBoxes} from '../../layout/boxes.ts';
 import {STAGE} from '../../layout/stage.ts';
 import {tokenLightness} from '../../studio/checks.ts';
 import type {CameraCtx, CameraSlots, CameraSpec, GraphicSide, StudioSpec, TopicId} from '../../studio/types.ts';
-import {V_DEVELOPING, V_LANE, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
+import {V_LANE_D, V_LOWER_THIRD, V_SEGMENT_TAG, V_TAG_ROW, vCardBoxes, vHostBoxes, verticalRole} from '../../studio/vertical.ts';
 import {TOPIC_IDS} from '../../studio/types.ts';
 import {CAMS, clearZone, DESK_GEOMETRY, type CamId} from './cameras.ts';
 import {CITY, WALLS, type Wall} from './walls.ts';
@@ -204,7 +204,7 @@ const LANE_L = CAPTION_LANE.landscape;
  * (cameras.ts, top 1240), the teal-ruled band starts by y 1362 and carries the channel mark (bandMarkBox) above the
  * lane. 139 px still holds two caption lines at the 44 px floor in every supported language (hi lines are 1.16 x: 138.3).
  */
-export const LANE_V: Box = {x: V_LANE.x, y: 1397, w: V_LANE.w, h: 1536 - 1397};
+export const LANE_V: Box = V_LANE_D;
 /** C2 repair 2: a Short's teal-ruled band ends here (16 px under the lane's foot); the studio floor runs on below it. */
 export const BAND_END_V = 1552;
 
@@ -250,10 +250,10 @@ const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 		segmentTag: null,
 		captions: LANE_L,
 	},
-	short: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	short: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
 	// the plate ends at y 494, above Zoo's clear zone (from y 551)
-	shortZoo: {lowerThird: V_LOWER_THIRD, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
-	board: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: V_DEVELOPING, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	shortZoo: {lowerThird: V_LOWER_THIRD, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
+	board: {lowerThird: null, tagRow: V_TAG_ROW, tagRowCaptioned: V_TAG_ROW, developingRight: null, segmentTag: V_SEGMENT_TAG, captions: LANE_V},
 	fullL: {
 		lowerThird: null,
 		tagRow: {x: 1824, y: 54, maxW: 900, align: 'right'},
@@ -264,9 +264,10 @@ const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 	},
 	fullV: {
 		lowerThird: null,
-		tagRow: {x: 54, y: 204, maxW: 500, align: 'left'},
-		tagRowCaptioned: {x: 54, y: 204, maxW: 500, align: 'left'},
-		developingRight: {right: 1026, y: 204, maxW: 440},
+		// round D (owner 2026-11-29 decision round): the tag and DEVELOPING on one row (L4), as every Short camera
+		tagRow: V_TAG_ROW,
+		tagRowCaptioned: V_TAG_ROW,
+		developingRight: null,
 		segmentTag: {x: 54, y: 204, maxW: 500},
 		captions: LANE_V,
 	},

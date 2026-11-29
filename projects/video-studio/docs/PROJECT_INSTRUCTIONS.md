@@ -2,6 +2,28 @@
 
 > **Owner amendment 2026-11-24:** the host character is named **"Zoo"** (title case), no longer "ZOO". The text below was updated to match; the design is unchanged.
 
+> **Owner decision 2026-11-29: colour in the news studios (binding).** After watching the news studios demo the
+> owner said: "So the background is very bland." Then: "I want color, I want a newscaster room like how News stations
+> have. I want a desk with a broadcasting background. I want badger sitting right next to me. And we need to launch a
+> pilot episode." ("me" is Zoo, the host.)
+>
+> What this overrides, and where:
+> - It overrides two lines of "STYLE AND PALETTE" below, **for the news studios only** (`src/show/studios/newsroom`,
+>   `opsroom`, `virtualset`; built first in the newsroom, round D):
+>   1. "Default background: plain flat light-grey #E6E8EB." The news studios are coloured TV news sets: a dark navy room,
+>      a video wall with an invented city at dusk, story screens, a lighting truss and a coloured anchor desk. Their
+>      colours are listed in `src/show/graphics/newsPalette.ts`.
+>   2. "one decorative accent, teal #29B8AD, used sparingly." The news studios use a full set palette (navy, indigo,
+>      violet, lilac, peach, cobalt, ice, amber, plum). Teal stays the brand accent (Zoo's pin, Badger's tag, the
+>      channel mark) and is never a large mass.
+> - Badger sits right next to Zoo at the same anchor desk in every news-studio shot that shows both of them.
+> - Everything else below still binds the news studios: flat opaque fills, near-black outlines, hard edges, no
+>   gradients, texture, noise, glow, blur, photorealism or 3D. Light is drawn as flat hard-edged bands and shapes.
+> - The podcast set and every non-news video keep the plain light-grey background and the sparing teal accent.
+> - The owner's standing limits stay: original design only; no imitation of any real network's set, logo or graphics;
+>   no real logos, seals, flags, buildings or people; nothing that looks like a price chart, candles, a ticker or a
+>   rocket; no price talk.
+
 Adopted 2026-11-24 from the owner's master prompt pack ("Prompt 1"), verbatim below. These instructions override any older guidance in this repo that conflicts with them. That includes `docs/ART_GUIDE.md`, the earlier host-character concepts in `src/styleframes/`, and earlier palette notes.
 
 Approved references, the canonical identity sources:

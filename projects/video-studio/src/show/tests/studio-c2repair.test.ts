@@ -22,7 +22,7 @@ import {fixture, mock} from './helpers.ts';
 import {STUDIO_SPECS} from '../studio/registry.ts';
 import {NEWS_STUDIO_IDS} from '../studio/types.ts';
 import {CAMS as OPS, rectToScreen} from '../studios/opsroom/studio.ts';
-import {SHOTS, studioOf} from '../studios/newsroom/studio.ts';
+import {SHOTS, STUDIO, studioOf} from '../studios/newsroom/studio.ts';
 import {problems as newsProblems} from '../studios/newsroom/checks.ts';
 import {problemsWith} from '../studios/opsroom/spec.ts';
 import {bandMarkBox, LANE_V} from '../studios/virtualset/spec.ts';
@@ -155,32 +155,38 @@ test('C2 repair: the ops desk keeps its icon column in every Short camera, under
 	assert.ok(problemsWith(c.short, planted).some((m) => m.includes('monitor L3') && m.includes("from zoo's face")), problemsWith(c.short, planted).join(' | '));
 });
 
-test('C2 repair: the newsroom keeps windows, lamps and ON AIR in every Short camera, clear of the faces and the header strip', () => {
+test('C2 repair: the newsroom keeps its truss, lamps and a story screen in every Short camera, clear of the faces and the header strip', () => {
+	// round D (owner decision 2026-11-29): the windows (mullions) went with the old wall; the ON AIR sign hangs in the
+	// two-shot only, in one place (round C's art review: it moved between cuts like a sticker); every Short camera keeps
+	// the truss with four lamps along the top and a story screen
 	const c = hosts('newsroom');
 	for (const id of ['short', 'shortZoo', 'shortBadger', 'board'] as const) {
 		const s = studioOf('vertical', id);
 		const cam = SHOTS[id].camera;
-		assert.ok(s.mullions.length >= 1, `${id}: mullions`);
-		assert.ok(s.onAir, `${id}: ON AIR`);
-		assert.ok(s.lamps && s.lamps.xs.length === 4, `${id}: lamps`);
-		// ON AIR under the header strip, above the desk; never in the card box when the camera carries one
-		const top = cam.ty + s.onAir!.y * cam.S;
-		const h = s.onAir!.h * cam.S;
-		assert.ok(top >= 300 && top + h <= 1300, `${id}: ON AIR at y ${top}`);
-		if (id === 'board') assert.ok(top >= 1176, 'board: ON AIR under the card and its source line');
+		assert.equal(s.lamps.xs.length, 4, `${id}: lamps`);
+		assert.ok(cam.ty + s.lamps.y * cam.S <= 120, `${id}: the truss over the header strip`);
+		assert.equal(s.monitors.length, 1, `${id}: one story screen`);
+		const m = s.monitors[0];
+		const top = cam.ty + m.y * cam.S;
+		assert.ok(top >= 300 && top + m.h * cam.S <= 1300, `${id}: the screen under the header strip, above the desk (y ${top})`);
+		assert.equal(!!s.onAir, id === 'short', `${id}: ON AIR only in the two-shot`);
 	}
+	const sign = studioOf('vertical', 'short').onAir!;
+	const top = SHOTS.short.camera.ty + sign.y * SHOTS.short.camera.S;
+	assert.ok(top >= 380 && top + sign.h * SHOTS.short.camera.S <= 540, `short: ON AIR under the kicker, above Zoo's zone (y ${top})`);
 	for (const cam of [c.short, c.shortZoo, c.board, STUDIO_SPECS.newsroom.camera('vertical', 'badger', {seg: 'beat', topic: 'hack', hasCard: false})])
 		assert.deepEqual(newsProblems('vertical', cam, 'hack'), [], cam.id);
-	// the landscape studio is untouched: no lamps rail, no mullion ends
-	assert.equal(studioOf('landscape', 'two').mullionEnds, undefined);
 });
 
-test('C2 repair: the newsroom Badger single is centred, his picture above him (was in the left third, his chair cut)', () => {
+test('C2 repair: the newsroom Badger single shows Badger alone, his story screen beside him (round D: Zoo out of frame)', () => {
+	// round D (owner decision 2026-11-29: Badger sits right next to Zoo): a centred Badger single would cut Zoo in
+	// half at the left edge, so Badger sits at the left with Zoo wholly out of frame (was centred, head centre x 540)
 	const cam = STUDIO_SPECS.newsroom.camera('vertical', 'badger', {seg: 'beat', topic: 'hack', hasCard: false});
 	const head = {x: cam.tx + (cam.badgerGround.x - 98) * cam.S, w: 188 * cam.S};
-	assert.ok(Math.abs(head.x + head.w / 2 - 540) <= 4, `head centre ${head.x + head.w / 2}`);
-	const hero = SHOTS.shortBadger.hero!;
-	assert.ok(hero.y < 650, 'the picture rests above his clear zone');
+	assert.ok(head.x >= 54 && head.x + head.w <= 540, `head x ${head.x}-${head.x + head.w}`);
+	assert.ok(cam.tx + STUDIO.vertical.zooChair.x * cam.S + STUDIO.vertical.zooChair.w * cam.S <= 0, "Zoo's chair is out of frame");
+	const m = studioOf('vertical', 'shortBadger').monitors[0];
+	assert.ok(cam.tx + m.x * cam.S >= head.x + head.w, 'the story screen stands right of him');
 });
 
 test('C2 repair (L5): the virtual set draws "Zoodger News" on its band in every Short camera, above the caption lane', () => {

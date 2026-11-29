@@ -379,12 +379,12 @@
     {
       "id": "short-hack",
       "sceneIds": ["s03", "s04", "s05", "s06"],
-      "title": "Studio demo: an incident at the ops desk (fixture)"
+      "title": "Studio demo: an incident, in the newsroom (fixture)"
     },
     {
       "id": "short-launch",
       "sceneIds": ["s11", "s12", "s13"],
-      "title": "Studio demo: a feature date on the virtual set (fixture)"
+      "title": "Studio demo: a feature date, in the newsroom (fixture)"
     },
     {
       "id": "short-courts",

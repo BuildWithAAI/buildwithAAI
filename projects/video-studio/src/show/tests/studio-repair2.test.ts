@@ -40,7 +40,9 @@ test('repair 2: no news card lands empty: its first node, bullet or row comes wi
 	const want: Record<string, Record<string, [number, number]>> = {
 		// C3: the hosted Scam of the Week slides in beside Zoo with its first row, on that row's cue word (was the static
 		// full-frame card, [0, -11])
-		episode: {s02: [4, 4], s04: [115, 115], s08: [36, 36], s12: [104, 104], s14: [199, 199], s17: [4, 4]},
+		// round D (round C's open finding, "a card pops in 4 frames after a cut"): s02's rundown card follows a cut onto a
+		// new camera, so it is there on the cut frame (was [4, 4]); s17 follows the same camera, so it keeps its cue
+		episode: {s02: [0, 0], s04: [115, 115], s08: [36, 36], s12: [104, 104], s14: [199, 199], s17: [4, 4]},
 		'short-hack': {s04: [0, -11]},
 		// C2: the explainer is the launch Short's first board after Zoo's headline single: the picture is held, then the card
 		// C2 repair: the board holds the picture 2.2 s (66; was 36)

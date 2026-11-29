@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {ShowStoryboard} from '../types.ts';
+import {DESK_PLATE} from '../studios/newsroom/studio.ts';
 import {HOSTED_SCAM_INTENT, resolveBackdrop, rundownMarks, stageShow} from '../studio/resolve.ts';
 import {cardStatic, heroCoveredFrom, opensSegmentIn, planShow, wipeBarShown} from '../perf/plan.ts';
 import {shortRunsAll, type RunScene} from '../studio/opening.ts';
@@ -16,7 +17,7 @@ import {REVIEW_NEWS} from '../layout/boxes.ts';
 import {enterShown, newsGlide} from '../graphics/reveal.ts';
 import {validateShowStoryboard} from '../validate.ts';
 import {board, planNews, scene, timeline} from './fixtures/newsBoards.ts';
-import {clone, fixture, mock} from './helpers.ts';
+import {clone, fixture, mock, roundC} from './helpers.ts';
 
 const plans = () => {
 	const sb = fixture('news-studios-demo');
@@ -147,13 +148,19 @@ test('C5 (L5): the newsroom and the ops desk carry a channel mark in the bottom 
 		const spec = STUDIO_SPECS[studio];
 		assert.equal(spec.channelBug?.('vertical', spec.cameras('vertical')[0]), null, `${studio}: a Short keeps its own mark`);
 		for (const cam of spec.cameras('landscape')) {
-			const bug = spec.channelBug?.('landscape', cam);
+			// round D repair (owner decision 2026-11-29, review:art r1): every newsroom desk camera carries the channel
+			// name on the desk plate (DESK_PLATE), so the strap chip is left for its full-frame cards (one name a frame);
+			// the desk plate is held to the same checks as the chip
+			const desk = studio === 'newsroom' && !cam.full;
+			const bug: {x: number; y: number; w: number; h: number} | null | undefined = desk ? DESK_PLATE : spec.channelBug?.('landscape', cam);
+			if (desk) assert.equal(spec.channelBug?.('landscape', cam), null, `newsroom ${cam.id}: no strap chip under the desk plate`);
 			assert.ok(bug, `${studio} ${cam.id}`);
 			assert.deepEqual([...checkSlots(cam, [{what: 'channel mark', box: bug}]), ...checkReviewBand(cam, [{what: 'channel mark', box: bug}], REVIEW_NEWS.landscape.band)], [], `${studio} ${cam.id}`);
 		}
 	}
 	// the newsroom's at the right end (the lower thirds hang at the left), the ops desk's at the left end
-	assert.equal(STUDIO_SPECS.newsroom.channelBug?.('landscape', STUDIO_SPECS.newsroom.cameras('landscape')[0])?.x, 1524);
+	assert.equal(STUDIO_SPECS.newsroom.channelBug?.('landscape', STUDIO_SPECS.newsroom.cameras('landscape').find((c) => c.full)!)?.x, 1524);
+	assert.equal(DESK_PLATE.x + DESK_PLATE.w, 1824);
 	assert.equal(STUDIO_SPECS.opsroom.channelBug?.('landscape', STUDIO_SPECS.opsroom.cameras('landscape')[0])?.x, 96);
 	assert.equal(STUDIO_SPECS.virtualset.channelBug, undefined);
 });
@@ -170,12 +177,15 @@ test('C5: markShown gives way to a card over the mark (planted), and shows it wh
 
 // --- the headline plate keeps one width -----------------------------------------------------------------------------
 
-test('C5: a landscape headline keeps the narrowest plate of its camera runs, so it never re-wraps on a cutaway', () => {
+// round D (owner decision 2026-11-29): defaults land in the newsroom only; this rule still holds where an override
+// stages a story at the ops desk or on the virtual set, so it is proven under round C's routing (helpers.ts roundC)
+test('C5: a landscape headline keeps the narrowest plate of its camera runs, so it never re-wraps on a cutaway', () => roundC(() => {
 	const sb = fixture('news-studios-demo');
 	const tl = mock(sb);
 	const staged = stageShow(sb, tl, 'landscape', null, 30);
 	const plan = planShow({sb, tl, spans: staged.spans, format: 'landscape', fps: 30, frames: spansFrames(staged.spans), seed: 'c5', staged});
 	let multi = 0;
+	const got: Record<string, number> = {};
 	staged.spans.forEach((sp, k) => {
 		if (sp.segment !== 'headline') return;
 		const widths = new Set<number>();
@@ -185,9 +195,33 @@ test('C5: a landscape headline keeps the narrowest plate of its camera runs, so 
 		}
 		if ((plan.scenes[k].runs?.length ?? 1) > 1) multi++;
 		assert.ok(widths.size <= 1, `${sp.id}: plate widths ${[...widths].join(', ')}`);
-		if (widths.size) assert.equal([...widths][0], scenePlate(staged, plan.scenes, k)?.maxW);
+		if (widths.size) got[sp.id] = [...widths][0];
 	});
 	assert.ok(multi >= 1, 'a headline with a cutaway is checked');
+	// round D (round C's open engineering finding: the test compared scenePlate with itself): literal widths per demo
+	// headline. The newsroom's two-shot plate is 1300 wide and Zoo's single's 880, so a headline that cuts between
+	// them must show 880 throughout
+	assert.deepEqual(got, PLATE_WIDTHS);
+}));
+
+/** Round D: the plate width each demo headline shows (the narrowest of its camera runs). */
+const PLATE_WIDTHS: Record<string, number> = {s03: 900, s11: 1196, s07: 1300, s09: 880, s16: 880};
+
+test('C5 (round D): scenePlate picks the narrowest plate of a scene\'s runs, whichever run comes first (planted)', () => {
+	const sb = board([scene('s01', 'coldOpen'), scene('h', 'headline'), scene('d', 'desk')], {format: 'weekly-roundup', incidentIds: ['inc-a'], stories: [{incidentId: 'inc-a', sceneIds: ['h', 'd']}], categories: {'inc-a': 'enforcement'}} as ShowStoryboard['news']);
+	const staged = stageShow(sb, timeline(sb), 'landscape', null, 30);
+	const plan = planNews(sb);
+	const k = staged.spans.findIndex((x) => x.id === 'h');
+	const wide = {x: 96, y: 784, edge: 'top' as const, maxW: 1300, sourceAlign: 'left' as const, sourceMaxW: 1300};
+	const narrow = {...wide, maxW: 880, sourceMaxW: 880};
+	const slotsWith = (lt: typeof wide) => ({...plan.scenes[k].slots!, lowerThird: lt});
+	const withRuns = (first: typeof wide, second: typeof wide) => {
+		const planned = plan.scenes.map((p, j) => (j === k ? {...p, slots: slotsWith(first), runs: [{from: 0, cam: p.cam, slots: slotsWith(first), card: true, kind: 'scene' as const}, {from: 40, cam: p.cam, slots: slotsWith(second), card: true, kind: 'cutaway' as const}]} : p));
+		return scenePlate(staged, planned, k)?.maxW;
+	};
+	assert.equal(withRuns(wide, narrow), 880, 'the narrow plate of a later run wins');
+	assert.equal(withRuns(narrow, wide), 880, 'the narrow plate of the first run wins');
+	assert.equal(withRuns(wide, wide), 1300);
 });
 
 // --- mutation survivors (eng-r5): one planted case each ---------------------------------------------------------------

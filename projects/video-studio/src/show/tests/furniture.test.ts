@@ -10,6 +10,7 @@ import type {Format, ShowScene, ShowStoryboard, Timeline} from '../types.ts';
 import {episodeSpans, shortSpans, spanAt, type ShowSpan} from '../timing.ts';
 import {lowerThirdEnvelope, tagRowEnvelope} from '../studio/checks.ts';
 import type {CameraSlots, CameraSpec, DevelopingText, FurniturePlacement, PlannedScene, SceneStaging, Staged, StudioId, TagLabelKey, TopicId} from '../studio/types.ts';
+import {STUDIO_SPECS} from '../studio/registry.ts';
 import {developingSite, FURNITURE_ROWS, lowerThirdRows, placementAt, tagRowBox, tagRowLayout, tagSite} from '../furniture/rules.ts';
 
 const FPS = 30;
@@ -176,7 +177,8 @@ test('landscape: every frame, fade/slide/wipe inside one studio, one DEVELOPING 
 	const s06 = placementAt(sb, staged, planned, spans[5].from, false) as FurniturePlacement;
 	assert.equal(s06.mode, 'lowerThird');
 	assert.equal(s06.segmentTag, null); // no rekt: no "Rekt Meter" tag
-	assert.equal(s06.tone, 'onLight');
+	// round D (owner decision 2026-11-29): the coloured newsroom takes the off-white plates (was 'onLight')
+	assert.equal(s06.tone, 'onDark');
 	assert.equal(s06.developing, null);
 	const s07 = placementAt(sb, staged, planned, spans[6].from, false) as FurniturePlacement;
 	assert.equal(s07.mode, 'tagRow');
@@ -256,13 +258,23 @@ test('vertical Short: DEVELOPING at the header row right, the segment tag gives 
 	assert.deepEqual([h03r.tagRow, developingSite(h03r), h03r.segmentTag, h03r.segmentTagSlot], [null, 'right', 'How it worked', V_SLOTS.segmentTag]);
 });
 
-test('F7: the tone is the studio spec furnitureTone (newsroom on light, ops desk and virtual set on dark)', () => {
+test('F7: the tone is the studio spec furnitureTone (round D: every news studio on dark; a planted light spec is followed)', () => {
 	const spans = episodeSpans(sb, tl, FPS);
 	const {staged, planned} = stagedFor(spans, false);
 	assert.equal((placementAt(sb, staged, planned, spans[1].from + 5, false) as FurniturePlacement).tone, 'onDark');
-	assert.equal((placementAt(sb, staged, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onLight');
+	// round D (owner decision 2026-11-29): the coloured newsroom is on dark too (was 'onLight')
+	assert.equal((placementAt(sb, staged, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onDark');
 	const vs = {...staged, scenes: staged.scenes.map((g) => ({...g, studio: 'virtualset' as StudioId}))};
 	assert.equal((placementAt(sb, vs, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onDark');
+	// planted: the tone is read from the spec, not a constant (every news studio is on dark now, so plant a light one)
+	const nr = STUDIO_SPECS.newsroom;
+	const was = nr.furnitureTone;
+	try {
+		nr.furnitureTone = 'onLight';
+		assert.equal((placementAt(sb, staged, planned, spans[5].from + 5, false) as FurniturePlacement).tone, 'onLight');
+	} finally {
+		nr.furnitureTone = was;
+	}
 });
 
 test('podcast mode, slot-less cameras and frames past the end draw no furniture', () => {

@@ -87,6 +87,8 @@ export type LandRunInput = {
 	 * crossing bar and no card vanishing on a held shot.
 	 */
 	pictureCut?: boolean;
+	/** Round D: frames this camera already showed a host with a card before the scene's first frame (same camera, card carried). */
+	carry?: number;
 };
 
 const camOf = (spec: StudioSpec, intent: 'wide' | 'zooR' | 'badgerC', seg: ShowSegment, topic: TopicId): CameraSpec => spec.camera('landscape', intent, {seg, topic, hasCard: false});
@@ -176,7 +178,91 @@ export const landRuns = (i: LandRunInput): CamRun[] => {
 			s = u;
 		}
 	}
-	return runs.sort((a, b) => a.from - b.from);
+	runs.sort((a, b) => a.from - b.from);
+	capCardRuns(i, runs, bounds);
+	return runs;
+};
+
+/**
+ * Round D (round C's open art finding: one Zoo single with its card for 15.3 s): a host camera with the card up never
+ * holds longer than HOLD_MAX, even when bullets keep arriving. The run gets a cutaway at a sentence boundary that does
+ * not name the card and keeps CUT_GAP from every entrance; no item enters while the cutaway hides the card (so every
+ * bullet still rises on screen) where such a window exists, and the cutaway and the return each last at least LAND_MIN_RUN.
+ * A shot that began in the scene before (the same camera, its card carried over the cut) counts from its start (carry). Badger's close-up when
+ * one of his reactions falls in the window, else the studio's other hosts camera.
+ */
+const capCardRuns = (i: LandRunInput, runs: CamRun[], bounds: Boundary[]): void => {
+	if (i.card === null || i.seg === 'coldOpen') return;
+	const card = i.card;
+	for (let guard = 0; guard < 12; guard++) {
+		let changed = false;
+		for (let n = 0; n < runs.length && !changed; n++) {
+			const r = runs[n];
+			if (r.kind !== 'scene') continue;
+			const end = n + 1 < runs.length ? runs[n + 1].from : i.dur;
+			// the shot may have begun in the scene before (the same camera, its card carried on: it is up from frame 0)
+			// (a card that enters later than CUT_GAP leaves a stretch with no card: the shot of a host and a card starts again)
+			const already = r.from === 0 && card <= CUT_GAP ? (i.carry ?? 0) : 0;
+			const s0 = already > 0 ? 0 : Math.max(r.from, card + ENTER_FRAMES);
+			if (end - s0 + already <= HOLD_MAX) continue;
+			const lo = s0 + Math.max(CUT_GAP, LAND_MIN_RUN - already);
+			const target = Math.max(lo, s0 + HOLD_TARGET - already);
+			// a carried shot that a cutaway already ends: the cutaway starts on the scene's first frame instead
+			if (already > 0 && n + 1 < runs.length && runs[n + 1].kind === 'cutaway' && (n + 2 < runs.length ? runs[n + 2].from : i.dur) <= 2 * LAND_CUTAWAY + LAND_MIN_RUN) {
+				runs.splice(n, 2, {...runs[n + 1], from: 0});
+				changed = true;
+				continue;
+			}
+			const quiet = (a: number, b: number) => !i.events.some((e) => e > a - 6 && e < b + 6);
+			const options: Array<{t: number; u: number; quiet: boolean}> = [];
+			// a shot carried over the scene cut may cut away on the scene's own first frame (the card is already up, so
+			// nothing enters there), back at the first boundary that gives the cutaway LAND_MIN_RUN
+			if (already > 0) {
+				const back = bounds.find((x) => x.at >= LAND_MIN_RUN && x.at <= 2 * LAND_CUTAWAY && x.at <= end - LAND_MIN_RUN && clearOfEntrances(x.at, i.entrances));
+				if (back) options.push({t: 0, u: back.at, quiet: quiet(0, back.at)});
+			}
+			for (const b of bounds) {
+				const t = b.at;
+				if (t < lo || t > end - 2 * LAND_MIN_RUN) continue;
+				const back = bounds.find((x) => x.at >= t + LAND_MIN_RUN && x.at <= t + 2 * LAND_CUTAWAY && x.at <= end - LAND_MIN_RUN);
+				const u = back ? back.at : t + LAND_CUTAWAY <= end - LAND_MIN_RUN && clearOfEntrances(t + LAND_CUTAWAY, i.entrances) ? t + LAND_CUTAWAY : null;
+				if (u !== null) options.push({t, u, quiet: quiet(t, u)});
+			}
+			// prefer a window where no item enters while the card is hidden; else accept one (the item is simply there when
+			// the card comes back): a shot over 8 s is the worse fault
+			const pool = options.some((o) => o.quiet) ? options.filter((o) => o.quiet) : options;
+			if (!pool.length) continue;
+			const best = pool.reduce((a, b) => (Math.abs(b.t - target) < Math.abs(a.t - target) ? b : a));
+			const bc = badgerCam(i);
+			const beat = bc && i.beats.some((b) => b.at >= best.t && b.at + b.hold <= best.u) ? bc : null;
+			const cam = beat ?? otherHosts(i);
+			if (!cam) return;
+			const away: CamRun = {from: best.t, cam, slots: i.spec.slots('landscape', cam), card: false, kind: 'cutaway'};
+			if (best.t === r.from) runs.splice(n, 1, away, {...r, from: best.u});
+			else runs.splice(n + 1, 0, away, {...r, from: best.u});
+			changed = true;
+		}
+		if (!changed) return;
+	}
+};
+
+/**
+ * Round D: `pacing.cardHold`, a run that shows a host with the scene's card up longer than HOLD_WARN (the cap above found
+ * no sentence boundary to cut at): the writer should break the line or split the card.
+ */
+export const cardHoldIssues = (sceneId: string, dur: number, runs: CamRun[], card: number | null, fps: number, carry = 0): Issue[] => {
+	if (card === null) return [];
+	const out: Issue[] = [];
+	runs.forEach((r, n) => {
+		if (!r.card || r.cam.full || r.cam.cast.length === 0) return;
+		const end = n + 1 < runs.length ? runs[n + 1].from : dur;
+		// round D repair: a shot carried over the scene cut (the same camera, the card already up: landRuns' carry) counts
+		// from its start in the scene before, so a carried hold warns too
+		const already = n === 0 && r.from === 0 && card <= CUT_GAP ? carry : 0;
+		const held = end - Math.max(r.from, card) + already;
+		if (held > HOLD_WARN) out.push({level: 'warning', code: 'pacing.cardHold', where: sceneId, msg: `the ${r.cam.id} camera shows a host and the card for ${(held / fps).toFixed(1)} s in one shot (about ${HOLD_MAX / fps} s at most): give the line a sentence break or split the card`});
+	});
+	return out;
 };
 
 /**

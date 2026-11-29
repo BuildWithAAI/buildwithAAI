@@ -1,28 +1,29 @@
 /**
- * The network desk's own geometry checks (pure), moved from the style frames' checks.ts without their furniture rules
- * (badge, bug, strap, strip, tag rows: those are the engine kit's now, tested against the §6.3 slots in
- * tests/studio-newsroom.test.ts). For one camera and one topic, in screen px, at rest and pushed in:
+ * The network desk's own geometry checks (pure), round D (owner decision 2026-11-29). For one camera and one topic, in
+ * screen px, at rest and pushed in:
  *   SL5    the outline weight of the camera (3.5 x S px, 3-6 px);
  *   MO18   every on-camera head inside the format's safe area;
- *   CV4c   the clear zone of ONE HEAD WIDTH around each on-camera head against every high-contrast set edge
- *          (mullions, the wall frame, the hero, the ON AIR sign, the desk signs);
- *   far    every far-layer shape of the topic stays 0.4 of a head width from each head box (its visible part: what
- *          the anchor's own chair hides does not count), and no far block or node straddles a mullion;
- *   hero   the hero stays inside the story panel (landscape), or inside the safe width and below the 96 px margin
- *          (vertical);
- *   desk   a two-line caption zone stays free over the desk front above the Shorts UI (vertical);
- *   edges  no mullion is cut by the frame edge.
+ *   CV4c   the clear zone of ONE HEAD WIDTH around each on-camera head against every high-contrast set edge: the story
+ *          screens' bezels, tabs and rods, the lamps, the wall's top frame, the ON AIR sign, any wall seam;
+ *   far    every skyline building keeps 0.4 of a head width from each head box (its visible part: what the anchor's own
+ *          chair hides does not count);
+ *   hero   the hero stays inside its story screen, the screen inside the frame or wholly outside it (never cut by an
+ *          edge); landscape: not cut by the frame's top; vertical: below the 96 px margin and inside the safe width;
+ *   seat   (round D) Badger sits right next to Zoo; a single never shows a sliver of the other host: his chair and his
+ *          body are wholly outside the frame;
+ *   desk   (vertical) the desk top ends by V_DESK_LINE, so the caption lane fits under it above the Shorts UI.
  * Rules that need the furniture slots too (the lower third and the caption lane clear the desk, nothing covers the ON
  * AIR sign) are in setProblems; the CV4b torso backdrop is torsoTokens.
  */
 import {FRAME, SAFE} from '../../layout/shots.ts';
-import {ZOO_BODY} from '../../../branding/characterFrames.ts';
+import {BADGER_BODY, ZOO_BODY} from '../../../branding/characterFrames.ts';
 import {lowerThirdEnvelope, slotItems, camWhere, type Labeled} from '../../studio/checks.ts';
 import type {CameraSlots, CameraSpec, TopicId} from '../../studio/types.ts';
+import {V_DESK_LINE} from '../../studio/vertical.ts';
 import type {Format} from '../../types.ts';
-import {farBox, farLandscape, farVertical, ringHits, type FarShape} from './backdrops/farData.ts';
-import {BADGER_HEAD, BADGER_Y, DESK_SLAB, DESK_TOP, FAR_CLEAR, MULLION, SHOTS, STUDIO, ZOO_HEAD, heroCell, studioOf, type Camera, type Rect, type ShotName, type StudioSpec} from './studio.ts';
-import {N} from './tokens.ts';
+import {SKYLINE} from './skyline.ts';
+import {BADGER_HEAD, BADGER_Y, BEZEL, DESK_LIP, DESK_TOP, FAR_CLEAR, HERO_BOX, MULLION, ZOO_HEAD, heroCellIn, studioOf, type Camera, type Rect, type ShotName, type StudioSpec} from './studio.ts';
+import {D} from './tokens.ts';
 
 type Named = {name: string; r: Rect};
 
@@ -47,13 +48,10 @@ const minus = (a: Rect, b: Rect): Rect[] => {
 	if (c.x + c.w < a.x + a.w) out.push({x: c.x + c.w, y: c.y, w: a.x + a.w - c.x - c.w, h: c.h});
 	return out;
 };
+const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 
-/** Mullion i of a wall (stage units): from the wall's top to its end (a Short's may stop above a face's clear zone). */
-export const mullionRect = (spec: StudioSpec, i: number): Rect => {
-	const m = spec.mullions[i];
-	const end = spec.mullionEnds?.[i] ?? null;
-	return {x: m - MULLION, y: spec.wall.y, w: 2 * MULLION, h: (end ?? spec.wall.y + spec.wall.h) - spec.wall.y};
-};
+/** A wall seam (stage units), full height of the wall. */
+export const mullionRect = (spec: StudioSpec, i: number): Rect => ({x: spec.mullions[i] - MULLION, y: spec.wall.y, w: 2 * MULLION, h: spec.wall.h});
 
 /** The look's shot behind an engine camera (the camera ids are the look's shot names). */
 const shotOf = (cam: CameraSpec): ShotName => cam.id as ShotName;
@@ -61,61 +59,83 @@ const shotOf = (cam: CameraSpec): ShotName => cam.id as ShotName;
 /** The camera transform at push-in factor k about the camera's anchor. */
 const pushed = (cam: CameraSpec, k: number): Camera => ({S: cam.S * k, tx: cam.pushAnchor.x + (cam.tx - cam.pushAnchor.x) * k, ty: cam.pushAnchor.y + (cam.ty - cam.pushAnchor.y) * k});
 
-/** The hero's box in stage units (a generic 550 x 410 cell box; the checks do not see the drawing). */
-const heroRect = (shot: ShotName): Rect => {
-	const hero = heroCell(SHOTS[shot]);
-	return {x: hero.x + 20 * hero.k, y: hero.horizon - 400 * hero.k, w: 550 * hero.k, h: 410 * hero.k};
+/** A story screen with its bezel (stage units). */
+export const bezelRect = (m: Rect): Rect => grow(m, BEZEL);
+
+/** The hero's box on one screen (stage units; a generic box, the checks do not see the drawing). */
+export const heroRectIn = (m: Rect): Rect => {
+	const c = heroCellIn(m);
+	return {x: c.x + HERO_BOX.x * c.k, y: c.horizon - HERO_BOX.top * c.k, w: HERO_BOX.w * c.k, h: HERO_BOX.h * c.k};
 };
 
 /** The ON AIR sign's plate in stage units (set/props.tsx OnAirSign: its width follows the text, 3.485 x h). */
 export const onAirStage = (format: Format, shot?: ShotName): Rect | null => {
-	const a = (shot ? studioOf(format, shot) : STUDIO[format]).onAir;
+	const a = (shot ? studioOf(format, shot) : studioOf(format, format === 'landscape' ? 'two' : 'short')).onAir;
 	if (!a) return null;
 	const w = a.h * (0.38 * 2 + 0.2 * 2 + 0.3 + 0.5 * 4.05);
 	return {x: a.x - w / 2, y: a.y, w, h: a.h};
 };
 
+/** The high-contrast set pieces a camera sees (stage units). */
+export const setPieces = (spec: StudioSpec, withSign: boolean, sign: Rect | null): Named[] => [
+	...spec.mullions.map((m, i) => ({name: `wall seam ${m}`, r: mullionRect(spec, i)})),
+	{name: 'wall frame top', r: {x: spec.wall.x, y: spec.wall.y - 22, w: spec.wall.w, h: 22}},
+	...spec.monitors.flatMap((m, i) => [
+		{name: `story screen ${i + 1}`, r: bezelRect(m)},
+		{name: `story screen ${i + 1} rods`, r: {x: m.x, y: spec.lamps.y, w: m.w, h: m.y - BEZEL - spec.lamps.y}},
+	]),
+	...spec.lamps.xs.map((x) => ({name: `lamp ${Math.round(x)}`, r: {x: x - 24, y: spec.lamps.y, w: 48, h: 52}})),
+	...(withSign && sign ? [{name: 'ON AIR sign', r: sign}] : []),
+];
+
+/** Each head on camera (stage units) and the chair behind it. */
+const headsOf = (cam: CameraSpec, spec: StudioSpec) => [
+	...(cam.cast.includes('zoo') ? [{name: 'Zoo', stage: ZOO_HEAD, chair: spec.zooChair as Rect}] : []),
+	...(cam.cast.includes('badger') ? [{name: 'Badger', stage: {...BADGER_HEAD, x: BADGER_HEAD.x + spec.badgerX, y: BADGER_HEAD.y + BADGER_Y}, chair: spec.badgerChair as Rect}] : []),
+];
+
+/** The off-camera host's chair and body (stage units): a single never shows any of it. */
+const otherHost = (cam: CameraSpec, spec: StudioSpec): Named[] => {
+	if (cam.cast.length !== 1) return [];
+	return cam.cast[0] === 'zoo'
+		? [
+				{name: "Badger's seat", r: spec.badgerChair},
+				{name: "Badger's body", r: {...BADGER_BODY, x: BADGER_BODY.x + spec.badgerX, y: BADGER_BODY.y + BADGER_Y}},
+			]
+		: [
+				{name: "Zoo's chair", r: spec.zooChair},
+				{name: "Zoo's body", r: {...ZOO_BODY, h: -ZOO_BODY.y + DESK_TOP}},
+			];
+};
+
+/** Round D repair: the indices of the story screens whose bezel a card box covers in this camera (unpushed). */
+export const screensBehind = (format: Format, cam: CameraSpec, box: Rect): number[] => {
+	if (cam.full) return [];
+	return studioOf(format, shotOf(cam))
+		.monitors.map((m, i) => (hit(toScreen(pushed(cam, 1), bezelRect(m)), box) ? i : -1))
+		.filter((i) => i >= 0);
+};
+
 export const problems = (format: Format, cam: CameraSpec, topic: TopicId): string[] => {
+	void topic; // the story picture is the same construction for every topic (one hero box per screen)
 	const out: string[] = [];
 	if (cam.full) return out;
-	const shot = SHOTS[shotOf(cam)];
 	const spec = studioOf(format, shotOf(cam));
 	const size = {w: FRAME[format].width, h: FRAME[format].height};
 	const safe = SAFE[format];
 	const frameRect: Rect = {x: 0, y: 0, w: size.w, h: size.h};
-	const hero = heroCell(shot);
-	const heroBox = heroRect(shotOf(cam));
 	for (const k of cam.push > 1 ? [1, cam.push] : [1]) {
 		const c = pushed(cam, k);
 		const where = `${camWhere(cam)}${k > 1 ? ' (pushed in)' : ''}`;
 		const px = 3.5 * c.S;
 		if (px < 3 || px > 6) out.push(`${where}: outline ${px.toFixed(2)} px is outside 3-6 px`);
 
-		// --- high-contrast set pieces, in stage units (the hero is checked even where a card may hide it: held scenes show it)
-		const s = spec.signs;
-		// a Short shows its ON AIR sign in every camera (C2 repair, Shot.wallV)
-		const dressing = cam.dressing.onAir || format === 'vertical';
-		const sign = onAirStage(format, shotOf(cam));
-		const set: Named[] = [
-			...spec.mullions.map((m, i) => ({name: `mullion ${m}`, r: mullionRect(spec, i)})),
-			{name: 'wall frame top', r: {x: spec.wall.x, y: spec.wall.y - spec.frame, w: spec.wall.w, h: spec.frame}},
-			{name: 'hero motif', r: heroBox},
-			...(dressing && sign ? [{name: 'ON AIR sign', r: sign}] : []),
-			...(dressing && s
-				? [
-						{name: 'desk plaque', r: {x: s.plaque.x - s.plaque.h * 3.3, y: s.y, w: s.plaque.h * 6.6, h: s.plaque.h}},
-						{name: "Zoo's name super", r: {x: s.names.zoo - 130, y: s.y + (s.plaque.h - s.names.h) / 2, w: 260, h: s.names.h}},
-						{name: "Badger's name super", r: {x: s.names.badger - 130, y: s.y + (s.plaque.h - s.names.h) / 2, w: 260, h: s.names.h}},
-					]
-				: []),
-		];
-		const things = set.map((p) => ({name: p.name, r: toScreen(c, p.r)})).filter((p) => hit(p.r, frameRect));
+		const things = setPieces(spec, cam.dressing.onAir, onAirStage(format, shotOf(cam)))
+			.map((p) => ({name: p.name, r: toScreen(c, p.r)}))
+			.filter((p) => hit(p.r, frameRect));
 
 		// --- heads: safe area and the one-head-width clear zone
-		const heads: Array<{name: string; stage: Rect; chair: Rect}> = [
-			...(cam.cast.includes('zoo') ? [{name: 'Zoo', stage: ZOO_HEAD, chair: spec.zooChair as Rect}] : []),
-			...(cam.cast.includes('badger') ? [{name: 'Badger', stage: {...BADGER_HEAD, x: BADGER_HEAD.x + spec.badgerX, y: BADGER_HEAD.y + BADGER_Y}, chair: spec.badgerChair as Rect}] : []),
-		];
+		const heads = headsOf(cam, spec);
 		for (const h of heads) {
 			const r = toScreen(c, h.stage);
 			if (r.x < safe.left || r.x + r.w > safe.right || r.y < safe.top || r.y + r.h > safe.bottom) out.push(`${where}: ${h.name}'s head is outside the safe area`);
@@ -123,81 +143,66 @@ export const problems = (format: Format, cam: CameraSpec, topic: TopicId): strin
 			for (const t of things) if (hit(zone, t.r)) out.push(`${where}: ${t.name} is inside ${h.name}'s clear zone (one head width = ${Math.round(r.w)} px)`);
 		}
 
-		// --- the far layer of the topic against each head (0.4 of a head width; what the chair hides does not count)
-		const far = format === 'landscape' ? farLandscape(topic, hero) : farVertical(topic, hero);
+		// --- the skyline against each head (0.4 of a head width; what the chair hides does not count)
 		for (const h of heads) {
 			const zones = minus(grow(h.stage, h.stage.w * FAR_CLEAR), {...h.chair, h: 1000});
-			for (const shape of far.shapes) {
-				const touches = (z: Rect): boolean => {
-					if (shape.t === 'ring')
-						return far.clips.some((cl) => {
-							const v = clip(z, cl);
-							return v !== null && ringHits(shape, v);
-						});
-					const box = farBox(shape);
-					return far.clips.some((cl) => {
-						const v = clip(box, cl);
-						return v !== null && hit(v, z);
-					});
-				};
-				if (zones.some(touches)) out.push(`${where}, ${topic}: a far ${shape.t} at ${JSON.stringify(farBox(shape))} is within ${FAR_CLEAR} head widths of ${h.name}'s head`);
+			for (const b of [...SKYLINE.far, ...SKYLINE.near]) {
+				const box: Rect = {x: b.x, y: b.top, w: b.w, h: DESK_TOP - b.top};
+				if (box.h > 0 && zones.some((z) => hit(z, box))) out.push(`${where}: a skyline building at x ${b.x} (top ${b.top}) is within ${FAR_CLEAR} head widths of ${h.name}'s head`);
 			}
 		}
-		// blocks and nodes never straddle a mullion (lintels, links and rings may run on behind it)
-		const solid = (sh: FarShape) => (sh.t === 'rect' && sh.rot !== undefined) || (sh.t === 'disc' && !sh.sky) || sh.t === 'shield';
-		for (const shape of far.shapes.filter(solid)) {
-			spec.mullions.forEach((m, i) => {
-				if (hit(farBox(shape), mullionRect(spec, i))) out.push(`${where}, ${topic}: a far ${shape.t} straddles the mullion at ${m}`);
-			});
+
+		// --- the story screens and their heroes
+		spec.monitors.forEach((m, i) => {
+			const bz = toScreen(c, bezelRect(m));
+			if (hit(bz, frameRect) && !inside(bz, frameRect)) out.push(`${where}: story screen ${i + 1} is cut by the frame edge (x ${Math.round(bz.x)}-${Math.round(bz.x + bz.w)}, y ${Math.round(bz.y)}-${Math.round(bz.y + bz.h)})`);
+			const hb = heroRectIn(m);
+			if (!inside(hb, m)) out.push(`${where}: the hero leaves story screen ${i + 1}`);
+			const hs = toScreen(c, hb);
+			if (!hit(hs, frameRect)) return;
+			if (format === 'landscape') {
+				if (hs.y < 8) out.push(`${where}: the hero is cut by the top of the frame (top at ${Math.round(hs.y)})`);
+			} else {
+				if (hs.y < 96) out.push(`${where}: the hero starts at y ${Math.round(hs.y)}, above the 96 px margin`);
+				if (hs.x < safe.left || hs.x + hs.w > safe.right) out.push(`${where}: the hero leaves the safe width`);
+			}
+		});
+		if (cam.framesHero && !spec.monitors.some((m) => inside(toScreen(c, bezelRect(m)), frameRect))) out.push(`${where}: no story screen is in frame (framesHero)`);
+
+		// --- seat: no sliver of the other host in a single
+		for (const t of otherHost(cam, spec)) {
+			const r = toScreen(c, t.r);
+			if (hit(r, frameRect)) out.push(`${where}: ${t.name} shows in this single (x ${Math.round(r.x)}-${Math.round(r.x + r.w)})`);
 		}
 
-		// --- the hero
-		const hs = toScreen(c, heroBox);
-		if (format === 'landscape' && spec.story) {
-			if (heroBox.x < spec.story.x0 + 12 || heroBox.x + heroBox.w > spec.story.x1 - 12) out.push(`${where}: the hero is closer than 12 units to a mullion`);
-			if (heroBox.y < spec.wall.y + 12) out.push(`${where}: the hero is closer than 12 units to the top of the picture`);
-			if (hs.y < 8 && hs.y + hs.h > 0) out.push(`${where}: the hero is cut by the top of the frame (top at ${Math.round(hs.y)})`);
-		} else {
-			if (hs.y < 96) out.push(`${where}: the hero starts at y ${Math.round(hs.y)}, above the 96 px margin`);
-			if (hs.x < safe.left || hs.x + hs.w > safe.right) out.push(`${where}: the hero leaves the safe width`);
-		}
-
-		// --- the desk: a two-line caption zone over the desk front, above the Shorts UI
-		const slabBottom = c.ty + (DESK_TOP + DESK_SLAB) * c.S;
-		if (format === 'vertical' && safe.bottom - slabBottom < 188) out.push(`${where}: only ${Math.round(safe.bottom - slabBottom)} px of desk front above the Shorts UI (188 needed for a two-line caption)`);
-
-		// --- no mullion is cut by the frame edge: fully inside by 24 px, or fully outside
-		for (const m of spec.mullions) {
-			const x0 = c.tx + (m - MULLION) * c.S;
-			const x1 = c.tx + (m + MULLION) * c.S;
-			const off = x1 < 0 || x0 > size.w;
-			if (!off && (x0 < 24 || x1 > size.w - 24)) out.push(`${where}: the mullion at ${m} sits on the frame edge (x ${Math.round(x0)}-${Math.round(x1)})`);
-		}
+		// --- the desk (vertical): the desk top ends by V_DESK_LINE, so the caption lane fits under it above the Shorts UI
+		const lip = c.ty + DESK_LIP * c.S;
+		if (format === 'vertical' && lip > V_DESK_LINE + 0.5) out.push(`${where}: the desk top ends at y ${Math.round(lip)}, below the vertical desk line (${V_DESK_LINE})`);
 	}
 	return out;
 };
 
-/** The desk slab's bottom edge on screen (px, at rest; news cameras do not push in, D16). */
-export const slabBottom = (cam: CameraSpec): number => cam.ty + (DESK_TOP + DESK_SLAB) * cam.S;
+/** The desk top's lowest edge on screen (px, at rest; news cameras do not push in, D16). */
+export const slabBottom = (cam: CameraSpec): number => cam.ty + DESK_LIP * cam.S;
 
 /**
  * Rules between the set and the furniture slots (SPEC §9 T2 (5)): the tallest landscape lower third sits on the desk
- * front, below the slab (it must not cross the desk edge); the caption lane sits below the slab; no furniture row covers the
- * ON AIR sign (the podcast set's header-row rule, layout/checks.ts). Worst-case boxes come from studio/checks.ts.
+ * front, below the desk top (it must not cross the desk edge); the caption lane sits below the desk top; no furniture
+ * row covers the ON AIR sign (the podcast set's header-row rule, layout/checks.ts). Worst-case boxes come from
+ * studio/checks.ts.
  */
 export const setProblems = (cam: CameraSpec, slots: CameraSlots): string[] => {
 	const out: string[] = [];
 	if (cam.full) return out;
 	const where = camWhere(cam);
 	const slab = slabBottom(cam);
-	// landscape: the lower third stands on the desk front (vertical: it hangs above the heads, far from the desk)
 	if (slots.lowerThird && cam.format === 'landscape') {
 		const top = Math.min(...lowerThirdEnvelope(cam.format, slots.lowerThird).map((b) => b.box.y));
 		if (top < slab) out.push(`${where}: the tallest lower third (top ${Math.round(top)}) overlaps the desk top (bottom ${Math.round(slab)})`);
 	}
-	if (slots.captions.y < slab) out.push(`${where}: the caption lane (top ${Math.round(slots.captions.y)}) overlaps the desk slab (bottom ${Math.round(slab)})`);
-	const sign = cam.full ? null : onAirStage(cam.format, shotOf(cam));
-	if ((cam.dressing.onAir || cam.format === 'vertical') && sign) {
+	if (slots.captions.y < slab) out.push(`${where}: the caption lane (top ${Math.round(slots.captions.y)}) overlaps the desk top (bottom ${Math.round(slab)})`);
+	const sign = onAirStage(cam.format, shotOf(cam));
+	if (cam.dressing.onAir && sign) {
 		const r = toScreen(cam, sign);
 		const rows: Labeled[] = [...slotItems(cam.format, slots, 'lowerThird', true), ...slotItems(cam.format, slots, 'tagRow'), ...slotItems(cam.format, slots, 'captioned')];
 		for (const t of rows) if (hit(t.box, r)) out.push(`${where}: the ${t.what} covers the ON AIR sign`);
@@ -207,15 +212,15 @@ export const setProblems = (cam: CameraSpec, slots: CameraSlots): string[] => {
 
 /**
  * CV4b: the palette tokens behind Zoo's torso (from under his head to the desk top, his body's full width), in stage
- * units: his chair where it covers the torso, and the wall picture's sky, far shapes and ground band wherever it does
- * not. The chair's rounded top corners are not modelled (a box, as in the look's checks).
+ * units: his chair's cushion where it covers the torso, and the video wall's glow band wherever it does not.
  */
-export const torsoTokens = (format: Format, chairFill: string): Array<{what: string; token: string}> => {
-	const spec = STUDIO[format];
+export const torsoTokens = (format: Format, cushionFill: string): Array<{what: string; token: string}> => {
+	const spec = studioOf(format, format === 'landscape' ? 'two' : 'short');
 	const torso: Rect = {x: ZOO_BODY.x, y: ZOO_HEAD.y + ZOO_HEAD.h, w: ZOO_BODY.w, h: DESK_TOP - (ZOO_HEAD.y + ZOO_HEAD.h)};
-	const chair: Rect = {x: spec.zooChair.x, y: spec.zooChair.y, w: spec.zooChair.w, h: DESK_TOP + 4 - spec.zooChair.y};
+	const ch = spec.zooChair;
+	const cushion: Rect = {x: ch.x + 16, y: ch.y + 16, w: ch.w - 32, h: DESK_TOP + 4 - ch.y - 16};
 	const out: Array<{what: string; token: string}> = [];
-	if (hit(torso, chair)) out.push({what: "Zoo's chair", token: chairFill});
-	if (minus(torso, chair).length > 0) out.push({what: 'wall sky', token: N.offWhite}, {what: 'far layer', token: N.bgShade}, {what: 'ground band', token: N.bg});
+	if (hit(torso, cushion)) out.push({what: "Zoo's chair", token: cushionFill});
+	if (minus(torso, cushion).length > 0) out.push({what: 'wall glow', token: D.glow}, {what: "Zoo's chair shell", token: D.shell});
 	return out;
 };

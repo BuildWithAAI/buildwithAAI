@@ -51,8 +51,9 @@ test('planted: the podcast badge position collides on the ops desk and the newsr
 	for (const m of [
 		// round 3 (L4): the anchor's tag row (784-868) clears it; its lower third's source tier on the right does not
 		'opsroom/landscape/anchor: lower-third source overlaps the review badges',
-		'newsroom/landscape/zoo: desk source line overlaps the review badges',
-		'newsroom/landscape/zoo: correction source line overlaps the review badges',
+		// round D (owner decision 2026-11-29): Zoo's newsroom single has its cards on the left now, so the planted
+		// position meets the two-shot's cold-open kicker instead (were the zoo camera's desk and correction source lines)
+		'newsroom/landscape/two: coldOpen card overlaps the review badges',
 	])
 		assert.ok(old.includes(m), `missing: ${m}\n${old.join('\n')}`);
 });

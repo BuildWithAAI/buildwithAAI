@@ -27,7 +27,7 @@ import {STUDIO_SPECS} from '../studio/registry.ts';
 import {CARD_MIN_UP, HERO_HOLD, TIP_HERO_HOLD, V_HERO_HOLD, V_OPEN_HOLD, WIPE_FRAMES} from '../studio/wipe.ts';
 import {CUT_GAP, runAt, shortRuns, type CamRun} from '../studio/opening.ts';
 import {heroShortIssues} from '../studio/heroTime.ts';
-import {boundariesOf, holdIssues, landRuns, NAMES_CARD, sentencesOf} from '../studio/pacing.ts';
+import {boundariesOf, cardHoldIssues, holdIssues, landRuns, NAMES_CARD, sentencesOf} from '../studio/pacing.ts';
 import {PLATE_IN} from '../furniture/rules.ts';
 import {ENTER_FRAMES} from '../graphics/theme.ts';
 import {NODE_SETTLE} from '../diagram/layout.ts';
@@ -333,6 +333,37 @@ export const deskCardRows = (sb: ShowStoryboard, spans: ShowSpan[], k: number, f
 	return Math.max(2, carriedBullets(sb, spans, last, format).length + (list(sc, 'bullets').length || list(sc, 'steps').length));
 };
 
+/** News landscape bullet cards (C3): one row per line (a two-line bullet at 40 px fits) and the title band. */
+export const DESK_ROW_H = 100;
+/** Round D repair: a news Short's desk bullets keep this pitch, right under the title (scenes/Desk.tsx). */
+export const V_DESK_ROW_H = 104;
+export const DESK_TITLE_H = 132;
+/** Round D repair: the row height a two-line bullet needs at its 24 px floor (2 x 24 x 1.12), validate.ts desk.rows. */
+export const DESK_ROW_FLOOR = 54;
+
+/**
+ * The sized news desk card inside its box (C3): `rows` rows of DESK_ROW_H under the title, standing on the box's bottom.
+ * Round D (owner decision 2026-11-29): the newsroom's Zoo-single box ends on the desk top (578 px tall), so six rows
+ * (828 px) no longer fit; the rows then share the box's height (never under the box's bottom), instead of running
+ * out of the card onto the desk (the demo's rundown drew its last two lines on the desk front). Round D repair
+ * (review:art r1): a short card is sized to its lines again (the screen behind it goes to standby while it is up,
+ * newsroom spec.ts cardScreens), so a one-line card is no longer a 575 px block of white.
+ */
+export const deskCardLayout = (
+	box: {x: number; y: number; w: number; h: number},
+	pad: number,
+	hasTitle: boolean,
+	rows: number,
+): {card: {x: number; y: number; w: number; h: number}; rowsTop: number; rowH: number} => {
+	const head = (hasTitle ? DESK_TITLE_H + 16 : 0) + pad;
+	const fitH = 2 * pad + (hasTitle ? DESK_TITLE_H + 16 : 0) + rows * DESK_ROW_H;
+	const y = Math.max(box.y, box.y + box.h - fitH);
+	const card = y > box.y ? {...box, y, h: box.y + box.h - y} : box;
+	const rowsTop = card.y + head;
+	const rowH = Math.min(DESK_ROW_H, (card.y + card.h - pad - rowsTop) / Math.max(1, rows));
+	return {card, rowsTop, rowH};
+};
+
 /** A news card that is simply there from the scene's first frame (staticCard, from the plan). */
 export const cardStatic = (plan: ShowPlan, k: number, segmentStart: boolean): boolean => {
 	const p = plan.scenes[k];
@@ -555,9 +586,26 @@ export const planShow = (p: PlanInput): ShowPlan => {
 	// either format is then checked for a camera that still holds too long (pacing.hold)
 	const holds: Issue[] = [];
 	const lastCam = (j: number): CameraSpec => scenes[j].runs?.[scenes[j].runs.length - 1].cam ?? scenes[j].cam;
+	// round D: frames the current landscape camera has already shown a host with a card when a scene starts (a card
+	// carried over a scene cut on the same camera), so pacing caps the whole shot, not each scene's part of it
+	let carry = 0;
+	// the carry each landscape scene opened with (cardHoldIssues counts a carried shot whole, as landRuns does)
+	const carried: number[] = spans.map(() => 0);
 	spans.forEach((span, k) => {
 		const p = scenes[k];
 		if (p.staging.studio === 'podcast') return;
+		// round D (round C's open art finding, "cut, then a card pops in 4 frames later"): a landscape card that would
+		// slide in under CUT_GAP frames after a cut onto a new camera (the camera the scene before ended on differs) is
+		// there on the cut frame instead; it glides in from frame 0 (enterShown)
+		const cutIn = k === 0 || lastCam(k - 1).id !== p.cam.id || lastCam(k - 1).studio !== p.cam.studio;
+		// round D repair: a scene that opens on the same camera while the scene before still had its card up swaps one
+		// card for the next at the scene cut; for CUT_GAP that counts as a cut too, so the bare screen never shows for a
+		// few frames between two cards (the demo's s18 -> s19, frames 5226-5229)
+		const swap = !cutIn && endsOnCard(scenes, k - 1);
+		if (format === 'landscape' && p.hasCard && (cutIn || swap) && p.reveals.card > 0 && p.reveals.card < CUT_GAP && !cardStatic(plan, k, opensSegmentIn(spans, k))) {
+			const was = p.reveals.card;
+			p.reveals = {...p.reveals, card: 0, items: p.reveals.items.map((x) => (x === was ? 0 : x))};
+		}
 		const ev = sceneEvents(plan, k);
 		if (format === 'vertical') {
 			const words = tl.scenes[span.index].words.filter((w) => msToFrame(w.startMs, fps) < span.durationInFrames);
@@ -589,16 +637,32 @@ export const planShow = (p: PlanInput): ShowPlan => {
 				establish: p.staging.studioChange && p.staging.intent !== null && !p.cam.full && p.cam.cast.length < 2,
 				// C4: a picture change that would land on a held camera lands on a cut to the other hosts camera instead
 				pictureCut: k > 0 && p.staging.wipeFrom !== null && lastCam(k - 1).id === p.cam.id,
+				// the shot runs on over the scene cut (same camera, a card up on both sides): count it whole
+				carry: (carried[k] = !cutIn && p.hasCard ? carry : 0),
 			});
 			if (runs.length > 1) p.runs = runs;
+			const last = runs[runs.length - 1];
+			const shown = p.hasCard && last.card && last.kind === 'scene' && !last.cam.full && last.cam.cast.length > 0 ? span.durationInFrames - Math.max(last.from, p.reveals.card) : 0;
+			carry = shown > 0 ? (runs.length === 1 && !cutIn ? carry : 0) + shown : 0;
 		}
 	});
 	// (after every scene has its runs: planRuns memoizes the whole render's runs on first use)
 	spans.forEach((span, k) => {
-		if (scenes[k].staging.studio !== 'podcast') holds.push(...holdIssues(span.id, span.durationInFrames, planRuns(plan, k), sceneEvents(plan, k).events, fps));
+		if (scenes[k].staging.studio !== 'podcast') {
+			holds.push(...holdIssues(span.id, span.durationInFrames, planRuns(plan, k), sceneEvents(plan, k).events, fps));
+			if (format === 'landscape') holds.push(...cardHoldIssues(span.id, span.durationInFrames, planRuns(plan, k), scenes[k].hasCard ? scenes[k].reveals.card : null, fps, carried[k]));
+		}
 	});
 	plan.issues = [...heroShortIssues(plan), ...holds];
 	return plan;
+};
+
+/** Round D repair: scene j's last frame still shows its card (the card is up and its last camera run draws it). */
+export const endsOnCard = (scenes: ScenePlan[], j: number): boolean => {
+	const p = scenes[j];
+	if (!p?.hasCard) return false;
+	const runs = p.runs;
+	return runs ? runs[runs.length - 1].card : true;
 };
 
 /**
