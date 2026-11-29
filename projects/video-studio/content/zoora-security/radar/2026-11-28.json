@@ -552,7 +552,7 @@
       "2026-10-09-ledger",
       "2026-11-28-binance",
       "2026-11-21-chainflip",
-      "2026-11-24-ansem"
+      "2026-11-24-person-withheld"
     ],
     "ai": [
       "2026-11-26-mitel-micollab-zero-days"
@@ -1834,9 +1834,9 @@
       }
     },
     {
-      "id": "2026-11-24-ansem",
-      "title": "Ansem: reported key compromise (suspected, per DefiLlama) (developing)",
-      "protocol": "Ansem",
+      "id": "2026-11-24-person-withheld",
+      "title": "[named person]: reported key compromise (suspected, per DefiLlama) (developing)",
+      "protocol": "[named person]",
       "subjectKnown": true,
       "personRisk": false,
       "lane": "crypto",
@@ -1858,7 +1858,7 @@
         {
           "amountUsd": 2570000.0,
           "by": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
+          "url": "https://hacked.slowmist.io/",
           "quote": "reported loss $2,570,000",
           "field": "excerpt",
           "tier": "A"
@@ -1871,7 +1871,7 @@
           "id": "defillama-hacks",
           "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
           "title": "DefiLlama hacks: Bullpen (2026-11-24)",
-          "excerpt": "Bullpen · 2026-11-24 · reported loss $2,570,000 · Protocol Logic / Unknown · target: DeFi Protocol · chains: Solana · Bullpen disclosed unauthorized transfers affecting approximately 18–19 accounts created during its April–June 2024 early beta. One affected user, Ansem…",
+          "excerpt": "Bullpen · 2026-11-24 · reported loss $2,570,000 · Protocol Logic / Unknown · target: DeFi Protocol · chains: Solana · Bullpen disclosed unauthorized transfers affecting approximately 18–19 accounts created during its April–June 2024 early beta. One affected user, [named person]…",
           "publishedUtc": null,
           "tier": "A",
           "publisher": "DefiLlama",
@@ -1880,14 +1880,14 @@
           "eventDate": "2026-11-24",
           "eventDateFrom": "structured",
           "mechanismStatus": "suspected",
-          "qualifier": "One affected user, Ansem, reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
+          "qualifier": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
           "lane": "crypto"
         },
         {
           "id": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
-          "title": "SlowMist Hacked: Ansem (@blknoiz06) (2026-11-24)",
-          "excerpt": "Ansem (@blknoiz06) · 2026-11-24 · reported loss $2,570,000 · attack method: Private Key Leakage · Prominent Solana trader and KOL Ansem (@blknoiz06) had his Solana wallet (Pump.fun label ansemconzimp) compromised. The attacker sold large amounts of memecoins including $ANSEM…",
+          "url": "https://hacked.slowmist.io/",
+          "title": "SlowMist Hacked: [named person] (2026-11-24)",
+          "excerpt": "[named person] · 2026-11-24 · reported loss $2,570,000 · attack method: Private Key Leakage · Prominent Solana trader and KOL [named person] had his Solana wallet (Pump.fun label [label withheld]) compromised. The attacker sold large amounts of memecoins including [token withheld]…",
           "publishedUtc": null,
           "tier": "A",
           "publisher": "SlowMist",
@@ -1900,7 +1900,7 @@
           "unverified": true,
           "unverifiedReason": "the record's only reference is an X post, which the radar cannot read",
           "mechanismStatus": "suspected",
-          "qualifier": "Ansem confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
+          "qualifier": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
           "lane": "crypto"
         }
       ],
@@ -1956,35 +1956,35 @@
           "text": "DefiLlama only suspects the mechanism:",
           "sourceId": "defillama-hacks",
           "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
-          "quote": "One affected user, Ansem, reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
+          "quote": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported.",
           "field": "qualifier"
         },
         {
           "text": "SlowMist Hacked lists a loss of $2,570,000.",
           "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
+          "url": "https://hacked.slowmist.io/",
           "quote": "reported loss $2,570,000",
           "field": "excerpt"
         },
         {
           "text": "SlowMist Hacked lists the attack method as Private Key Leakage.",
           "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
+          "url": "https://hacked.slowmist.io/",
           "quote": "attack method: Private Key Leakage",
           "field": "excerpt"
         },
         {
           "text": "SlowMist Hacked dates it 2026-11-24.",
           "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
+          "url": "https://hacked.slowmist.io/",
           "quote": "2026-11-24",
           "field": "excerpt"
         },
         {
           "text": "SlowMist Hacked only suspects the mechanism:",
           "sourceId": "slowmist-hacked",
-          "url": "https://hacked.slowmist.io/#Ansem%20%28%40blknoiz06%29%402026-11-24",
-          "quote": "Ansem confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
+          "url": "https://hacked.slowmist.io/",
+          "quote": "[named person] confirmed the wallet was hacked and suspected unauthorized access to his Bullpen profile where the Solana private key had been imported.",
           "field": "qualifier"
         }
       ],
@@ -1993,7 +1993,7 @@
         "url": "https://api.llama.fi/hacks#Bullpen%402026-11-24",
         "publisher": "DefiLlama",
         "status": "suspected",
-        "text": "One affected user, Ansem, reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported."
+        "text": "One affected user, [named person], reported that his Solana wallet had been compromised, potentially through unauthorized access to his Bullpen profile, where its private key had been imported."
       },
       "score": {
         "total": 66.5,
@@ -3254,7 +3254,7 @@
     "defillama:The Moats@2026-11-19",
     "defillama:Wagyu (XMR1)@2026-11-20",
     "slowmist:1Password@2026-11-19",
-    "slowmist:Ansem (@blknoiz06)@2026-11-24",
+    "slowmist:[named person]@2026-11-24",
     "slowmist:Aramid Bridge@2026-11-21",
     "slowmist:B18 TimeBank@2026-11-17",
     "slowmist:Biswap@2026-11-25",

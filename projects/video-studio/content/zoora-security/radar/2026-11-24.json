@@ -1961,7 +1961,7 @@
       "sources": [
         {
           "id": "thedefiant",
-          "url": "https://thedefiant.io/news/hacks/lookonchain-flags-suspected-hack-of-ansem-linked-wallet",
+          "url": "https://thedefiant.io/",
           "title": "Lookonchain Flags Suspected Hack of [named person]-Linked Wallet",
           "excerpt": "The tracker reported 2.15 million USDC moved to Arbitrum. Records link 1.55 million USDC directly to the [named person]-associated wallet through Relay.",
           "publishedUtc": "2026-11-24T10:17:30Z",
@@ -1991,7 +1991,7 @@
         {
           "text": "The Defiant headline, 2026-11-24:",
           "sourceId": "thedefiant",
-          "url": "https://thedefiant.io/news/hacks/lookonchain-flags-suspected-hack-of-ansem-linked-wallet",
+          "url": "https://thedefiant.io/",
           "quote": "Lookonchain Flags Suspected Hack of [named person]-Linked Wallet",
           "field": "title"
         }
@@ -2365,7 +2365,7 @@
       "sourceId": "coindesk",
       "tier": "B",
       "title": "Crypto trader [named person] says his wallet was hacked as $2 million in memecoins were sold",
-      "url": "https://www.coindesk.com/markets/2026/11/24/a-wallet-linked-to-popular-crypto-trader-ansem-sold-usd2-million-in-memecoins-as-his-namesake-token-cratered",
+      "url": "https://www.coindesk.com/",
       "publishedUtc": "2026-11-24T12:47:49Z",
       "excerpt": "[named person] suspects someone broke into his account on Bullpen, the trading terminal he co-founded, where the wallet's private key had been imported.",
       "reason": "no confident subject in the headline"
