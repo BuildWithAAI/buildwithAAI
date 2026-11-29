@@ -7,6 +7,35 @@ type J = Record<string, any>;
 export type LaneCase = {slug: string; about: string; expect: string[]; codes: string[]; storyboard: J; brief: J};
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+/**
+ * The public form of a fixture's sources (spec "public copy" 6.3): each brief source gets a citeAs ("<publisher>
+ * article|record, <date>") and a urlPublic (its outlet's home page), the brief the @2 schema, and the storyboard's
+ * sources (only `ids` when given) the title citeAs, the url urlPublic and the publisher, with no quote.
+ */
+export const publicForm = (storyboard: J, brief: J, ids?: Set<string>): void => {
+	const weekly = /weekly-brief@1$/.test(String(brief.schema ?? '')) || storyboard?.news?.format === 'weekly-roundup';
+	if (brief && typeof brief === 'object' && Array.isArray(brief.sources)) {
+		if (!brief.schema || /@1$/.test(String(brief.schema))) brief.schema = weekly ? 'zoora-security/weekly-brief@2' : 'zoora-security/daily-brief@2';
+		for (const s of brief.sources as J[]) {
+			if ((s.citeAs && s.urlPublic) || (ids && !ids.has(s.id))) continue;
+			const day = typeof s.publishedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s.publishedAt) ? s.publishedAt.slice(0, 10) : 'undated';
+			s.citeAs = `${s.publisher} ${s.kind === 'tracker' ? 'record' : 'article'}, ${day}`;
+			const m = /^(https?:\/\/[^/]+)/.exec(String(s.url ?? ''));
+			s.urlPublic = m ? `${m[1]}/` : s.url;
+		}
+	}
+	const byId = new Map(((brief?.sources ?? []) as J[]).map((s) => [s.id, s]));
+	for (const s of (storyboard?.sources ?? []) as J[]) {
+		if (ids && !ids.has(s.id)) continue;
+		const b = byId.get(s.id);
+		if (!b) continue;
+		s.title = b.citeAs;
+		s.url = b.urlPublic;
+		s.publisher = String(b.citeAs).replace(/ (?:article|record|report), (?:\d{4}-\d{2}-\d{2}|undated)$/, '');
+		delete s.quote;
+	}
+};
 const HOSTS: Record<string, string> = {'Example Wire': 'news.example.com', 'Example Ledger': 'ledger.example.org', 'Example Dispatch': 'dispatch.example.net', 'Example Security Lab': 'lab.example.org'};
 
 const src = (id: string, publisher: string, date: string, title: string, excerpt: string, extra: J = {}): J => ({
@@ -271,6 +300,7 @@ const VARIANTS: Variant[] = [
 export const laneCases = (): LaneCase[] =>
 	VARIANTS.map((v) => {
 		const {storyboard, brief} = clone(v.base());
+		publicForm(storyboard, brief);
 		v.mutate(storyboard, brief);
 		const slug = v.slug || storyboard.slug;
 		storyboard.slug = slug;

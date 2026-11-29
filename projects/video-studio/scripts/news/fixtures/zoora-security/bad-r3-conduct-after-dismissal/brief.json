@@ -34,7 +34,8 @@
       "publishedAt": "2026-11-25T09:00:00Z",
       "excerpt": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday.",
       "lane": "general",
-      "citeAs": "Example Wire article, 2026-11-25"
+      "citeAs": "Example Wire article, 2026-11-25",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "ledger",
@@ -46,7 +47,8 @@
       "publishedAt": "2026-11-27T09:00:00Z",
       "excerpt": "A court dismissed the fraud lawsuit against FixtureSwap on Friday, Example Ledger has learned from the ruling.",
       "lane": "general",
-      "citeAs": "Example Ledger article, 2026-11-27"
+      "citeAs": "Example Ledger article, 2026-11-27",
+      "urlPublic": "https://ledger.example.org/"
     }
   ],
   "facts": [
@@ -128,5 +130,6 @@
     }
   ],
   "mustNotSay": [],
-  "figures": []
+  "figures": [],
+  "schema": "zoora-security/daily-brief@2"
 }

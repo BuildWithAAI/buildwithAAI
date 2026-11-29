@@ -185,8 +185,8 @@
   "sources": [
     {
       "id": "s1-wire",
-      "title": "FixtureSwap says attackers drained $4.2 million from its pools (Example Wire)",
-      "url": "https://news.example.com/2026/11/23/s1-wire",
+      "title": "Example Wire article, 2026-11-23",
+      "url": "https://news.example.com/",
       "publisher": "Example Wire",
       "publishedAt": "2026-11-23",
       "accessed": "2026-11-28",
@@ -194,8 +194,8 @@
     },
     {
       "id": "s1-lab",
-      "title": "Alert: FixtureSwap outflows (Example Security Lab)",
-      "url": "https://lab.example.org/2026/11/23/s1-lab",
+      "title": "Example Security Lab article, 2026-11-23",
+      "url": "https://lab.example.org/",
       "publisher": "Example Security Lab",
       "publishedAt": "2026-11-23",
       "accessed": "2026-11-28",
@@ -203,8 +203,8 @@
     },
     {
       "id": "s1-rpc",
-      "title": "Transfer rows for the published address (Example RPC)",
-      "url": "https://rpc.example.net/trace/fixtureswap",
+      "title": "Example RPC article, 2026-11-27",
+      "url": "https://rpc.example.net/",
       "publisher": "Example RPC",
       "publishedAt": "2026-11-27",
       "accessed": "2026-11-28",
@@ -213,7 +213,7 @@
     {
       "id": "s2-wire",
       "title": "Example Wire article, 2026-11-25",
-      "url": "https://news.example.com/2026/11/25/s2-wire",
+      "url": "https://news.example.com/",
       "publisher": "Example Wire",
       "publishedAt": "2026-11-25",
       "accessed": "2026-11-28",
@@ -222,7 +222,7 @@
     {
       "id": "s2-ledger",
       "title": "Example Ledger article, 2026-11-27",
-      "url": "https://ledger.example.org/2026/11/27/s2-ledger",
+      "url": "https://ledger.example.org/",
       "publisher": "Example Ledger",
       "publishedAt": "2026-11-27",
       "accessed": "2026-11-28",
@@ -231,7 +231,7 @@
     {
       "id": "s3-dispatch",
       "title": "Example Dispatch article, 2026-11-26",
-      "url": "https://dispatch.example.net/2026/11/26/s3-dispatch",
+      "url": "https://dispatch.example.net/",
       "publisher": "Example Dispatch",
       "publishedAt": "2026-11-26",
       "accessed": "2026-11-28",
@@ -240,7 +240,7 @@
     {
       "id": "s3-ledger",
       "title": "Example Ledger article, 2026-11-27",
-      "url": "https://ledger.example.org/2026/11/27/s3-ledger",
+      "url": "https://ledger.example.org/",
       "publisher": "Example Ledger",
       "publishedAt": "2026-11-27",
       "accessed": "2026-11-28",

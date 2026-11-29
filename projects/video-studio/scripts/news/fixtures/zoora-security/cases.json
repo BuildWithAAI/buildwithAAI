@@ -29,13 +29,15 @@
     },
     {
       "slug": "bad-r1-unknown-source",
-      "about": "R1: cites a source the radar never selected (no stored excerpt).",
+      "about": "R1: cites a source the radar never selected (no stored excerpt); R4: a source the brief does not have has no public form.",
       "expect": [
-        "R1"
+        "R1",
+        "R4"
       ],
       "codes": [
         "R1.not-in-brief",
-        "R1.no-brief-fact"
+        "R1.no-brief-fact",
+        "R4.source-public-form"
       ]
     },
     {
@@ -432,10 +434,13 @@
     },
     {
       "slug": "good-radar-incident",
-      "about": "Adapter: brief.json is a radar incident object (scripts/radar output), not a curated brief.",
-      "expect": [],
+      "about": "Adapter: brief.json is a radar incident object (scripts/radar output), not a curated brief. Every claim traces; its made-up feeds are not in sources.json, so its sources have no public form and R4 refuses the source list (spec \"public copy\" 6.4).",
+      "expect": [
+        "R4"
+      ],
       "codes": [
-        "INPUT.brief"
+        "INPUT.brief",
+        "R4.source-missing-citeas"
       ]
     },
     {
@@ -446,6 +451,96 @@
       ],
       "codes": [
         "R4.source-legal-name"
+      ]
+    },
+    {
+      "slug": "bad-r4-headline-title",
+      "about": "R4 public form: a source listed with its headline instead of the brief's citeAs.",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.source-public-form"
+      ]
+    },
+    {
+      "slug": "bad-r4-article-url",
+      "about": "R4 public form: a source linked to the article instead of the outlet's registered address.",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.source-public-form"
+      ]
+    },
+    {
+      "slug": "bad-r4-quote",
+      "about": "R4 public form: a source carries a quote (the outlet's words) into the published source list.",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.source-quote"
+      ]
+    },
+    {
+      "slug": "bad-r4-missing-citeas",
+      "about": "R4 public form: the brief's source has no citeAs, so there is no public form to check against (no fallback).",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.source-missing-citeas"
+      ]
+    },
+    {
+      "slug": "bad-r4b-unknown-field",
+      "about": "R4b: a storyboard string at a path nobody classified fails until someone reviews it.",
+      "expect": [
+        "R4b"
+      ],
+      "codes": [
+        "R4b.unknown-field"
+      ]
+    },
+    {
+      "slug": "bad-r4b-name-in-method",
+      "about": "R4b: an analysis method (published with the storyboard) names a private person.",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.two-word-name"
+      ]
+    },
+    {
+      "slug": "bad-r4b-name-in-waiver-match",
+      "about": "R4b: a claim waiver's match text (published with the storyboard) names a private person.",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.two-word-name"
+      ]
+    },
+    {
+      "slug": "bad-r4b-name-in-scene-id",
+      "about": "R4b: a scene id (published with the storyboard) is a name slug; scene ids take the numbered form s<n>.",
+      "expect": [
+        "R4b"
+      ],
+      "codes": [
+        "R4b.field-id"
+      ]
+    },
+    {
+      "slug": "bad-r4b-name-in-analysis-id",
+      "about": "R4b: an analysis id and its opportunity are name slugs; they take a<n> and an opportunity id of the brief.",
+      "expect": [
+        "R4b"
+      ],
+      "codes": [
+        "R4b.field-id"
       ]
     },
     {

@@ -1,17 +1,18 @@
 {
   "version": 1,
+  "schema": "zoora-security/daily-brief@2",
   "slug": "bad-r8-repeats-correction",
   "generatedAt": "2026-11-24T08:00:00Z",
   "note": "Test fixture. Every name, outlet, number and URL is fictional; URLs use reserved example domains.",
   "incidents": [
     {
-      "id": "inc-fixtureswap",
+      "id": "2026-11-23-fixtureswap",
       "name": "FixtureSwap",
       "status": "developing",
       "date": "2026-11-23"
     },
     {
-      "id": "inc-fixturelend",
+      "id": "2026-11-22-fixturelend",
       "name": "FixtureLend",
       "status": "confirmed",
       "date": "2026-10-02"
@@ -25,7 +26,9 @@
       "publisher": "Example Wire",
       "kind": "news",
       "publishedAt": "2026-11-23T18:00:00Z",
-      "excerpt": "FixtureSwap said attackers drained $4.2 million from its liquidity pools on Sunday, according to a statement posted by the project."
+      "excerpt": "FixtureSwap said attackers drained $4.2 million from its liquidity pools on Sunday, according to a statement posted by the project.",
+      "citeAs": "Example Wire article, 2026-11-23",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "src-pm",
@@ -34,7 +37,9 @@
       "publisher": "FixtureSwap",
       "kind": "post-mortem",
       "publishedAt": "2026-11-24T02:00:00Z",
-      "excerpt": "Our preliminary review indicates a compromised deployer key was used to upgrade the pool contract. The investigation is ongoing and figures may change."
+      "excerpt": "Our preliminary review indicates a compromised deployer key was used to upgrade the pool contract. The investigation is ongoing and figures may change.",
+      "citeAs": "FixtureSwap article, 2026-11-24",
+      "urlPublic": "https://fixtureswap.example/"
     },
     {
       "id": "src-lab",
@@ -43,7 +48,9 @@
       "publisher": "Example Security Lab",
       "kind": "security-firm",
       "publishedAt": "2026-11-23T16:30:00Z",
-      "excerpt": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address. The funds were later bridged to another network."
+      "excerpt": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address. The funds were later bridged to another network.",
+      "citeAs": "Example Security Lab article, 2026-11-23",
+      "urlPublic": "https://lab.example.org/"
     },
     {
       "id": "src-tracker",
@@ -55,7 +62,9 @@
       "excerpts": [
         "FixtureLend | 2026-10-02 | $3.1M | technique: compromised private key",
         "FixtureSwap | 2026-11-23 | $4.2M | technique: private key compromise"
-      ]
+      ],
+      "citeAs": "Example Hack Tracker record, 2026-11-24",
+      "urlPublic": "https://tracker.example.net/"
     }
   ],
   "facts": [
@@ -68,7 +77,7 @@
       "excerpts": [
         "FixtureSwap said attackers drained $4.2 million from its liquidity pools on Sunday, according to a statement posted by the project."
       ],
-      "incidentId": "inc-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap"
     },
     {
       "id": "f2",
@@ -79,7 +88,7 @@
       "excerpts": [
         "Our preliminary review indicates a compromised deployer key was used to upgrade the pool contract. The investigation is ongoing and figures may change."
       ],
-      "incidentId": "inc-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap"
     },
     {
       "id": "f3",
@@ -90,7 +99,7 @@
       "excerpts": [
         "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address. The funds were later bridged to another network."
       ],
-      "incidentId": "inc-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap"
     },
     {
       "id": "f4",
@@ -104,7 +113,7 @@
           "text": "FixtureLend | 2026-10-02 | $3.1M | technique: compromised private key"
         }
       ],
-      "incidentId": "inc-fixturelend"
+      "incidentId": "2026-11-22-fixturelend"
     },
     {
       "id": "f5",
@@ -118,7 +127,7 @@
           "text": "FixtureSwap | 2026-11-23 | $4.2M | technique: private key compromise"
         }
       ],
-      "incidentId": "inc-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap"
     }
   ]
 }

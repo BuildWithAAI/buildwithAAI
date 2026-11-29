@@ -25,7 +25,7 @@ const addFact = (brief: J, id: string, sourceId: string, text: string) => {
 	const src = brief.sources.find((s: J) => s.id === sourceId);
 	src.excerpts = [...(src.excerpts ?? (src.excerpt ? [src.excerpt] : [])), text];
 	delete src.excerpt;
-	brief.facts.push({id, text, sourceIds: [sourceId], excerpts: [{sourceId, text}], incidentId: 'inc-fixtureswap'});
+	brief.facts.push({id, text, sourceIds: [sourceId], excerpts: [{sourceId, text}], incidentId: '2026-11-23-fixtureswap'});
 };
 
 describe('the passing fixture', () => {

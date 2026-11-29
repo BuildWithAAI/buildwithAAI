@@ -34,7 +34,8 @@
       "publishedAt": "2026-11-24T09:00:00Z",
       "excerpt": "FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet.",
       "lane": "general",
-      "citeAs": "Example Wire article, 2026-11-24"
+      "citeAs": "Example Wire article, 2026-11-24",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "ledger",
@@ -46,7 +47,8 @@
       "publishedAt": "2026-11-25T09:00:00Z",
       "excerpt": "FixtureChain announced an upgrade it calls version five; the company says testing is under way.",
       "lane": "general",
-      "citeAs": "Example Ledger article, 2026-11-25"
+      "citeAs": "Example Ledger article, 2026-11-25",
+      "urlPublic": "https://ledger.example.org/"
     }
   ],
   "facts": [
@@ -127,5 +129,6 @@
       "detail": null
     }
   ],
-  "mustNotSay": []
+  "mustNotSay": [],
+  "schema": "zoora-security/daily-brief@2"
 }

@@ -10,7 +10,7 @@ import {renderResearchMd} from '../lib/research.ts';
 import {selectCandidates} from '../lib/select.ts';
 import type {DailyBrief, RadarIncident} from '../lib/types.ts';
 import {cell, rektFor, renderWriterMd, skeleton} from '../lib/writer.ts';
-import {argAfter, DATE, fakeExec, fixtureBridge, fixtureLend, fixturePhish, fixtureSwap, NOW, radarFile, seedRadarDay, STUDIO, tempRoot, touch, writeJsonFile} from './helpers.ts';
+import {argAfter, DATE, fakeExec, fixtureBridge, fixtureLend, fixturePhish, fixtureSwap, NOW, radarFile, seedRadarDay, STUDIO, tempRoot, touch, writeJsonFile, seedFull} from './helpers.ts';
 
 const channel = () => parseChannel(JSON.parse(readFileSync(join(STUDIO, 'content', 'zoora-security', 'channel.json'), 'utf8')));
 
@@ -83,7 +83,7 @@ const briefFor = (inc: RadarIncident): DailyBrief => {
 		dateSlug: `${DATE}-${inc.protocol.toLowerCase()}`,
 		now: NOW.toISOString(),
 		channel: channel(),
-		radar: {file: radarFile([inc]), path: `content/zoora-security/radar/${DATE}.json`, sha256: 'x'.repeat(64)},
+		radar: {file: radarFile([inc]), path: `.cache/radar/full/${DATE}.json`, sha256: 'x'.repeat(64)},
 		selection: sel,
 		opportunities: [],
 		history: {radarFiles: 1, radarFrom: '2026-10-26', radarTo: DATE, trackerRows: 0, trackerFetchedUtc: null, previousEpisodes: [], notes: []},
@@ -187,9 +187,11 @@ describe('prepare (end to end, radar mocked)', () => {
 			assert.equal(calls.length, 1);
 			assert.ok(!calls[0].args.includes('--user-agent'), 'the radar keeps its generic User-Agent unless the owner opts in');
 			const dir = join(root, 'content', 'zoora-security', '2026-11-24-fixtureswap');
-			for (const f of ['brief.json', 'WRITER.md', 'research.md']) assert.ok(existsSync(join(dir, f)), f);
+			for (const f of ['brief.json', 'WRITER.md', 'research.md', 'brief.public.json']) assert.ok(existsSync(join(dir, f)), f);
 			const b = JSON.parse(readFileSync(join(dir, 'brief.json'), 'utf8')) as DailyBrief;
-			assert.equal(b.schema, 'zoora-security/daily-brief@1');
+			// spec "public copy" 6.2: @2 carries citeAs and urlPublic on every source
+			assert.equal(b.schema, 'zoora-security/daily-brief@2');
+			assert.ok(b.sources.every((s) => !!s.citeAs && !!s.urlPublic), JSON.stringify(b.sources.map((s) => [s.id, s.citeAs, s.urlPublic])));
 			const t = b.analysisOpportunities.find((o) => o.id === 'tracker-30d');
 			assert.ok(t?.available, JSON.stringify(t));
 			assert.deepEqual(b.alternates.map((a) => a.incidentId), ['2026-11-22-fixturebridge']);
@@ -231,7 +233,7 @@ describe('prepare (end to end, radar mocked)', () => {
 	it('refuses a radar file for another date or schema', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			writeJsonFile(join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`), {...radarFile([fixtureSwap()]), runDate: '2026-11-23'});
+			seedFull(root, DATE, {...radarFile([fixtureSwap()]), runDate: '2026-11-23'});
 			const r = runPrepare({root, radar: 'reuse', exec: fakeExec().exec, now: () => NOW});
 			assert.equal(r.exitCode, 1);
 			assert.match(r.messages.join(' '), /not 2026-11-24/);

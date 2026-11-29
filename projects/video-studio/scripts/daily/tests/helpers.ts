@@ -3,7 +3,7 @@
  * protocols), the radar's DefiLlama cache, and a fake command runner that records every call. Nothing here touches
  * the network, renders, synthesizes or uploads.
  */
-import {cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -23,16 +23,48 @@ export const tempRoot = (opts: {news?: boolean; src?: boolean} = {}): {root: str
 	const base = mkdtempSync(join(tmpdir(), 'daily-test-'));
 	const root = join(base, 'video-studio');
 	mkdirSync(join(root, 'content', 'zoora-security', 'radar'), {recursive: true});
+	mkdirSync(join(root, '.cache', 'radar', 'full'), {recursive: true});
 	cpSync(join(STUDIO, 'content', 'zoora-security', 'channel.json'), join(root, 'content', 'zoora-security', 'channel.json'));
 	mkdirSync(join(root, 'scripts'), {recursive: true});
 	if (opts.news) symlinkSync(join(STUDIO, 'scripts', 'news'), join(root, 'scripts', 'news'));
 	else {
 		mkdirSync(join(root, 'scripts', 'news'), {recursive: true});
-		cpSync(join(STUDIO, 'scripts', 'news', 'allowlist.json'), join(root, 'scripts', 'news', 'allowlist.json'));
+		// the real allowlist plus the made-up organisations the fixtures name (spec "public copy" section 3: a story's
+		// actors are published only when they are allowlist entries)
+		const allow = JSON.parse(readFileSync(join(STUDIO, 'scripts', 'news', 'allowlist.json'), 'utf8')) as {organisations: string[]};
+		allow.organisations = [...allow.organisations, ...TEST_ORGANISATIONS];
+		writeFileSync(join(root, 'scripts', 'news', 'allowlist.json'), `${JSON.stringify(allow, null, 2)}\n`);
 	}
 	if (opts.src) symlinkSync(join(STUDIO, 'src'), join(root, 'src'));
+	// the made-up outlets of the fixtures, registered like the radar's real ones (spec "public copy" 6.3: a source is
+	// cited only in its public form, built from sources.json)
+	writeJsonFile(join(root, 'scripts', 'radar', 'sources.json'), {sources: TEST_OUTLETS.map(([id, name, url]) => ({id, name, url, kind: 'rss', parser: 'rss', tier: 'B'}))});
 	return {root, cleanup: () => rmSync(base, {recursive: true, force: true})};
 };
+
+/** Made-up organisations the fixtures name, allowlisted in a test root only. */
+export const TEST_ORGANISATIONS = ['FixtureSwap', 'FixtureLend', 'FixtureBridge', 'FixturePhish', 'Northland', 'ExampleAgent', 'ExampleDex'];
+
+/** Made-up outlets (reserved example domains) the fixtures cite: [id, publisher, the outlet's own address]. */
+export const TEST_OUTLETS: Array<[string, string, string]> = [
+	['examplewire', 'Example Wire', 'https://news.example.com/feed'],
+	['wire', 'Example Wire', 'https://news.example.com/feed'],
+	['examplelab', 'Example Security Lab', 'https://lab.example.org/feed'],
+	['examplelab-blog', 'Example Security Lab', 'https://lab.example.org/feed'],
+	['examplenews', 'Example News', 'https://examplenews.example.com/feed'],
+	['examplepm', 'Example Post-mortems', 'https://pm.example.org/feed'],
+	['exampleledger', 'Example Ledger', 'https://exampleledger.example.com/feed'],
+	['examplepost', 'Example Post', 'https://examplepost.example.com/feed'],
+	['examplepost2', 'Example Post Two', 'https://examplepost2.example.com/feed'],
+	['examplecourt', 'Example Court News', 'https://examplecourt.example.com/feed'],
+	['examplecourt2', 'Example Court Wire', 'https://examplecourt2.example.com/feed'],
+	['oldwire', 'Old Wire', 'https://oldwire.example.com/feed'],
+	['otherwire', 'Other Wire', 'https://other.example.com/feed'],
+	['deltawire', 'Delta Wire', 'https://deltawire.example.com/feed'],
+	['betawire', 'Beta Wire', 'https://betawire.example.com/feed'],
+	['alphawire', 'Alpha Wire', 'https://alphawire.example.com/feed'],
+	['agg', 'Example Aggregator', 'https://agg.example.com/feed'],
+];
 
 export const writeJsonFile = (path: string, data: unknown): void => {
 	mkdirSync(dirname(path), {recursive: true});
@@ -65,6 +97,12 @@ export const incident = (over: Partial<RadarIncident> & {id: string; protocol: s
 	facts: [],
 	score: {total: 70, factors: {loss: {value: 0.5, weight: 25, points: 12.5, reason: 'fixture'}}},
 	shortReady: {ready: true, missing: []},
+	// the radar VETTED the fixture's made-up subject (spec "public copy" section 3); a test about an unvetted subject
+	// says subjectVetted: false
+	subjectVetted: true,
+	subjectCanonical: over.protocol,
+	// the made-up names are not on the allowlist: they vet as checked database records (one token or "<word> <org word>")
+	subjectBasis: 'record',
 	...over,
 });
 
@@ -195,13 +233,66 @@ const BRIDGE_PROTOCOLS = ['Thetabridge', 'Iotaport', 'Kappalink', 'Lambdagate', 
 export const seedRadarHistory = (root: string): void => {
 	for (let i = 1; i <= 7; i++) {
 		const d = `2026-11-${String(24 - i).padStart(2, '0')}`;
-		writeJsonFile(join(root, 'content', 'zoora-security', 'radar', `${d}.json`), radarFile([historyIncident(d, KEY_PROTOCOLS[i - 1], 'key-compromise', 'Key Compromise', 'Private Key Compromised'), historyIncident(d, BRIDGE_PROTOCOLS[i - 1], 'bridge', 'Bridge & Cross-Chain', 'Message Spoofing')], d));
+		seedFull(root, d, radarFile([historyIncident(d, KEY_PROTOCOLS[i - 1], 'key-compromise', 'Key Compromise', 'Private Key Compromised'), historyIncident(d, BRIDGE_PROTOCOLS[i - 1], 'bridge', 'Bridge & Cross-Chain', 'Message Spoofing')], d));
 	}
 };
 
+/** Spec "public copy" 5.1: the FULL radar file lives in .cache/radar/full (gitignored), never under content/. */
+export const fullRadarPath = (root: string, date: string): string => join(root, '.cache', 'radar', 'full', `${date}.json`);
+export const publicRadarPath = (root: string, date: string): string => join(root, 'content', 'zoora-security', 'radar', `${date}.json`);
+export const seedFull = (root: string, date: string, file: unknown): string => {
+	const p = fullRadarPath(root, date);
+	writeJsonFile(p, file);
+	return p;
+};
+/** A PUBLIC radar copy (zoora-security/radar-public@1), where the committed tree keeps it. */
+export const seedPublic = (root: string, date: string, file: unknown): string => {
+	const p = publicRadarPath(root, date);
+	writeJsonFile(p, file);
+	return p;
+};
+
+/**
+ * A public radar copy of made-up incidents, in the shape radarlib/publish.py writes (structured fields only): subject
+ * only when vetted, sources by outlet, ref and vote, no text, no link.
+ */
+export const publicRadarFile = (incidents: Array<{id: string; subject?: string | null; type?: string; lane?: string; status?: string; dateUtc?: string; refs?: Array<{id: string; ref: string; publisher: string; tier?: string; kind?: string; vote?: string}>; losses?: Array<{amountUsd: number; by: string; ref?: string}>}>, date = DATE, mode = 'live') => ({
+	schema: 'zoora-security/radar-public@1',
+	fullSchema: 'zoora-security/radar@1',
+	runDate: date,
+	generatedUtc: `${date}T10:40:00Z`,
+	mode,
+	historyEligible: mode === 'live',
+	top: incidents.map((x) => ({
+		id: x.id,
+		...(x.subject ? {subject: x.subject, subjectBasis: 'allowlist', subjectWithheld: false} : {subjectWithheld: true}),
+		lane: x.lane ?? 'crypto',
+		type: x.type ?? 'key-compromise',
+		status: x.status ?? 'confirmed',
+		dateUtc: x.dateUtc ?? date,
+		firstSeenUtc: x.dateUtc ?? date,
+		chains: [],
+		evergreenTopic: null,
+		mechanismStatus: 'stated',
+		mechanismKnown: true,
+		userSide: false,
+		subjectKnown: !!x.subject,
+		shortReady: {ready: true, missing: []},
+		score: {total: 60, factors: {loss: {points: 12.5, value: 0.5, weight: 25}}},
+		reportedLosses: (x.losses ?? []).map((l) => ({amountUsd: l.amountUsd, by: l.by, tier: 'A', field: 'excerpt', ...(l.ref ? {ref: l.ref} : {})})),
+		sources: (x.refs ?? []).map((s) => ({id: s.id, ref: s.ref, tier: s.tier ?? 'B', kind: s.kind ?? 'news', publisher: s.publisher, publishedUtc: /T/.test(s.ref) ? s.ref.split('@')[1] : null, vote: s.vote ?? 'primary', hedged: false})),
+	})),
+	alsoSeen: [],
+	listedOnly: [],
+	laneTop: {crypto: incidents.map((x) => x.id), ai: []},
+	corrections: [],
+	sources: [],
+	counts: {sourcesTotal: 1, sourcesOk: 1},
+});
+
 /** A radar day with all four incidents, written where prepare reads it, plus the DefiLlama cache and (by default) a week of radar history. */
 export const seedRadarDay = (root: string, incidents: RadarIncident[] = [fixtureSwap(), fixtureBridge(), fixtureLend(), fixturePhish()], cache: unknown = defillamaCache(), o: {history?: boolean} = {}): void => {
-	writeJsonFile(join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`), radarFile(incidents));
+	seedFull(root, DATE, radarFile(incidents));
 	if (cache) writeJsonFile(join(root, '.cache', 'radar', 'sources', 'defillama-hacks.json'), cache);
 	if (o.history !== false) seedRadarHistory(root);
 };
@@ -296,11 +387,12 @@ export const goodStoryboard = (analysisDetail: string, analysisMethod = 'Counted
 			{id: 's06', type: 'talk', segment: 'zooOneFix', narration: "Zoo's one fix, for teams: put upgrade keys in a multisig with a time delay.", onScreen: {fix: 'Upgrade keys in a multisig', detail: 'Add a time delay.'}},
 			{id: 's07', type: 'cta', narration: "Subscribe for tomorrow's Threat Brief.", onScreen: {button: 'Subscribe'}},
 		],
+		// spec "public copy" 6.3: every source in its public form (the brief's citeAs and urlPublic, from sources.json)
 		sources: [
-			{id: 'examplelab', title: 'Alert: FixtureSwap outflows (Example Security Lab)', url: 'https://lab.example.org/alerts/fixtureswap', accessed: DATE, status: 'verified'},
-			{id: 'defillama-hacks', title: 'DefiLlama hacks: FixtureSwap (2026-11-23) (DefiLlama)', url: 'https://api.llama.fi/hacks#FixtureSwap%402026-11-23', accessed: DATE, status: 'verified'},
-			{id: 'examplewire', title: 'FixtureSwap says attackers drained $4.5 million (Example Wire)', url: 'https://news.example.com/fixtureswap', accessed: DATE, status: 'verified'},
-			{id: 'defillama-30d', title: 'DefiLlama hacks: incidents dated 2026-10-26 to 2026-11-24 (DefiLlama)', url: 'https://api.llama.fi/hacks', accessed: DATE, status: 'verified'},
+			{id: 'examplelab', title: 'Example Security Lab article, 2026-11-23', url: 'https://lab.example.org/', publisher: 'Example Security Lab', accessed: DATE, status: 'verified'},
+			{id: 'defillama-hacks', title: 'DefiLlama record, 2026-11-23', url: 'https://defillama.com/hacks', publisher: 'DefiLlama', accessed: DATE, status: 'verified'},
+			{id: 'examplewire', title: 'Example Wire article, 2026-11-23', url: 'https://news.example.com/', publisher: 'Example Wire', accessed: DATE, status: 'verified'},
+			{id: 'defillama-30d', title: 'DefiLlama record, 2026-11-24', url: 'https://defillama.com/hacks', publisher: 'DefiLlama', accessed: DATE, status: 'verified'},
 		],
 		analysis: [
 			{id: 'a1', opportunity: 'tracker-30d', kind: 'comparison', basis: 'own-data', detail: analysisDetail, sourceIds: ['defillama-30d'], sceneIds: ['s04'], method: analysisMethod},

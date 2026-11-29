@@ -1,24 +1,26 @@
-# Daily security radar briefs
+# Daily radar: the public copies
 
-Written by `scripts/radar/radar.py collect --date <YYYY-MM-DD>` (see `scripts/radar/README.md`).
+This folder holds only the PUBLIC copy of each radar day: `<date>.json` (schema `zoora-security/radar-public@1`),
+written by `scripts/radar/radar.py collect` (see `scripts/radar/README.md`, "Public copy"). This repository is public.
 
-- `<date>.md`: the human brief. It lists the top 5 incidents with status (confirmed or
-  developing), sources by tier, the score and its reasons, and what each source says.
-  Below them come "also seen", unclustered security items and source health.
-- `<date>.json`: the same as machine data for the claim gate, the script draft, the announcer
-  and the Threat Brief email (`schema: zoora-security/radar@1`).
+What a public copy holds:
+- structured fields only: ids, dates, statuses, types, lanes, tiers, scores, counts, outlet ids and the publisher
+  names from `scripts/radar/sources.json`, reported amounts with the outlet that reported them, and reason codes;
+- a subject, actor or chain name only when it is vetted (on `scripts/news/allowlist.json`, or a DefiLlama protocol
+  record that passes the strict shape test). Everything else is a neutral id such as `2026-11-21-w20261124-2`;
+- a link only as `<outlet id>@<published time>` (or `<outlet id>@<record date>$<amount>` for a tracker record).
 
-These are research drafts, not scripts:
-- Every figure is "reported by" a named source and is never averaged.
-- Developing stories must stay labelled "developing".
-- Names of individuals are redacted.
-- Mechanisms stay at concept level.
+What it never holds: headlines, excerpts, quotes, notes, reasons written from source text, links, aliases, wallet
+labels, and any row about a person (those are counted in `counts.publicOmitted` only).
 
-Live briefs also serve as history: the next 14 days of runs use them for novelty and for
-correction candidates.
+The FULL file (text, links, the readable `.md` brief) is written to `.cache/radar/full/<date>.json|.md` on the
+machine that ran the radar. It is gitignored and never committed; the radar refuses to write it under `content/`.
 
-## The crypto-news lane and the weekly sweep (2026-11-29)
-
-- A daily file written since 2026-11-28 also has a `general` block (schema `zoora-security/radar-general@1`): crypto news that is not a security incident, with a category, a stage and a status per story. Held stories are listed by category, stage, outlet and reason only; their headlines and links are in the gitignored cache of the machine that ran the radar.
-- `weekly/<date>.json` is the 7-day sweep that `node scripts/daily/run.ts weekly prepare` runs for the weekly broadcast. Files in that subfolder are never read as daily history.
-- Commit the daily files every day, video or not: the weekly broadcast reads the week's files from the checkout.
+- `weekly/<date>.json`: the public copy of the 7-day sweep for the weekly broadcast (full file in
+  `.cache/radar/full/weekly/`). Never read as daily history.
+- Every reader uses the full file when it is on the machine and the public copies as history, so a fresh clone
+  still has the daily history (it says less where text is missing).
+- Commit `<date>.json` every day, video or not, and nothing else from here; `node scripts/daily/run.ts check-public
+  --staged` validates it before the commit (`radar.py publish --check`).
+- Copies written before 2026-11-29 (2026-11-24, 2026-11-28) were re-projected from the old full files with
+  `radar.py publish` (allowlist vetting only). Their old full text is still in git history; history was not rewritten.

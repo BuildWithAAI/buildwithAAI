@@ -3,9 +3,10 @@
 import datetime as dt
 import json
 import os
+import re
 import urllib.parse
 
-from . import SCHEMA, VERSION, classify, cluster, fetch, general, history as history_mod, score as score_mod, safety
+from . import SCHEMA, VERSION, classify, cluster, fetch, general, history as history_mod, publish, score as score_mod, safety, vet
 from .parsers import PARSER_VERSION, PARSERS, ParseError
 from .render import render_markdown
 from .textutil import day_start, iso_z
@@ -14,10 +15,32 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # sc
 PROJECT = os.path.dirname(os.path.dirname(HERE))                            # projects/video-studio
 DEFAULT_SOURCES = os.path.join(HERE, "sources.json")
 DEFAULT_FIXTURES = os.path.join(HERE, "fixtures")
-DEFAULT_OUT = os.path.join(PROJECT, "content", "zoora-security", "radar")
 DEFAULT_CACHE = os.path.join(PROJECT, ".cache", "radar")
+# spec "public copy" 4.1: the FULL file (titles, excerpts, links) stays on the machine in the gitignored cache; the
+# PUBLIC copy (radarlib/publish.py, no source text) is the only radar file under content/
+DEFAULT_FULL = os.path.join(DEFAULT_CACHE, "full")
+DEFAULT_PUBLIC = os.path.join(PROJECT, "content", "zoora-security", "radar")
+DEFAULT_OUT = DEFAULT_FULL          # the default --out-dir of a live run (the full file)
 DEFAULT_OFFLINE_OUT = os.path.join(DEFAULT_CACHE, "offline-out")
+CONTENT_DIR = os.path.join(PROJECT, "content")
+FULL_UNDER_CONTENT = "the full radar file never goes under content/"
 TOP_N = 5
+
+
+def _inside(path, parent):
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return path == parent or path.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def guard_full_dir(out_dir):
+    """Refuse a full-file directory under content/ (spec 4.1): the full file holds source text and content/ is committed.
+    Also refused: any directory whose path has the components content/zoora-security (a scratch or second checkout of
+    the studio), so a copy of the project cannot be pointed at its own committed tree either."""
+    if _inside(out_dir, CONTENT_DIR):
+        raise ValueError(FULL_UNDER_CONTENT)
+    parts = os.path.realpath(out_dir).split(os.sep)
+    if any(a == "content" and b == "zoora-security" for a, b in zip(parts, parts[1:])):
+        raise ValueError(FULL_UNDER_CONTENT)
 
 
 def load_sources(path=DEFAULT_SOURCES):
@@ -108,7 +131,8 @@ def gather(config, run_date, offline, fixtures_dir, cache_dir, now, user_agent, 
 
 def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, sources_path=DEFAULT_SOURCES,
                 fixtures_dir=DEFAULT_FIXTURES, history_dir=None, now=None, window_days=3, lookback_days=14,
-                max_age_days=120, user_agent=None, only=None, log=print, client=None, write=True):
+                max_age_days=120, user_agent=None, only=None, log=print, client=None, write=True, public_dir=None):
+    """public_dir: with write, also write the public copy (radarlib/publish.py) there after the full file."""
     config = load_sources(sources_path)
     policy = config.get("policy", {})
     user_agent = user_agent or os.environ.get("RADAR_USER_AGENT") or policy.get("userAgent") or fetch.DEFAULT_USER_AGENT
@@ -116,9 +140,11 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         now = dt.datetime.now(dt.timezone.utc)
         if offline:
             now = day_start(run_date) + dt.timedelta(hours=12)
-    out_dir = out_dir or (DEFAULT_OFFLINE_OUT if offline else DEFAULT_OUT)
+    out_dir = out_dir or (DEFAULT_OFFLINE_OUT if offline else DEFAULT_FULL)
+    guard_full_dir(out_dir)
     if history_dir is None:
-        history_dir = None if offline else out_dir
+        # live: the full files first, then the public copy (a fresh clone has only the public one); offline: none
+        history_dir = None if offline else [d for d in (out_dir, public_dir) if d]
     sources_by_id = {s["id"]: s for s in config["sources"]}
 
     results, requests = gather(config, run_date, offline, fixtures_dir, cache_dir, now, user_agent,
@@ -137,7 +163,8 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     # joins no incident: the two security lanes read exactly the sources they read before the crypto news lane
     security_results = {sid: r for sid, r in results.items() if (sources_by_id.get(sid) or {}).get("securityLanes", True)}
     mentions, counts = cluster.build_mentions(security_results, sources_by_id, run_date, hist["seenKeys"], has_history,
-                                              max_age_days=max_age_days, held=held, run=run_names)
+                                              max_age_days=max_age_days, held=held, run=run_names,
+                                              seen_refs=hist["seenRefs"])
     clusters, unclustered = cluster.cluster_mentions(mentions)
     # sources that never confirm an incident alone (a single researcher's blog): one outlet's vote
     no_solo = frozenset(sid for sid, s in sources_by_id.items() if s.get("confirmsAlone") is False)
@@ -163,13 +190,20 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     candidates = []
     corrections = []
     listed_only = []
+    person_listed = []   # listed leads about a person (person risk or a person's tracker record): never public (spec 2.2)
     for index, (incident, members) in enumerate(built):
         latest = cluster.freshest(members)
         if latest is None:
             # only an incident database lists it so far: a lead, never a candidate (the listing date is not coverage)
             listed_at = max((m.listed_at or m.fresh) for m in members)
             if fresh_from <= listed_at < fresh_to:
-                listed_only.append(cluster.listed_entry(incident, members))
+                incident.update(vet.vet_incident(incident, members))
+                incident["id"] = public_incident_id(incident, None, f"l{index}")
+                entry = cluster.listed_entry(incident, members)
+                entry.update({k: incident[k] for k in ("subjectVetted", "subjectCanonical", "subjectBasis")})
+                listed_only.append(entry)
+                if incident.get("personRisk") or any(vet.person_row_member(m) for m in members):
+                    person_listed.append((entry, "personRisk" if incident.get("personRisk") else "personRecord"))
             continue
         if not (fresh_from <= latest < fresh_to):
             continue
@@ -185,6 +219,9 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             incident = cluster.build_incident(members, run_date, carried=carried, previous_id=previous.get("id"),
                                               no_solo=no_solo)
             built[index] = (incident, members)
+        # vetting (spec section 3): the canonical name, if any, is the only one an id or the public copy may carry
+        incident.update(vet.vet_incident(incident, members))
+        incident["id"] = public_incident_id(incident, previous.get("id") if previous else None, index)
         type_counts = {}
         for other, kind in type_counts_all:
             if other != index:
@@ -213,8 +250,8 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         seen_ids[base] = seen_ids.get(base, 0) + 1
         if seen_ids[base] > 1:
             inc["id"] = f"{base}-{seen_ids[base]}"
-    corrections = [{"incidentId": c["incident"]["id"], **{k: v for k, v in c.items() if k != "incident"}}
-                   for c in corrections]
+    corrections = [{"incidentId": c["incident"]["id"], **{k: v for k, v in c.items() if k != "incident"},
+                    "_incident": c["incident"]} for c in corrections]
     candidates.sort(key=lambda inc: (-inc["score"]["total"], -max_loss(inc), inc["protocol"].lower()))
     # an incident whose only subject is a person an incident database names (no organisation's record of the same
     # breach matched it) is a private individual's loss: held for the owner, words withheld, never a candidate
@@ -226,6 +263,18 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         person_held.extend(cluster.person_review_entries(inc, members_of.get(id(inc), ())))
         person_urls.update({safety.url_ref(m.url): m.url for m in members_of.get(id(inc), ()) if m.url})
     corrections = [c for c in corrections if c["incidentId"] not in held_ids]
+    # withheld incidents and listed leads get neutral ids, numbered per run in rank order (spec 2.5); then the ids are
+    # made unique again (a carried id may meet another)
+    number_withheld(candidates, (), run_date, omitted=lambda inc: bool(inc.get("personRisk")) or any(
+        vet.person_row_member(m) for m in members_of.get(id(inc), ())))
+    seen_ids = {}
+    for inc in sorted(candidates, key=lambda i: (i["dateUtc"] or i["firstSeenUtc"], i["title"])):
+        base = inc["id"]
+        seen_ids[base] = seen_ids.get(base, 0) + 1
+        if seen_ids[base] > 1:
+            inc["id"] = f"{base}-{seen_ids[base]}"
+    for c in corrections:
+        c["incidentId"] = c.pop("_incident")["id"]
     top = candidates[:TOP_N]
     also = candidates[TOP_N:]
     # each lane's best incidents (an incident in both lanes counts in each), so an AI story is never lost below the
@@ -258,11 +307,10 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         if url_by_hash.get(entry["urlRef"]):
             loose_urls[ref] = url_by_hash[entry["urlRef"]]
         entry["urlRef"] = ref
-    listed_n, per_day = 0, {}
+    number_withheld((), listed_only, run_date)
+    listed_n = 0
     for entry in listed_only:
-        if entry.get("id") is None:
-            per_day[entry["listedUtc"]] = per_day.get(entry["listedUtc"], 0) + 1
-            entry["id"] = f"listed-{entry['listedUtc']}-{per_day[entry['listedUtc']]}"
+        if entry.get("wordsWithheld"):
             for row in entry["sources"]:
                 if row.get("urlRef"):
                     listed_n += 1
@@ -288,6 +336,9 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
 
     seen_keys = sorted({m.key for m in mentions if m.kind == "structured" and m.event_date
                         and (run_date - m.event_date).days <= lookback_days})
+    # the same records by their name-free refs (a person's record is left out: spec 2.3)
+    seen_refs = sorted({cluster.article_ref(m) for m in mentions if m.kind == "structured" and m.event_date
+                        and (run_date - m.event_date).days <= lookback_days and not vet.person_row_member(m)} - {None})
     source_rows = []
     for source in config["sources"]:
         if not source.get("enabled", True) or (only and source["id"] not in only):
@@ -359,6 +410,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         "ownerReview": owner_review,
         "corrections": corrections,
         "seenRecordKeys": seen_keys,
+        "seenRecordRefs": seen_refs,
     }
     # the crypto news lane: a second path beside the security lanes, written to its own block; it reads the final
     # incidents only to cross-reference them and changes nothing above
@@ -418,7 +470,50 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             os.makedirs(private_dir, exist_ok=True)
             _atomic_write(os.path.join(private_dir, f"{run_date.isoformat()}.json"),
                           json.dumps(general_private, ensure_ascii=False, indent=2) + "\n")
+        if public_dir:
+            # the public copy: a default-deny projection of the file just written (rows about a person omitted)
+            omit = {e["id"]: why for e, why in person_listed}
+            omit.update({inc["id"]: "personRecord" for inc in candidates
+                         if any(vet.person_row_member(m) for m in members_of.get(id(inc), ()))})
+            publish.write_public(doc, public_dir, sources_cfg=config, omit_ids=omit, full_dir=out_dir)
     return doc, json_path, md_path
+
+
+_PENDING = "?w-"
+
+
+def public_incident_id(incident, previous_id, index):
+    """The incident's id in the one scheme both files use (spec 2.5): an earlier run's id when it is in public form
+    for today's incident (a neutral id, or the slug of today's canonical subject), else "<date>-<slug of the canonical
+    subject>" for a vetted subject, else a placeholder numbered by number_withheld."""
+    day = incident.get("dateUtc") or incident.get("firstSeenUtc")
+    slug = cluster.slugify(incident["subjectCanonical"]) if incident.get("subjectVetted") else None
+    if previous_id and (vet._NEUTRAL_INCIDENT.match(previous_id) or (
+            slug and re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}-{re.escape(slug)}(?:-\d+)?", previous_id))):
+        return previous_id
+    if slug:
+        return f"{day}-{slug}" if day else f"undated-{slug}"
+    return f"{_PENDING}{index}"
+
+
+def number_withheld(candidates, listed_only, run_date, omitted=None):
+    """Neutral ids for every incident whose subject did not vet: "<incident date | undated>-w<run date YYYYMMDD>-<n>",
+    n per run in rank order (spec 2.5). Rows the public copy omits (about a person: `omitted(row)`) are numbered AFTER
+    every published row, so the public numbering has no gap that shows where an omitted row ranks, and a re-projection
+    of the day numbers its rows the same way (review round 1). A listed lead whose subject did not vet keeps the
+    name-free counter form it already had ("listed-<listed date>-<n>", per listed date; repair round 5)."""
+    n = 0
+    omitted = omitted or (lambda row: False)
+    for row in [r for r in candidates if not omitted(r)] + [r for r in candidates if omitted(r)]:
+        if str(row.get("id")).startswith(_PENDING):
+            n += 1
+            day = row.get("dateUtc") or row.get("firstSeenUtc") or "undated"
+            row["id"] = f"{day}-w{run_date.strftime('%Y%m%d')}-{n}"
+    per_day = {}
+    for row in listed_only:
+        if row.get("id") is None or str(row.get("id")).startswith(_PENDING):
+            per_day[row["listedUtc"]] = per_day.get(row["listedUtc"], 0) + 1
+            row["id"] = f"listed-{row['listedUtc']}-{per_day[row['listedUtc']]}"
 
 
 def renumber_held_rows(rows, run_date, links_by_ref):

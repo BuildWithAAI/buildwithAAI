@@ -11,7 +11,7 @@
  *     broadcast this week.
  */
 import {addDays as weekAddDays, mondayOf, parseWeek, weekDates, weekId, weekOfDate, type IsoWeek} from '../../batch/lib/week.ts';
-import {sourceKey, subjectKnown} from './radar.ts';
+import {citableLosses, sourceKey, subjectKnown} from './radar.ts';
 import type {GeneralCorrection, GeneralHeld, RadarFile, RadarIncident, RadarSource} from './types.ts';
 
 export const WEEKLY_WORDS_PER_SECOND = 3.0;
@@ -153,6 +153,9 @@ export const subjectWords = (protocol: string): string[] =>
  */
 export const aboutIncident = (s: RadarSource, inc: RadarIncident): {about: true; why: string} | {about: false; reason: string} => {
 	if (s.tracker || s.kind === 'structured') return {about: true, why: `the incident database ${s.publisher ?? s.id} lists the incident`};
+	// spec "public copy" 5.2: a source read from a public copy has no headline to check. The radar attached it on that
+	// day; it is kept (it counts 0 stored words, so it adds nothing a script could rest on)
+	if (s.textMissing) return {about: true, why: `${s.publisher ?? s.id} reports it (read from the public radar copy: no headline stored)`};
 	if (s.listedReport) return {about: true, why: 'a report an incident database lists (discovery only, never a vote)'};
 	if (s.kind === 'postmortem') return {about: true, why: `a post-mortem of the incident (${s.publisher ?? s.id})`};
 	if (s.roundup || RECAP.test(s.title ?? '')) return {about: false, reason: 'a newsletter round-up or recap of several stories'};
@@ -198,8 +201,13 @@ export const aboutOnly = (inc: RadarIncident): {inc: RadarIncident; notAbout: No
 	const keptUrl = (u: string | null | undefined) => !!u && urls.has(u);
 	// a fact or a figure belongs to a kept source by its urlRef when its link is withheld: a withheld link is only the
 	// outlet's address, which several sources share (2026-11-29 verifier finding)
-	const keys = new Set(kept.map((s) => sourceKey(s)));
-	const keptEntry = (e: {url?: string | null; urlRef?: string}) => (e.urlRef ? keys.has(e.urlRef) : !!e.url && keys.has(e.url));
+	// every key of every kept source (its ref, its urlRef and its url): sourceKey gives the ref first, while facts and
+	// figures carry a url (repair round 2: matching them against refs only dropped every figure of the incident)
+	const keys = new Set(kept.flatMap((s) => [s.ref, s.urlRef, s.url].filter((x): x is string => !!x)));
+	const keptEntry = (e: {url?: string | null; urlRef?: string; ref?: string}) => {
+		const key = e.ref || e.urlRef || e.url;
+		return !!key && keys.has(key);
+	};
 	let status = inc.status;
 	let statusReason = inc.statusReason;
 	let downgraded: string | null = null;
@@ -216,8 +224,8 @@ export const aboutOnly = (inc: RadarIncident): {inc: RadarIncident; notAbout: No
 			status,
 			statusReason,
 			sources: kept,
-			facts: inc.facts.filter((f) => keptEntry(f as {url?: string | null; urlRef?: string})),
-			reportedLosses: inc.reportedLosses.filter((l) => keptEntry(l as {url?: string | null; urlRef?: string})),
+			facts: inc.facts.filter((f) => keptEntry(f as {url?: string | null; urlRef?: string; ref?: string})),
+			reportedLosses: citableLosses(inc).filter((l) => keptEntry(l as {url?: string | null; urlRef?: string; ref?: string})),
 			postMortemUrl: postMortem,
 			mechanismNote: note,
 			shortReady: status === inc.status ? inc.shortReady : {ready: false, missing: [...new Set(['not confirmed', ...inc.shortReady.missing])]},

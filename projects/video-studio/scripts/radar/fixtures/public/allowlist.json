@@ -1,0 +1,16 @@
+{
+  "about": "MADE-UP allowlist for the public-copy tests (scripts/radar/tests/test_public_copy.py). Every name is invented.",
+  "organisations": ["Zentrix", "Harbrook Exchange"],
+  "protocols": ["Vaultora", "Orbitfold Finance"],
+  "securityFirms": ["Kestrel Audit"],
+  "chains": ["Nimbuschain"],
+  "aliases": [["Zentrix", "ZTX Exchange"]],
+  "places": ["Sampleland"],
+  "agencies": ["Sampleland Bureau"],
+  "publishers": ["Example Wire"],
+  "blocked": ["qvexley"],
+  "officials": [],
+  "show": ["Zoodger Show"],
+  "terms": ["Hashwork"],
+  "ambiguousNames": []
+}

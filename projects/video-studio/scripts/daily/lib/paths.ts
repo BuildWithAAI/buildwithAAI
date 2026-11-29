@@ -14,8 +14,13 @@ export const channelPaths = (root: string) => ({
 	contentRoot: join(root, 'content', CHANNEL),
 	channelJson: join(root, 'content', CHANNEL, 'channel.json'),
 	corrections: join(root, 'content', CHANNEL, 'corrections.json'),
+	/** The PUBLIC radar copies (committed; no source text). radarDir is kept as an alias of it. */
 	radarDir: join(root, 'content', CHANNEL, 'radar'),
+	radarPublicDir: join(root, 'content', CHANNEL, 'radar'),
+	/** The FULL radar files (titles, excerpts, links): gitignored, on the machine that ran the radar only. */
+	radarFullDir: join(root, '.cache', 'radar', 'full'),
 	radarOfflineDir: join(root, '.cache', 'radar', 'offline-out'),
+	radarOfflinePublicDir: join(root, '.cache', 'radar', 'offline-out', 'public'),
 	radarCacheDir: join(root, '.cache', 'radar'),
 	defillamaCache: join(root, '.cache', 'radar', 'sources', 'defillama-hacks.json'),
 	newsAllowlist: join(root, 'scripts', 'news', 'allowlist.json'),
@@ -33,11 +38,14 @@ export const episodePaths = (root: string, dateSlug: string) => {
 		dateSlug,
 		dir,
 		brief: join(dir, 'brief.json'),
+		/** Committed: the default-deny public brief (public-brief.ts). brief.json, WRITER.md, research.md stay local. */
+		briefPublic: join(dir, 'brief.public.json'),
 		writer: join(dir, 'WRITER.md'),
 		research: join(dir, 'research.md'),
 		storyboard: join(dir, 'storyboard.json'),
 		episodeJson: join(dir, 'episode.json'),
 		approvalJson: join(dir, 'approval.json'),
+		approvalPublic: join(dir, 'approval.public.json'),
 		work,
 		buildLog: join(work, 'build.json'),
 		renderProps: join(work, 'render-props.json'),
@@ -66,5 +74,14 @@ export const dayPaths = (root: string, date: string) => {
 /** The weekly broadcast: out/daily/<ISO week>/ for the rundown report, and the sweep's own radar folder. */
 export const weekPaths = (root: string, week: string) => {
 	const dir = join(root, 'out', 'daily', week);
-	return {dir, rundownMd: join(dir, 'rundown.md'), rundownJson: join(dir, 'rundown.json'), sweepDir: join(root, 'content', CHANNEL, 'radar', 'weekly'), sweepOfflineDir: join(root, '.cache', 'radar', 'offline-out', 'weekly')};
+	return {
+		dir,
+		rundownMd: join(dir, 'rundown.md'),
+		rundownJson: join(dir, 'rundown.json'),
+		/** The sweep's public copy (committed) and its full file (local). */
+		sweepDir: join(root, 'content', CHANNEL, 'radar', 'weekly'),
+		sweepFullDir: join(root, '.cache', 'radar', 'full', 'weekly'),
+		sweepOfflineDir: join(root, '.cache', 'radar', 'offline-out', 'weekly'),
+		sweepOfflinePublicDir: join(root, '.cache', 'radar', 'offline-out', 'weekly', 'public'),
+	};
 };

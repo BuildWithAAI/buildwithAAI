@@ -33,7 +33,8 @@
       "publishedAt": "2026-11-26T09:00:00Z",
       "excerpt": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence.",
       "lane": "general",
-      "citeAs": "Example Wire article, 2026-11-26"
+      "citeAs": "Example Wire article, 2026-11-26",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "ledger",
@@ -45,7 +46,8 @@
       "publishedAt": "2026-11-27T09:00:00Z",
       "excerpt": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.",
       "lane": "general",
-      "citeAs": "Example Ledger article, 2026-11-27"
+      "citeAs": "Example Ledger article, 2026-11-27",
+      "urlPublic": "https://ledger.example.org/"
     }
   ],
   "facts": [
@@ -126,5 +128,6 @@
       "detail": null
     }
   ],
-  "mustNotSay": []
+  "mustNotSay": [],
+  "schema": "zoora-security/daily-brief@2"
 }

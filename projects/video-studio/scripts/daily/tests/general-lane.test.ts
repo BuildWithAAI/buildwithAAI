@@ -18,18 +18,18 @@ import {everyCandidate, incidentName, readRadarFile, sourceKeysOf, storyAsIncide
 import {selectCandidates, summarize} from '../lib/select.ts';
 import type {RadarIncident} from '../lib/types.ts';
 import {generalSkeleton, renderWriterMd} from '../lib/writer.ts';
-import {DATE, fakeExec, fixtureSwap, NOW, radarFile, STUDIO, tempRoot, writeJsonFile} from './helpers.ts';
+import {DATE, fakeExec, fixtureSwap, NOW, radarFile, STUDIO, tempRoot, writeJsonFile, fullRadarPath, seedFull} from './helpers.ts';
 
 import {generalBlock, src, story, type J} from './news-lane-helpers.ts';
 
 const asInc = (s: J): RadarIncident => storyAsIncident(s) as RadarIncident;
-const seed = (root: string, stories: J[], incidents: RadarIncident[] = [], over: J = {}) => writeJsonFile(join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`), {...radarFile(incidents), general: generalBlock(stories, over)});
+const seed = (root: string, stories: J[], incidents: RadarIncident[] = [], over: J = {}) => seedFull(root, DATE, {...radarFile(incidents), general: generalBlock(stories, over)});
 
 describe('reading the general block', () => {
 	test('a radar file without it reads as before; a malformed story and an unknown schema are reported', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const path = join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`);
+			const path = fullRadarPath(root, DATE); // spec "public copy" 5.1: the full file lives in .cache/radar/full
 			writeJsonFile(path, radarFile([fixtureSwap()]));
 			const plain = readRadarFile(path, DATE, 'live');
 			assert.ok(plain.ok && plain.file.general === undefined && plain.file.top.length === 1);
@@ -126,13 +126,14 @@ describe('analyses for a crypto-news story', () => {
 	test('the pattern needs seven files with the lane; the timeline needs two stages; neither is real analysis until the owner accepts them', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const dir = join(root, 'content', 'zoora-security', 'radar');
+			// spec "public copy" 5.1: the full files are in .cache/radar/full
+			const dir = join(root, '.cache', 'radar', 'full');
 			for (let d = 17; d <= 24; d++) {
 				const date = `2026-11-${d}`;
 				const others = d === 20 ? [story({id: 'g-2026-11-20-northland-regulation-b', sources: [src('examplepost', 'Example Dispatch', 'Northland proposes custody rule', 'A custody rule was proposed.')]}), story({id: 'g-2026-11-20-northland-regulation-c', sources: [src('examplepost', 'Example Dispatch', 'Northland proposes reporting rule', 'A reporting rule was proposed.')]})] : [];
 				writeJsonFile(join(dir, `${date}.json`), {...radarFile([], date), general: generalBlock([story({stage: d < 22 ? 'proposed' : 'passed'}), ...others])});
 			}
-			const hist = loadRadarHistory(dir, '2026-10-26', DATE);
+			const hist = loadRadarHistory(dir, null, '2026-10-26', DATE);
 			assert.equal(hist.generalFiles.length, 8);
 			const p = generalPattern(inc, hist).opp;
 			assert.equal(p.available, true);
@@ -142,7 +143,7 @@ describe('analyses for a crypto-news story', () => {
 			assert.equal(GENERAL_ANALYSIS_ACCEPTED, false);
 			assert.equal(p.strength, 'supporting');
 			assert.equal(t.strength, 'supporting');
-			assert.equal(generalPattern(inc, loadRadarHistory(dir, '2026-11-23', DATE)).opp.available, false);
+			assert.equal(generalPattern(inc, loadRadarHistory(dir, null, '2026-11-23', DATE)).opp.available, false);
 		} finally {
 			cleanup();
 		}
@@ -162,7 +163,7 @@ describe('prepare, the brief and the writer guide', () => {
 			assert.match(md, /crypto news \(enforcement, settled\)/);
 			assert.match(md, /held for the owner \(never candidates\): 1 \(1 person-target\)/);
 			const r = runPrepare({root, date: DATE, radar: 'reuse', pick: st.id, exec, now: () => NOW});
-			assert.equal(r.exitCode, 0);
+			assert.equal(r.exitCode, 0, r.messages.join('\n'));
 			const b = r.brief!;
 			assert.equal(b.incident.lane, 'general');
 			assert.deepEqual(b.reportedLosses, []);

@@ -96,8 +96,10 @@ export type BriefSource = {
 	incidentId?: string;
 	/** The radar's lane of the item ("general": the crypto-news lane, not the general claim gate). */
 	lane?: string;
-	/** The form a crypto-news source takes in storyboard.sources: "<Publisher> article, <date>". */
+	/** The form every source takes in storyboard.sources (spec "public copy" 6.3): "<Publisher> article, <date>". */
 	citeAs?: string;
+	/** The source's registered public address (sources.json): the only url storyboard.sources may carry. */
+	urlPublic?: string;
 };
 
 /** A money figure of a crypto-news story (never a loss): its role and how firm and how exact the source makes it. */
@@ -164,6 +166,8 @@ export type BriefIncident = {
 export type BriefEntity = {name: string; kind: 'org' | 'protocol' | 'person' | 'official' | 'place' | 'other'};
 
 export type Brief = {
+	/** The brief's schema ("zoora-security/daily-brief@2" ...); R4 refuses @1 briefs except the legacy slugs. */
+	schema?: string;
 	slug?: string;
 	generatedAt?: string;
 	developing: boolean; // the whole brief is marked developing
@@ -213,7 +217,7 @@ export type CorrectionsFile = {version: 1; corrections: Correction[]};
 // ---------------------------------------------------------------------------------------------------------------
 // Findings and the result
 
-export type RuleId = 'INPUT' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'GEN';
+export type RuleId = 'INPUT' | 'R1' | 'R2' | 'R3' | 'R4' | 'R4b' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'GEN';
 export type Severity = 'error' | 'warning' | 'info';
 
 export type Where = {

@@ -63,7 +63,7 @@
     {
       "id": "wire",
       "title": "Example Wire article, 2026-11-25",
-      "url": "https://news.example.com/2026/11/25/wire",
+      "url": "https://news.example.com/",
       "publisher": "Example Wire",
       "publishedAt": "2026-11-25",
       "accessed": "2026-11-28",
@@ -72,7 +72,7 @@
     {
       "id": "ledger",
       "title": "Example Ledger article, 2026-11-27",
-      "url": "https://ledger.example.org/2026/11/27/ledger",
+      "url": "https://ledger.example.org/",
       "publisher": "Example Ledger",
       "publishedAt": "2026-11-27",
       "accessed": "2026-11-28",

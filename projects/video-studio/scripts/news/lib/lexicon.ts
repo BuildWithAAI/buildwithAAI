@@ -341,6 +341,7 @@ export const ruleTitle: Record<string, string> = {
 	R2: 'Developing stories carry a visible DEVELOPING label and say so aloud',
 	R3: 'Accusations, causes and loss amounts are attributed to a named source',
 	R4: 'No personal names (only allowlisted officials from cited law-enforcement or regulator releases)',
+	R4b: 'Every storyboard field is classified (default-deny): free text is name-checked, the rest is a code, an id or a date',
 	R5: 'No exploit how-tos: concept level only, no code, function names, payloads or step lists',
 	R6: 'No speculation unless quoted from a source that says it',
 	R7: 'Real analysis in every video (storyboard.analysis, presented in a scene)',

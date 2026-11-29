@@ -402,7 +402,9 @@ class NoNetworkRuns(unittest.TestCase):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 code = radar.main(["collect", "--date", "2026-11-25", "--no-network", "--quiet",
                                    "--out-dir", os.path.join(tmp, "out"), "--cache-dir", os.path.join(tmp, "cache"),
-                                   "--history-dir", os.path.join(tmp, "history"), "--only", "coindesk"])
+                                   "--history-dir", os.path.join(tmp, "history"), "--only", "coindesk",
+                                   # the live default public dir is the committed content/ tree: never from a test
+                                   "--public-dir", os.path.join(tmp, "public")])
             self.assertEqual(code, 1, "no source could be read: nothing is cached")
             with open(os.path.join(tmp, "out", "2026-11-25.json"), encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh)["httpRequests"], 0)

@@ -1987,10 +1987,16 @@ def subject_known(subject, method=None):
 # The crypto lane names an incident after its headline's subject, and a victim's or a trader's name is a headline's
 # subject too ("Crypto Investor Kiro Loses $2 Million ...", "Trader Mateo Loses ...", "Kruw Wallet Drained ...").
 
+# role words a person has (section 9 of the public-copy spec, finding 1: "<Org> Client <First Last>" made a
+# person's full name the incident's subject; 25 of 30 role words after an organisation's name leaked)
+SUBJECT_ROLE_WORDS = ("client", "depositor", "staker", "player", "buyer", "seller", "collector", "lender", "borrower",
+                      "validator", "miner", "artist", "builder", "partner", "manager", "admin", "contributor",
+                      "ambassador", "shareholder", "subscriber", "patron", "dev", "exec", "wife", "husband", "son",
+                      "daughter", "couple", "family", "insider", "degen")
 _SUBJECT_PERSON_ALT = (
     r"(?:" + "|".join(sorted(set(safety._PERSON_ROLE_LIST) | {"user", "users", "holder", "holders", "investor",
                                                              "trader", "retiree", "whale", "influencer", "victim",
-                                                             "customer"},
+                                                             "customer"} | set(SUBJECT_ROLE_WORDS),
                              key=len, reverse=True))
     + r"|" + _PERSON_WORDS + r")s?")
 _SUBJECT_PERSON_FIRST = re.compile(r"^" + _SUBJECT_PERSON_ALT + r"\b", re.IGNORECASE)
@@ -2056,6 +2062,12 @@ def subject_person_risk(subject, method, title="", known=()):
     if _known_name(subject, known) or _SUBJECT_PERSON_FIRST.match(subject):
         return bool(_SUBJECT_PERSON_FIRST.match(subject))
     words = subject.split()
+    # a longer subject that ENDS in two plain capitalised words that are not organisation words ("Zentrix Client
+    # Quorrin Vexley", "Zentrix Labs Customer Quorrin Vexley"): the last words are a name (section 9, finding 1: the
+    # 2-3 word cap let a 4-word subject through)
+    if len(words) > 3 and all(re.fullmatch(r"[A-Z][a-zà-ÿ'’-]+", w) and w.lower() not in safety.ORG_WORDS
+                              for w in words[-2:]):
+        return True
     if any(w.lower() in safety.ORG_WORDS for w in words):
         return False
     if any(safety.fold(w) in safety.FIRST_NAMES or w.lower() in safety.AI_PERSON_NAMES for w in words):

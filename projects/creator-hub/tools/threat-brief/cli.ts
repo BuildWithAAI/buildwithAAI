@@ -41,7 +41,8 @@ export const USAGE = `Usage:
   node tools/threat-brief/cli.ts --input <post-input.json> --out <dir> [--dry-run]   (daily pipeline, after APPROVE)
 
 draft options:
-  --radar <file>        the news radar's daily file (content/zoora-security/radar/<date>.json). Required.
+  --radar <file>        the news radar's FULL daily file (.cache/radar/full/<date>.json in video-studio; the
+                        committed public copy content/zoora-security/radar/<date>.json has no headlines). Required.
   --show <kit.json>     today's episode (publish kit): its title, YouTube link and One Fix go into the brief
   --youtube-id <id>     the video's YouTube id, when kit.json does not have it yet
   --fix <text>          Zoo's One Fix (default: the show's, else the fix for the top incident's topic)

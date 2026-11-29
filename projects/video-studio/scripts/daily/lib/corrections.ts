@@ -19,9 +19,11 @@
  */
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {sameIncident} from './match.ts';
-import {incidentName, sourceKeysOf} from './radar.ts';
+import {refsEqual, sameIncident} from './match.ts';
+import {incidentName, sourceKey, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
 import type {DailyBrief, RadarFile, RadarIncident, RadarSource} from './types.ts';
+import {DAILY_BRIEF_SCHEMAS} from './types.ts';
+import {DAILY_PUBLIC_SCHEMA} from './public-brief.ts';
 import {addDays, isRecord, parseDateSlug, readJson, sha256} from './util.ts';
 
 export const CORRECTION_DAYS = 30;
@@ -40,7 +42,8 @@ export type CorrectionCandidate = {
 	publisher: string;
 	/** A draft of the attributed corrected statement; read the source and edit it before running the command. */
 	draft: string;
-	command: string;
+	/** The ready-made command, or null when the radar file of the day is a public copy (no link to cite: look it up). */
+	command: string | null;
 	recorded: boolean;
 	pinned: boolean;
 };
@@ -52,19 +55,64 @@ const typeWords = (t: string): string => t.replace(/-/g, ' ');
 const figureWords = (quote: string): string => quote.replace(/^reported loss\s+/i, '').trim();
 const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b), 1);
 
-type Episode = {slug: string; date: string; brief: DailyBrief; cited: Set<string>};
+/** What corrections compare: the approved brief's incident, sources and losses (from brief.public.json or brief.json). */
+type EpisodeBrief = {
+	incident: Pick<DailyBrief['incident'], 'id' | 'protocol' | 'type' | 'dateUtc' | 'status' | 'mechanismKnown' | 'mechanismStatus' | 'lane' | 'docRef' | 'sourceKeys'> & {general?: {stage: string; stageLabel: string; stageClass: string; outcome: string | null}};
+	sources: Array<{id: string; url?: string; ref?: string; publisher: string}>;
+	reportedLosses: Array<{sourceId: string; amountUsd: number}>;
+};
+type Episode = {slug: string; date: string; brief: EpisodeBrief; cited: Set<string>};
 
-/** Approved episodes from `from` to `to`, with their brief and the source ids their storyboard cites. */
+/** A public brief (brief.public.json) in the shape corrections compare: the subject is the canonical vetted one, or none. */
+const fromPublic = (d: Record<string, unknown>): EpisodeBrief | null => {
+	const i = d.incident;
+	if (!isRecord(i) || typeof i.id !== 'string') return null;
+	const g = isRecord(i.general) ? i.general : null;
+	return {
+		incident: {
+			id: i.id,
+			protocol: typeof i.subject === 'string' ? i.subject : '',
+			type: String(i.type ?? 'other'),
+			dateUtc: String(i.dateUtc ?? ''),
+			status: i.status === 'developing' ? 'developing' : 'confirmed',
+			mechanismKnown: i.mechanismKnown === true,
+			...(typeof i.mechanismStatus === 'string' ? {mechanismStatus: i.mechanismStatus as 'stated' | 'suspected' | 'unknown'} : {}),
+			lane: (typeof i.lane === 'string' ? i.lane : 'crypto') as DailyBrief['incident']['lane'],
+			docRef: typeof i.docRef === 'string' ? i.docRef : null,
+			sourceKeys: Array.isArray(i.sourceKeys) ? i.sourceKeys.filter((k): k is string => typeof k === 'string') : [],
+			...(g ? {general: {stage: String(g.stage ?? ''), stageLabel: String(g.stageLabel ?? g.stage ?? ''), stageClass: String(g.stageClass ?? 'provisional'), outcome: typeof g.outcome === 'string' ? g.outcome : null}} : {}),
+		},
+		sources: (Array.isArray(d.sources) ? d.sources : []).filter(isRecord).map((x) => ({id: String(x.id), ...(typeof x.ref === 'string' ? {ref: x.ref} : {}), publisher: String(x.publisher ?? x.id)})),
+		reportedLosses: (Array.isArray(d.reportedLosses) ? d.reportedLosses : []).filter(isRecord).filter((l) => typeof l.amountUsd === 'number').map((l) => ({sourceId: String(l.sourceId), amountUsd: l.amountUsd as number})),
+	};
+};
+
+/** The approval record of a folder: approval.public.json (committed) or approval.json (local), decision approved. */
+const approvedIn = (dir: string): boolean =>
+	['approval.public.json', 'approval.json'].some((f) => {
+		const r = readJson(join(dir, f));
+		return r.ok && isRecord(r.data) && r.data.decision === 'approved';
+	});
+
+/**
+ * Approved episodes from `from` to `to`, with their brief and the source ids their storyboard cites. The brief is
+ * brief.public.json (committed: what a fresh clone has), else brief.json (local); spec "public copy" 5.2.
+ */
 export const approvedEpisodes = (contentRoot: string, from: string, to: string, exceptSlug?: string): Episode[] => {
 	const out: Episode[] = [];
 	if (!existsSync(contentRoot)) return out;
 	for (const name of readdirSync(contentRoot).sort()) {
 		const ds = parseDateSlug(name);
 		if (!ds || name === exceptSlug || ds.date < from || ds.date > to) continue;
-		const ap = readJson(join(contentRoot, name, 'approval.json'));
-		if (!ap.ok || !isRecord(ap.data) || ap.data.decision !== 'approved') continue;
-		const br = readJson<DailyBrief>(join(contentRoot, name, 'brief.json'));
-		if (!br.ok || !isRecord(br.data) || br.data.schema !== 'zoora-security/daily-brief@1' || !isRecord(br.data.incident)) continue;
+		if (!approvedIn(join(contentRoot, name))) continue;
+		let brief: EpisodeBrief | null = null;
+		const pub = readJson(join(contentRoot, name, 'brief.public.json'));
+		if (pub.ok && isRecord(pub.data) && pub.data.schema === DAILY_PUBLIC_SCHEMA) brief = fromPublic(pub.data);
+		if (!brief) {
+			const br = readJson<DailyBrief>(join(contentRoot, name, 'brief.json'));
+			if (br.ok && isRecord(br.data) && (DAILY_BRIEF_SCHEMAS as readonly string[]).includes(String(br.data.schema)) && isRecord(br.data.incident)) brief = br.data as unknown as EpisodeBrief;
+		}
+		if (!brief) continue;
 		const cited = new Set<string>();
 		const sbPath = join(contentRoot, name, 'storyboard.json');
 		if (existsSync(sbPath)) {
@@ -72,7 +120,7 @@ export const approvedEpisodes = (contentRoot: string, from: string, to: string, 
 			for (const m of text.matchAll(/\[src:([^\]]+)\]/g)) for (const id of m[1].split(',')) cited.add(id.trim());
 			for (const m of text.matchAll(/"source"\s*:\s*"([^"]+)"/g)) cited.add(m[1]);
 		}
-		out.push({slug: name, date: ds.date, brief: br.data, cited});
+		out.push({slug: name, date: ds.date, brief, cited});
 	}
 	return out;
 };
@@ -98,12 +146,13 @@ const pickSource = (r: RadarIncident, pref: (s: RadarSource) => boolean): RadarS
  * date (never the first in rank order: a higher-ranked AI story that shares a word with a crypto episode is another
  * incident). Two equally near matches: none, the cautious direction (never compare two different incidents).
  */
-export const radarMatch = (bi: DailyBrief['incident'], radarIncidents: readonly RadarIncident[]): RadarIncident | null => {
+export const radarMatch = (bi: Pick<DailyBrief['incident'], 'id' | 'protocol' | 'dateUtc' | 'lane' | 'type' | 'docRef' | 'sourceKeys'>, radarIncidents: readonly RadarIncident[], amounts: number[] = []): RadarIncident | null => {
 	const exact = radarIncidents.find((x) => x.id === bi.id);
 	if (exact) return exact;
-	const ref = {id: bi.id, protocol: bi.protocol, date: bi.dateUtc || null, lane: bi.lane ?? null, type: bi.type ?? null, docRef: bi.docRef ?? null, sourceKeys: bi.sourceKeys ?? null};
+	// every lane matches on a shared ref (refs_equal); a withheld name is never compared (only refs, or the fallback key)
+	const ref = {id: bi.id, protocol: bi.protocol || null, date: bi.dateUtc || null, lane: bi.lane ?? null, type: bi.type ?? null, docRef: bi.docRef ?? null, sourceKeys: bi.sourceKeys ?? null, amounts};
 	const dateOf = (x: RadarIncident) => x.dateUtc || x.firstSeenUtc || null;
-	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: x.protocol, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null, docRef: x.general?.docRef ?? null, sourceKeys: x.general ? sourceKeysOf(x) : null}, {unknownDate: 'no-match'}));
+	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: subjectKnown(x) ? subjectOf(x) : null, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null, docRef: x.general?.docRef ?? null, sourceKeys: sourceKeysOf(x), amounts: x.reportedLosses.map((l) => l.amountUsd)}, {unknownDate: 'no-match'}));
 	if (found.length <= 1) return found[0] ?? null;
 	const gap = (x: RadarIncident) => Math.abs(Date.parse(`${dateOf(x)}T00:00:00Z`) - Date.parse(`${bi.dateUtc}T00:00:00Z`));
 	const sorted = [...found].sort((x, y) => gap(x) - gap(y));
@@ -118,25 +167,32 @@ export const correctionCandidates = (o: {contentRoot: string; correctionsPath: s
 	const out: CorrectionCandidate[] = [];
 	for (const ep of approvedEpisodes(o.contentRoot, addDays(o.date, -days), o.date, o.exceptSlug)) {
 		const bi = ep.brief.incident;
-		const r = radarMatch(bi, radarIncidents);
-		if (!r) continue;
 		const briefSources = ep.brief.sources ?? [];
+		const r = radarMatch(bi, radarIncidents, (ep.brief.reportedLosses ?? []).map((l) => l.amountUsd));
+		if (!r) continue;
+		// a brief source is the radar's source when their refs are equal (or, in files before refs, their links)
+		const sameSource = (b: {url?: string; ref?: string}, key: string, url: string): boolean => refsEqual(b.ref, key) || (!!b.url && !!url && b.url === url);
 		const add = (severity: CorrectionCandidate['severity'], detail: string, change: string, src: RadarSource | undefined, draft: string) => {
 			if (!src) return;
-			const known = briefSources.find((s) => s.url === src.url);
+			const known = briefSources.find((s) => sameSource(s, sourceKey(src), src.url));
 			const key = keyFor(ep.slug, detail);
 			if (out.some((c) => c.key === key)) return;
 			const publisher = known?.publisher ?? src.publisher ?? src.id;
+			// spec 5.2: the day's radar file is a public copy (no link): the candidate is listed with the same severity and
+			// blocks the same way, but there is no ready-made command; the owner looks the article up first
+			const noLink = !src.url;
 			const sourceArgs = known ? ['--source', known.id] : ['--source', src.id, '--source-url', src.url, '--publisher', publisher];
-			const command = ['node', 'scripts/news/corrections.ts', 'add', '--slug', ep.slug, '--id', key, '--incident', bi.id, ...sourceArgs, '--correct', draft].map((a, i) => (i < 3 ? a : shellQuote(a))).join(' ');
+			const command = noLink && !known ? null : ['node', 'scripts/news/corrections.ts', 'add', '--slug', ep.slug, '--id', key, '--incident', bi.id, ...sourceArgs, '--correct', draft].map((a, i) => (i < 3 ? a : shellQuote(a))).join(' ');
 			const rec = recorded.get(key);
-			out.push({key, slug: ep.slug, incidentId: bi.id, severity, change, radarDate: o.radar.runDate, sourceId: known?.id ?? src.id, sourceUrl: src.url, publisher, draft, command, recorded: !!rec, pinned: rec?.status === 'pinned'});
+			out.push({key, slug: ep.slug, incidentId: bi.id, severity, change: noLink ? `${change} (link not stored in the public file: look it up before pinning)` : change, radarDate: o.radar.runDate, sourceId: known?.id ?? src.id, sourceUrl: src.url, publisher, draft, command, recorded: !!rec, pinned: rec?.status === 'pinned'});
 		};
-		const name = r.general ? incidentName(r) : r.protocol;
+		// the name in the change line and the draft (which a command records in the committed corrections.json): the vetted
+		// subject, else the incident's type and outlet (never a raw headline name)
+		const name = incidentName(r);
 		// status
 		if (bi.status === 'confirmed' && r.status === 'developing') {
 			const src = pickSource(r, (s) => !!s.hedge);
-			add('correction', 'status:confirmed->developing', `${ep.slug} called ${name} confirmed; the radar of ${o.radar.runDate} lists it as developing (${r.statusReason ?? 'no reason given'}).`, src, `Update: the ${name} incident is a developing story again${src?.hedge ? `: ${src.publisher ?? src.id} now hedges it ("${src.hedge}")` : ''}. Details may change.`);
+			add('correction', 'status:confirmed->developing', `${ep.slug} called ${name} confirmed; the radar of ${o.radar.runDate} lists it as developing (${r.statusReason ?? 'no reason given'}).`, src, `Update: the ${name} incident is a developing story again${src?.hedge ? (src.textMissing ? `: ${src.publisher ?? src.id} now reports it as unconfirmed` : `: ${src.publisher ?? src.id} now hedges it ("${src.hedge}")`) : ''}. Details may change.`);
 		} else if (bi.status === 'developing' && r.status === 'confirmed') {
 			const src = pickSource(r, (s) => !s.hedge && !s.tracker && (s.tier === 'A' || s.tier === 'B'));
 			add('update', 'status:developing->confirmed', `${ep.slug} called ${name} developing; the radar of ${o.radar.runDate} lists it as confirmed (${r.statusReason ?? 'no reason given'}).`, src, `Update: ${src?.publisher ?? 'a source'} now reports the ${name} incident without a hedge, so it is no longer a developing story.`);
@@ -167,15 +223,18 @@ export const correctionCandidates = (o: {contentRoot: string; correctionsPath: s
 		const briefLosses = ep.brief.reportedLosses ?? [];
 		for (const l of r.reportedLosses) {
 			if (l.tier === 'C') continue;
-			const known = briefSources.find((s) => s.url === l.url);
-			const src = r.sources.find((s) => s.url === l.url) ?? ({id: l.by, url: l.url, title: '', tier: (l.tier as RadarSource['tier']) ?? 'B', publisher: l.by} as RadarSource);
+			const lkey = l.ref || l.url;
+			const known = briefSources.find((s) => sameSource(s, lkey, l.url));
+			const src = r.sources.find((s) => (l.ref ? refsEqual(s.ref, l.ref) : !!l.url && s.url === l.url)) ?? ({id: l.by, url: l.url, title: '', tier: (l.tier as RadarSource['tier']) ?? 'B', publisher: l.by, ...(l.ref ? {ref: l.ref} : {})} as RadarSource);
+			// the figure's words (a public copy has no quote: the amount, rounded)
+			const words = l.quote ? figureWords(l.quote) : `$${Math.round(l.amountUsd).toLocaleString('en-US')}`;
 			if (known) {
 				const had = briefLosses.filter((x) => x.sourceId === known.id).map((x) => x.amountUsd);
 				if (!had.length || had.some((a) => near(a, l.amountUsd, 0.005))) continue;
 				const cited = ep.cited.has(known.id);
-				add(cited ? 'correction' : 'update', `figure:${l.url}:${Math.round(l.amountUsd)}`, `${known.publisher} now states ${figureWords(l.quote)} for ${name}; the episode's brief had ${had.map((a) => `$${Math.round(a).toLocaleString('en-US')}`).join(' and ')} from it${cited ? ', and the episode cites it' : ''}.`, src, `Correction: ${known.publisher} now reports the ${name} loss as ${figureWords(l.quote)}.`);
+				add(cited ? 'correction' : 'update', `figure:${lkey}:${Math.round(l.amountUsd)}`, `${known.publisher} now states ${words} for ${name}; the episode's brief had ${had.map((a) => `$${Math.round(a).toLocaleString('en-US')}`).join(' and ')} from it${cited ? ', and the episode cites it' : ''}.`, src, `Correction: ${known.publisher} now reports the ${name} loss as ${words}.`);
 			} else if (!briefLosses.some((x) => near(x.amountUsd, l.amountUsd, 0.05))) {
-				add('update', `figure:${l.url}:${Math.round(l.amountUsd)}`, `${src.publisher ?? l.by} states ${figureWords(l.quote)} for ${name}, a figure the episode's brief did not have.`, src, `Update: ${src.publisher ?? l.by} reports the ${name} loss as ${figureWords(l.quote)}.`);
+				add('update', `figure:${lkey}:${Math.round(l.amountUsd)}`, `${src.publisher ?? l.by} states ${words} for ${name}, a figure the episode's brief did not have.`, src, `Update: ${src.publisher ?? l.by} reports the ${name} loss as ${words}.`);
 			}
 		}
 	}

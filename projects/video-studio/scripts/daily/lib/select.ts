@@ -6,7 +6,7 @@
 import {createHash} from 'node:crypto';
 import type {PreviousEpisode} from './history.ts';
 import {sameIncident} from './match.ts';
-import {incidentName, incidentTitle, sourceKeysOf, subjectKnown, typeName} from './radar.ts';
+import {incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf, typeName} from './radar.ts';
 import type {CandidateSummary, RadarIncident, Selection} from './types.ts';
 import {isGeneralStory} from './types.ts';
 import {slugify} from './util.ts';
@@ -28,9 +28,21 @@ export const POLICY = [
 export const dateSlugFor = (date: string, inc: RadarIncident): string => {
 	// a subject that may be a person never names the episode's folder: its type and a short stable key instead
 	if (!subjectKnown(inc)) return `${date}-${slugify(typeName(inc), 32)}-${createHash('sha256').update(inc.id).digest('hex').slice(0, 6)}`;
+	// named: from the radar's id, which is the slug of the CANONICAL vetted subject (spec 2.5), else the canonical string
 	const fromId = inc.id.replace(/^\d{4}-\d{2}-\d{2}-/, '');
-	return `${date}-${slugify(fromId || inc.protocol, 40)}`;
+	return `${date}-${slugify(fromId || subjectOf(inc), 40)}`;
 };
+
+/**
+ * A row the public radar copy leaves out because it is about a person (spec 2.2): the radar's personRisk, or a member
+ * that is a person's incident-database record (its stored title is the parser's "[named person]" form, or the record
+ * was joined with its words withheld). Such a row is never a video: never picked automatically, and --pick refuses it,
+ * so no committed brief.public.json ever traces a row the public copy omits (review round 1).
+ */
+export const aboutAPerson = (inc: RadarIncident): boolean =>
+	inc.personRisk === true ||
+	inc.sources.some((s) => (s.kind === 'structured' || s.tracker === true) && (s.textWithheld === 'person-subject record' || /\[named person\]/.test(s.title ?? '')));
+export const PERSON_REASON = 'about a person: the public radar copy omits this row, and it is never a video';
 
 export type SelectContext = {
 	date: string;
@@ -41,6 +53,7 @@ export type SelectContext = {
 
 export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext): CandidateSummary => {
 	const reasons: string[] = [];
+	if (aboutAPerson(inc)) reasons.push(PERSON_REASON);
 	const general = isGeneralStory(inc);
 	if (inc.status !== 'confirmed') reasons.push(general ? 'developing: not confirmed by a primary document or by two outlets that do not credit each other' : 'developing: not confirmed by an unhedged tier-A source or two tier-B outlets');
 	if (!inc.shortReady.ready) for (const m of inc.shortReady.missing) if (m !== 'not confirmed') reasons.push(`radar short check: ${m}`);
@@ -51,7 +64,8 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 		(p) =>
 			p.approved &&
 			p.date !== ctx.date &&
-			(sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null, docRef: p.docRef ?? null, sourceKeys: p.sourceKeys ?? null}, {id: inc.id, protocol: inc.protocol, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type, docRef: inc.general?.docRef ?? null, sourceKeys: general ? sourceKeysOf(inc) : null}) ||
+			// every lane matches on a shared ref (spec 5.2); a withheld subject is matched by refs or the fallback key only
+			(sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null, docRef: p.docRef ?? null, sourceKeys: p.sourceKeys ?? null, amounts: p.amounts ?? null}, {id: inc.id, protocol: subjectKnown(inc) ? subjectOf(inc) : null, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type, docRef: inc.general?.docRef ?? null, sourceKeys: sourceKeysOf(inc), amounts: inc.reportedLosses.map((l) => l.amountUsd)}) ||
 				(!!p.incidentId && related.has(p.incidentId)) ||
 				(p.relatedIds ?? []).includes(inc.id)),
 	);
@@ -88,6 +102,8 @@ export const selectCandidates = (candidates: RadarIncident[], ctx: SelectContext
 		const picked = considered.find((c) => c.incidentId === ctx.pick);
 		if (!picked)
 			return {policy: POLICY, primary: null, alternates: [], considered, decision: 'no-video', decisionReason: `--pick ${ctx.pick}: the radar has no such incident today (it has: ${considered.map((c) => c.incidentId).join(', ') || 'none'}).`, picked: ctx.pick};
+		if (picked.reasons.includes(PERSON_REASON))
+			return {policy: POLICY, primary: null, alternates: [], considered, decision: 'no-video', decisionReason: `--pick ${ctx.pick}: ${PERSON_REASON}.`, picked: ctx.pick};
 		const alternates = considered.filter((c) => c.eligible && c !== picked).slice(0, 2);
 		return {
 			policy: POLICY,

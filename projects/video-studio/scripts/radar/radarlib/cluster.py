@@ -28,12 +28,24 @@ import difflib
 import hashlib
 import re
 
-from . import classify, safety
+from . import classify, parsers, safety
 from .textutil import (
     clean_ws, core_name, dates_in_text, day_start, format_usd_exact, norm_name, parse_iso, slugify, truncate,
 )
 
 TIER_RANK = {"A": 0, "B": 1, "C": 2}
+# closed vocabularies the radar emits (the public copy's validators import them: spec 2.4)
+LANES = ("crypto", "ai", "both")
+STATUSES = ("confirmed", "developing")
+MECHANISM_STATUSES = ("stated", "suspected", "unknown")
+EVENT_DATE_FROM = ("structured", "text")
+# how a source entry counted for its incident's status (the predicates of _status), so an entry read back from a public
+# file, which has no text, can still vote the same way (spec 4.2)
+VOTES = ("roundup", "retraction", "listed", "tracker", "hedged", "primary", "own-statement", "own-reporting",
+         "relays-origin", "none")
+# ownerReview "held" codes
+HELD_CODES = ("sensitive", "person-speaker", "person-subject", "routed-name")
+TRACKER_SOURCES = ("defillama-hacks", "slowmist-hacked")
 TIER_WEIGHT = {"A": 1.0, "B": 0.6, "C": 0.25}
 ALIAS_STOP = {
     "bitcoin", "ethereum", "solana", "bsc", "base", "polygon", "arbitrum", "optimism", "avalanche",
@@ -212,6 +224,8 @@ ROUNDUP_URL_RE = re.compile(r"/newsletters?/|\bin today's newsletter\b|\band mor
                             r"^(?:here['’]s what happened|what happened in crypto|morning minute|the daily\b|"
                             r"daily (?:brief|digest|wrap)|this week in|week in review)", re.IGNORECASE)
 ROUNDUP_REASON = "round-up (a newsletter, digest, recap or wrap): never an incident's source"
+NO_SUBJECT_REASON = "no confident subject in the headline"
+TOPIC_REASON = "security topic, not an incident report"
 
 
 def roundup_dropped(m):
@@ -452,13 +466,35 @@ def held_entry(item, source, hold):
     return entry, when
 
 
+def _person_records(source_results, sources_by_id):
+    """source_results with every tracker record whose name is a person's (parsers.record_person_names) rewritten as a
+    person's record, before the run learns any record name as an organisation (section 9, finding 2). Records the
+    parser already withheld are untouched; nothing is changed in place."""
+    out = {}
+    for sid, result in source_results.items():
+        parser = (sources_by_id.get(sid) or {}).get("parser")
+        if parser not in parsers.TRACKER_LABELS:
+            out[sid] = result
+            continue
+        seen, items, changed = {}, [], False
+        for item in result.get("items", []):
+            names = parsers.record_person_names(item, parser)
+            if names:
+                item, changed = parsers.as_person_record(item, names, parser, seen), True
+            items.append(item)
+        out[sid] = dict(result, items=items) if changed else result
+    return out
+
+
 def build_mentions(source_results, sources_by_id, run_date, seen_keys=None, has_history=False, max_age_days=120,
-                   held=None, run=None):
+                   held=None, run=None, seen_refs=None):
     """Returns (mentions, counts) where counts[sid] = {'relevant': n, 'incident': n, 'excluded': n, 'held': n}. held: a
     list that gets (entry, when, url) for each item the AI lane holds back for the owner (see held_entry). run: a dict
     that gets the run's person tokens ("people": all items, "peopleCrypto": crypto items) and known names ("known"),
     so sources carried over from an earlier run are redacted under today's rules too."""
     mentions, counts = [], {}
+    source_results = _person_records(source_results, sources_by_id)
+    seen = _SeenRecords(seen_keys or set(), seen_refs or set())
     # organisations seen in this run (incident-database record names, source names): a lone "<Org> said" is not a
     # surname to redact
     known = set()
@@ -524,7 +560,7 @@ def build_mentions(source_results, sources_by_id, run_date, seen_keys=None, has_
                 continue
             incident, why = found_lane["incident"], found_lane["reason"]
             people = people_crypto if found_lane["lane"] == "crypto" else people_all
-            mention = _mention(item, source, run_date, seen_keys or set(), has_history, incident, why, known, people,
+            mention = _mention(item, source, run_date, seen, has_history, incident, why, known, people,
                                lane=found_lane["lane"], ai_vote=found_lane["aiVote"], orgs=orgs)
             if mention is None:
                 continue
@@ -549,6 +585,27 @@ def build_mentions(source_results, sources_by_id, run_date, seen_keys=None, has_
             stats["lanes"][mention.lane] += 1
             mentions.append(mention)
     return mentions, counts
+
+
+class _SeenRecords:
+    """The records earlier runs saw: their keys (full files) and their name-free refs (full and public files)."""
+    __slots__ = ("keys", "refs")
+
+    def __init__(self, keys, refs):
+        self.keys, self.refs = set(keys), set(refs)
+
+
+def _record_seen(item, source, seen):
+    """A structured record an earlier run saw: its key in seenRecordKeys, or its ref in seenRecordRefs."""
+    if isinstance(seen, _SeenRecords):
+        keys, refs = seen.keys, seen.refs
+    else:
+        keys, refs = seen or set(), set()
+    if item.get("key") in keys:
+        return True
+    record = item.get("record") or {}
+    amount = item.get("amountUsd") if item.get("amountUsd") is not None else record.get("amount")
+    return ref_seen(record_ref(source.get("id"), item.get("eventDate"), amount), refs)
 
 
 def _mention(item, source, run_date, seen_keys, has_history, incident, why, known=frozenset(), people=None,
@@ -590,7 +647,10 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
     tier = source["tier"]
     if kind == "structured":
         fresh = day_start(event_date)
-        if has_history and item.get("key") not in seen_keys and (run_date - event_date).days <= 7:
+        # a person's record never makes an incident "surfaced since the last run": its ref is not in the public
+        # copy's seenRecordRefs (spec 2.3), so on public history it would look new every day (review round 1)
+        if has_history and not item.get("withheldNames") and not _record_seen(item, source, seen_keys) \
+                and (run_date - event_date).days <= 7:
             fresh = day_start(run_date)  # surfaced since the last radar run
     elif listed:
         # a database listing date is never coverage: the original link's date, else the earliest date its text
@@ -1297,7 +1357,7 @@ class Carried:
     """A source a previous live radar run saw for this incident that has since dropped out of its feed. It still
     counts for the status: a feed rotating is not a retraction."""
     __slots__ = ("sid", "url", "tier", "publisher", "hedge", "tracker", "origin", "retraction", "roundup", "entry", "losses",
-                 "listed", "statement")
+                 "listed", "statement", "novote")
 
     def __init__(self, **kw):
         for slot in self.__slots__:
@@ -1351,7 +1411,8 @@ def _status(members, carried=(), aliases=(), no_solo=frozenset()):
     confirms ...", never a Title Case headline or a passive such as "Bybit Reported Hacked"), or two unhedged outlets
     (tier B, or a researcher's blog) that do not relay the same origin. Incident databases (DefiLlama, SlowMist) seed,
     date and size an incident but never confirm it alone. Tier C never counts."""
-    pool = [m for m in list(members) + list(carried) if not getattr(m, "roundup", False)]
+    # a carried entry read from a public file that never voted ("relays-origin", "none") is listed, never counted
+    pool = [m for m in list(members) + list(carried) if not getattr(m, "roundup", False) and not getattr(m, "novote", False)]
     walked_back = sorted({m.sid for m in pool if getattr(m, "retraction", False) and m.tier in ("A", "B")})
     if walked_back:
         return "developing", ("developing: " + ", ".join(walked_back) + " walks the report back (a denial, a retraction "
@@ -1425,6 +1486,143 @@ def _url_fields(m):
 def url_key(entry):
     """The identity of a source or figure entry across runs: its urlRef when the link is withheld, else its URL."""
     return entry.get("urlRef") or entry.get("url")
+
+
+_REF_SID = r"[a-z0-9][a-z0-9-]{1,40}"
+NEWS_REF_RE = re.compile(rf"^{_REF_SID}@\d{{4}}-\d{{2}}-\d{{2}}T\d{{2}}:\d{{2}}:\d{{2}}Z$")
+RECORD_REF_RE = re.compile(rf"^({_REF_SID}@\d{{4}}-\d{{2}}-\d{{2}})\$(\d{{1,15}}|na)$")
+
+
+def record_ref(sid, day, amount=None):
+    """A structured record's name-free ref: "<source id>@<record date>$<whole USD | na>"."""
+    if not sid or not day:
+        return None
+    try:
+        whole = "na" if amount in (None, "") else str(int(round(float(amount))))
+    except (TypeError, ValueError):
+        whole = "na"
+    if whole != "na" and (whole.startswith("-") or len(whole) > 15):
+        whole = "na"
+    ref = f"{sid}@{day}${whole}"
+    return ref if RECORD_REF_RE.match(ref) else None
+
+
+def news_ref(sid, published):
+    """A news, blog or post-mortem item's name-free ref: "<source id>@<publishedUtc>" (None without a time)."""
+    if not sid or not published:
+        return None
+    when = parse_iso(published) if isinstance(published, str) else published
+    if when is None:
+        return None
+    ref = f"{sid}@{when.astimezone(dt.timezone.utc).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    return ref if NEWS_REF_RE.match(ref) else None
+
+
+def article_ref(x):
+    """The name-free ref of a mention, a carried source or a stored entry (source entry, loss entry, figure): spec
+    2.3. Every comparison across runs uses refs; url_key stays for comparisons within one run."""
+    if isinstance(x, dict):
+        if isinstance(x.get("ref"), str) and (NEWS_REF_RE.match(x["ref"]) or RECORD_REF_RE.match(x["ref"])):
+            return x["ref"]
+        sid = x.get("id") or x.get("by") or x.get("sourceId")
+        if x.get("kind") == "structured" or (x.get("tracker") and x.get("eventDateFrom") == "structured"):
+            return record_ref(sid, x.get("eventDate"), x.get("amountUsd"))
+        return news_ref(sid, x.get("publishedUtc"))
+    if isinstance(x, Carried):
+        return article_ref(x.entry or {})
+    sid = getattr(x, "sid", None)
+    if getattr(x, "kind", None) == "structured":
+        item = getattr(x, "item", None) or {}
+        record = getattr(x, "record", None) or {}
+        amount = item.get("amountUsd") if item.get("amountUsd") is not None else record.get("amount")
+        day = x.event_date.isoformat() if getattr(x, "event_date", None) else item.get("eventDate")
+        return record_ref(sid, day, amount)
+    return news_ref(sid, getattr(x, "published", None))
+
+
+def ref_identity(ref):
+    """A ref without its amount ("<source id>@<date>" for a record): the same record whatever figure it states."""
+    if not isinstance(ref, str):
+        return None
+    match = RECORD_REF_RE.match(ref)
+    return match.group(1) if match else ref
+
+
+def _ref_na(ref):
+    match = RECORD_REF_RE.match(ref) if isinstance(ref, str) else None
+    return bool(match and match.group(2) == "na")
+
+
+def refs_equal(a, b):
+    """Two refs name the same article or record, for IDENTITY (matching an incident across days, carrying its id):
+    equal strings, and never a record ref that states no amount ("$na"). Two different records of one tracker on one
+    date without an amount have the same "$na" ref, and a migrated "$na" ref stood for any record of that source and
+    date, so such a ref never makes two incidents one (public-copy review, round 1); the name-free fallback key
+    (history.fallback_match) still can."""
+    if not a or not b or _ref_na(a) or _ref_na(b):
+        return False
+    return a == b
+
+
+def ref_in(ref, refs):
+    """Is ref equal (refs_equal, identity) to one of refs?"""
+    return bool(ref) and not _ref_na(ref) and ref in refs
+
+
+def ref_seen(ref, refs):
+    """Has an earlier run SEEN this article or record (freshness, novelty, "still in today's feeds")? Looser than
+    identity: a "$na" record ref on either side matches any record of the same source and date, the cautious direction
+    for these questions (an old record is never surfaced as new, a source is never carried twice). Never used to make
+    two incidents one."""
+    if not ref:
+        return False
+    if ref in refs:
+        return True
+    match = RECORD_REF_RE.match(ref)
+    if not match:
+        return False
+    for other in refs:
+        mo = RECORD_REF_RE.match(other) if isinstance(other, str) else None
+        if mo and mo.group(1) == match.group(1) and "na" in (mo.group(2), match.group(2)):
+            return True
+    return False
+
+
+def entry_keys(entry):
+    """Every key that identifies a stored entry across runs: its ref and, in a full file, its link key."""
+    return {k for k in (article_ref(entry), url_key(entry)) if k}
+
+
+def keys_known(entry, known):
+    """Is a stored entry one of the known keys (novelty: refs compared with ref_seen)?"""
+    key = url_key(entry)
+    return bool((key and key in known) or ref_seen(article_ref(entry), known))
+
+
+def vote_of(m, own=(), no_solo=frozenset()):
+    """How a source counted for its incident's status, as a code of VOTES (the predicates of _status)."""
+    if getattr(m, "roundup", False):
+        return "roundup"
+    if getattr(m, "retraction", False) and m.tier in ("A", "B"):
+        return "retraction"
+    if getattr(m, "listed", False):
+        return "listed"
+    if getattr(m, "tracker", False):
+        return "tracker"
+    if getattr(m, "hedge", None):
+        return "hedged"
+    if getattr(m, "novote", False):
+        vote = ((getattr(m, "entry", None) or {}).get("vote"))
+        return vote if vote in VOTES else "none"
+    if m.tier == "A" and _solo_ok(m, no_solo):
+        return "primary"
+    statement = getattr(m, "statement", None)
+    if m.tier == "B" and statement and (statement in own or any(
+            re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", statement) for a in own if a)):
+        return "own-statement"
+    if m.tier == "B" or (m.tier == "A" and not _solo_ok(m, no_solo)):
+        return "relays-origin" if getattr(m, "origin", None) else "own-reporting"
+    return "none"
 
 
 def _source_entry(m):
@@ -1607,6 +1805,9 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
             continue
         for value, quote, field in m.amounts:
             entry = {"amountUsd": value, "by": m.sid, **_url_fields(m), "quote": quote, "field": field, "tier": m.tier}
+            ref = article_ref(m)
+            if ref:
+                entry["ref"] = ref
             qual = classify.qualifier_of(quote)
             if qual:
                 entry["qualifier"] = qual
@@ -1721,7 +1922,7 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
         "reportedLosses": losses,
         "status": status,
         "statusReason": status_reason,
-        "sources": [_source_entry(m) for m in members] + [c.entry for c in carried if c.entry],
+        "sources": _voted_entries(members, carried, aliases, no_solo),
         "postMortemUrl": post_mortem,
         "evergreenTopic": topic,
         "notes": notes,
@@ -1737,8 +1938,30 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
         incident["mechanismNote"] = {"sourceId": mech_member.sid, **_url_fields(mech_member),
                                      "publisher": mech_member.publisher, "status": mech_status, "text": mech_member.qualifier}
     if carried:
-        incident["carriedSources"] = sorted({c.url for c in carried if c.url})
+        incident["carriedSources"] = sorted({c.url or article_ref(c) for c in carried if c.url or article_ref(c)})
     return incident
+
+
+def _voted_entries(members, carried, aliases, no_solo):
+    """The incident's source entries, each with its name-free ref and its vote (spec 2.3, 4.2)."""
+    out = []
+    for m in members:
+        entry = _source_entry(m)
+        ref = article_ref(m)
+        if ref:
+            entry["ref"] = ref
+        entry["vote"] = vote_of(m, aliases, no_solo)
+        out.append(entry)
+    for c in carried:
+        if not c.entry:
+            continue
+        entry = c.entry
+        ref = article_ref(entry)
+        if ref:
+            entry["ref"] = ref
+        entry["vote"] = vote_of(c, aliases, no_solo)
+        out.append(entry)
+    return out
 
 
 def person_subject_incident(incident, members=()):
@@ -1849,7 +2072,7 @@ def unclustered_entry(m):
         "lane": m.lane or "crypto",
         "tier": m.tier,
         "publishedUtc": when,
-        "reason": ("no confident subject in the headline" if m.incident else "security topic, not an incident report"),
+        "reason": NO_SUBJECT_REASON if m.incident else TOPIC_REASON,
         "wordsWithheld": True,
     }
     if m.url:
@@ -1865,6 +2088,14 @@ def unclustered_entry(m):
 
 
 ROUTED_REASON = "routed from the news lane; not an incident report"
+# every reason an unclustered row can carry, as (code, sentence): the public copy counts rows by code (spec 2.4)
+UNCLUSTERED_REASONS = (("no-subject", NO_SUBJECT_REASON), ("topic", TOPIC_REASON), ("roundup", ROUNDUP_REASON),
+                       ("routed", ROUTED_REASON))
+
+
+def unclustered_code(reason):
+    """The code of an unclustered row's reason sentence, or "other"."""
+    return next((code for code, sentence in UNCLUSTERED_REASONS if sentence == reason), "other")
 
 
 def routed_entries(routed, carried_urls, fresh_from, fresh_to, people=None, known=frozenset()):

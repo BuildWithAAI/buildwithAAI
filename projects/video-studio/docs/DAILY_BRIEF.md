@@ -55,7 +55,7 @@ The radar identifies itself with the generic User-Agent `NewsRadar/0.1`. Sending
 node scripts/daily/run.ts prepare
 ```
 
-It runs `python3 scripts/radar/radar.py collect --date <UTC date>` and reads the radar's file `content/zoora-security/radar/<UTC date>.json`, then:
+It runs `python3 scripts/radar/radar.py collect --date <UTC date>`, which writes two files: the FULL file `.cache/radar/full/<UTC date>.json` and `.md` (headlines, excerpts, links; gitignored, it stays on this machine) and the PUBLIC copy `content/zoora-security/radar/<UTC date>.json` (structured fields only, see "What is public" below). `prepare` reads today's full file and refuses to prepare a video from the public copy alone ("Today's full radar file is missing ..."). Earlier days are read from the full file when this machine has it, else from the public copy, so a fresh clone still has the history (it says less: no headlines or excerpts for earlier days). A row about a person (the radar's person risk, or a person's tracker record among its members) is never a candidate, and `--pick` refuses it: the public copy omits such rows, so no committed file may trace one. Then it:
 
 - **Checks corrections first.** Every episode approved in the last 30 days is compared with today's radar view of the same incident (the same radar id, or the same protocol within 3 days): approved as confirmed but now developing, a different mechanism type, a stated mechanism now only suspected or unknown, or a different figure from a source the episode cited. Each one is a **PIN A CORRECTION** line at the top of `prepare.md`, with a ready-made `node scripts/news/corrections.ts add ... --id <key>` command, and a blocker in the next approval packet until that command has recorded it. Updates (developing to confirmed, a new outlet's figure) are listed as worth pinning.
 - **Picks the story.** It considers the radar's top and also-seen incidents, best score first. A daily Short needs all of these:
@@ -75,9 +75,10 @@ It runs `python3 scripts/radar/radar.py collect --date <UTC date>` and reads the
   | `figures` | Each source's loss figure, side by side | A template; supporting only. A disagreement a cited source itself explains is real analysis, but only a person can find that explanation: the owner can pick such a story by hand |
 - **Drafts the day's Threat Brief** from the radar file with `creator-hub/tools/threat-brief` (`draft`, local files only, no Kit draft, with the news allowlist passed explicitly), every day, video or not: `out/daily/<date>/threat-brief/<date>.md` and `.html`. On a video day the approve step writes the episode version, which supersedes it. The folder is emptied first and the draft counts as "written" only when both files exist and are fresh; a tool that exits 0 having written nothing (for example launched through a symlinked path, which the CLI now handles) is reported as failed, never sent. The radar's run warnings (a missing allowlist) show up as `warning: radar: ...` lines.
 - **Writes:**
-  - `content/zoora-security/<date>-<slug>/brief.json`: facts (each with its source id and the stored excerpt that contains it, including the sentence that qualifies a mechanism, which the radar now stores even past the first 280 characters), sources with their tiers, status, mechanism status, evergreen topic, reported losses, analysis opportunities, a must-not-say list, alternates and the selection reasons;
-  - `WRITER.md`: the writer's exact instructions;
-  - `research.md`: the "Must not say" list the general claim gate reads;
+  - `content/zoora-security/<date>-<slug>/brief.json` (local, gitignored): facts (each with its source id and the stored excerpt that contains it, including the sentence that qualifies a mechanism, which the radar now stores even past the first 280 characters), sources with their tiers, status, mechanism status, evergreen topic, reported losses, analysis opportunities, a must-not-say list, alternates and the selection reasons;
+  - `WRITER.md`: the writer's exact instructions (local, gitignored);
+  - `research.md`: the "Must not say" list the general claim gate reads (local, gitignored);
+  - `brief.public.json`: the committed public brief (schema `zoora-security/daily-brief-public@1`): ids, the vetted subject or `subjectWithheld`, type, status, name-free source refs, outlets as "<Outlet> article, <date>" with the outlet's registered address, and loss amounts. No facts, excerpts, titles or links;
   - `out/daily/<date>/prepare.md` and `prepare.json`: the corrections to pin, the decision and every candidate with the reasons.
 
 | Exit | Meaning | Do |
@@ -97,6 +98,8 @@ Options:
 ### 2. Write the storyboard
 
 Read `content/zoora-security/<date-slug>/WRITER.md` in full and write `storyboard.json` next to it. Start from its skeleton, which is in the show's format (`src/show/types.ts`): cold open, Rekt Meter, how it worked, "Our check", Badger's red flag, Zoo's one fix, subscribe.
+
+The storyboard is committed once the owner approves, so every string in it is public. The news gate checks it field by field (R4b: a field it does not know is an error). Ids have a fixed numbered form and are never words: scenes `s<n>` (one letter may follow, `s04b`), Shorts `short<n>`, thumbnails `t<n>`, analyses `a<n>`; `sceneIds` name scenes of the same storyboard, an analysis's `sourceIds` name its sources, and `opportunity` is the brief's opportunity id (`tracker-30d`, `radar-30d`, `outlet-count`, `fund-flow`, `figures`, `stage-timeline`, `week-in-numbers` ..., or `s<n>-` and one of them in the weekly). It name-checks `analysis[].method` and `.basis`, claim-waiver text, diagram nodes and the other free-text fields as strictly as narration. Copy each source exactly as WRITER.md gives it: `{id, title: <citeAs>, url: <urlPublic>, publisher, publishedAt, accessed, status}`, never a headline, an article link or a `quote` (R4). The headlines and links stay in the local brief for the gates and the approval packet.
 
 Use only the brief's facts. Tag every factual sentence `[src:<id>]`. Attribute every figure ("according to", "as listed by"), never average figures, and keep mechanisms at concept level. No names of people, no price talk, and nothing from X or Telegram. Zoo is voiced with `im_nicola`, and Badger is nonverbal. Present the real analysis (its `opportunity` id) in "Our check"; own-data sentences carry no `[src]` tag, and their `claimWaivers` must match words that appear in the sentence and in every bullet showing the figure.
 
@@ -182,12 +185,14 @@ Caption: "Daily Short <date-slug> is ready. Reply APPROVE <date-slug> (or your e
 - any file the owner reviewed (storyboard, brief, render, gate report) changed after the packet was built;
 - the reply is not exactly `APPROVE <date-slug>`.
 
-Otherwise it writes `content/zoora-security/<date-slug>/approval.json`:
+Otherwise it writes `content/zoora-security/<date-slug>/approval.json` (local, gitignored: it holds the reply and tool output):
 
 - who approved (a role: `owner`, never a personal name, because the repo is public);
 - when, in UTC and Central time;
 - the reply;
 - `versionHash` = sha256 of the storyboard and render hashes, and every reviewed file's sha256.
+
+It also writes `approval.public.json` (schema `zoora-security/approval-public@1`: slug, decision, time, `versionHash`, developing, and the post-approval steps as id, mode and status only), the copy that is committed.
 
 The record's `kind` is `daily-content-approval`. It is a content approval, **not** an upload authorization: the creator-hub uploader (kind `youtube-upload-approval`) refuses it by design. The uploader keeps its own record, `approval-<render>.json`, next to the publish kit. Only the owner creates that one, with `node tools/uploader/cli.ts approve <kit.json> --render short-1`, and only if he asks for API uploads. The daily tool never writes it and never passes `--confirm` for him.
 
@@ -220,9 +225,31 @@ The drafts use only approved text, plus source names and links.
 
 `node scripts/daily/run.ts status <date-slug>` shows where an episode stands at any time.
 
-### 8. Commit the radar files, every day
+### 8. Commit the public files: the radar copy every day, the episode after approval
 
-Commit `content/zoora-security/radar/<date>.json` and `.md` every day, video or not. The weekly broadcast reads the week's daily files from the checkout, and a scheduled cloud session's files exist only once they are committed. A week with fewer than 5 of them is "thin" and gets no broadcast without the owner's flag.
+The repository is public, and nobody reads these files before they are pushed. So the automated path commits only files that are safe by construction:
+
+- **Every day, video or not:** `content/zoora-security/radar/<date>.json`, the public radar copy. The weekly broadcast and the next days' history read it from the checkout, and a scheduled cloud session's files exist only once they are committed. A week with fewer than 5 of them is "thin" and gets no broadcast without the owner's flag. There is no public `.md`; never commit anything under `.cache/`.
+- **Only after APPROVE and the approve command:** `content/zoora-security/<date-slug>/storyboard.json`, `episode.json`, `brief.public.json` and `approval.public.json`.
+- **Never:** `brief.json`, `WRITER.md`, `research.md`, `approval.json` (gitignored by pattern), the full radar file, `out/`.
+
+Stage only those paths, one by one (never `git add -A` or `git add .`), then run:
+
+```bash
+node scripts/daily/run.ts check-public --staged
+```
+
+It is read-only. It lists the staged paths of the WHOLE repository and refuses any path outside the list above, a path outside this project included. It checks each file: the radar copy with `radar.py publish --check`, the public brief and approval with their validators, the storyboard with the news gate in public mode (names, sources in public form, field table) and `episode.json` against what the kit adapter makes from the storyboard; for every file of an episode folder, the folder name must be the slug of its `brief.public.json` and a public slug for that brief's vetted subject. Exit 0 only if every file passes. On a non-zero exit unstage everything (`git reset`), commit nothing and report its last line.
+
+#### What is public and what stays on the machine
+
+| Public (committed) | Local only (gitignored) |
+| --- | --- |
+| `content/zoora-security/radar/<date>.json` (and `weekly/<date>.json`): ids, dates, statuses, types, lanes, tiers, scores, counts, outlet ids and publisher names, amounts with the outlet that reported them, reason codes. A subject or actor only when vetted (`scripts/news/allowlist.json`, or a DefiLlama protocol record that passes the shape test); otherwise a neutral id. A link only as `<outlet>@<published time>`. Rows about a person are left out and only counted | `.cache/radar/full/<date>.json` and `.md`: the full radar file with headlines, excerpts, quotes and links (people's names redacted, as before); the withheld-links and held-story caches |
+| `<date-slug>/storyboard.json`, `episode.json` (after the news gate and the owner's approval; sources as "<Outlet> article, <date>" and the outlet's registered address) | `<date-slug>/brief.json`, `WRITER.md`, `research.md` |
+| `<date-slug>/brief.public.json`, `approval.public.json` | `<date-slug>/approval.json`, everything in `out/` |
+
+The full brief and the full radar file exist only on the machine that ran `prepare`. In the scheduled run the owner sees them through the approval packet or the "No video today" note. A later session that needs an earlier day's text cannot get it from git: it works from the public copies, which is what the radar and the daily do on their own.
 
 ## Crypto-news stories (the radar's lane "general")
 
@@ -242,13 +269,13 @@ node scripts/daily/run.ts weekly prepare --week 2026-W48 [--radar live|reuse|off
 node scripts/daily/run.ts weekly check 2026-11-29-weekly
 ```
 
-- **Inputs.** The week's daily radar files in the checkout (Monday to Sunday, live files only) and one 7-day sweep the command runs through the radar (`content/zoora-security/radar/weekly/<date>.json`; the subfolder is never read as daily history). Feeds keep one to three days, so only daily runs cover a week: **commit `content/zoora-security/radar/<date>.json` and `.md` every day, video or not.**
+- **Inputs.** The week's daily radar files (Monday to Sunday, live files only: the full file in `.cache/radar/full/` when this machine has it, else the committed public copy) and one 7-day sweep the command runs through the radar (full file `.cache/radar/full/weekly/<date>.json`, public copy `content/zoora-security/radar/weekly/<date>.json`; the subfolder is never read as daily history). Feeds keep one to three days, so only daily runs cover a week: **commit `content/zoora-security/radar/<date>.json` every day, video or not.** A day known only from its public copy has no stored words, so it adds stories and statuses but no wording. A loss figure the radar carried from such a day has no quote and no link: it is used to match incidents but never cited in a brief, a WRITER.md or an analysis (the figure must come with its own words). The radar-pattern count says "up to N" when some of the counted incidents come from public copies (they cannot always be told apart).
 - **Thin week.** With fewer than 5 daily files that carry the crypto-news block the rundown opens with "Thin week: <n> of 7 daily radar files ..." and `prepare` exits 3: a walk-back published on a missing day would not be seen. `--allow-thin` prepares one anyway and the brief records it; publishing it is the owner's decision.
 - **A story is in the week** when a tier-A/B source that votes for its status was published inside it. Its state is the latest file's; its score is the best one any file gave it without the recency and novelty factors; two ids that share an article or a document are one story.
 - **Eligible:** in the week; confirmed (a developing story only through `--include`, then labelled DEVELOPING everywhere); two independent sources or outlet groups; for an incident a mechanism a source states (the weekly waives only the explainer link; the lead and the Scam of the Week keep the radar's full bar); no unrecorded correction open on it; its sources read by the radar within the last 48 hours.
 - **Rundown:** the lead (three stored articles where possible), the best story of each lane group, then by score to 4 stories (5 with six or more eligible), at most 3 crypto-news stories, 2 of one category and 3 incidents of one type. A crypto-news story about a picked incident is told in that incident's slot and keeps its own status. Possible duplicates never take a second slot. The Scam of the Week is the best confirmed user-facing scam that is not the lead, never invented. Zoo's One Fix comes from a picked incident's evergreen topic, else from a standing OPSEC tip in `channel.json` (wording from The Crypto Security Checklist).
 - **Words come from the stored text.** 3.0 words a second; 900 to 1,400 words; the plan stops at 1,330 so beats and the sources card fit in 480 seconds. A slot's maximum is 1.5 spoken words per stored word of its story. When four stories cannot carry 900 words, more short stories are added (up to 8); when that is not possible, or fewer than 3 stories are eligible, `prepare` exits 3: "no broadcast this week". Never pad.
-- **Outputs:** `content/zoora-security/<Sunday>-weekly/brief.json` (schema `zoora-security/weekly-brief@1`: every source and fact id carries its slot prefix, every fact names its incident, each incident has its own status), `WRITER.md`, `research.md`, and `out/daily/<week>/rundown.{md,json}` with every candidate and why.
+- **Outputs:** `content/zoora-security/<Sunday>-weekly/brief.json` (local, gitignored; schema `zoora-security/weekly-brief@2`: every source and fact id carries its slot prefix, every fact names its incident, each incident has its own status), `WRITER.md`, `research.md` (both local), `brief.public.json` (committed with the storyboard once the weekly has an approve step), and `out/daily/<week>/rundown.{md,json}` with every candidate and why.
 - **`weekly check`** fails while: a TODO is left; a rundown story has no scenes in `news.stories`; there is no sources scene before the last scene; the narration is under 900 words ("add a story or publish nothing", never longer sentences) or over 1,400, or the estimate is over 480 seconds; a developing story is not in the title and every thumbnail; a correction candidate is unrecorded or a recorded correction has no correction scene; the storyboard presents no real analysis; or either gate fails. `build` and `approve` refuse a weekly folder.
 - **Fund flow.** As the rules stand, a weekly round-up fails the news gate without an analysis of kind fund-flow (R7.roundup-needs-fund-flow). None is available automatically: it needs a Solana incident whose addresses a tier-A source published. Never relabel another analysis as fund-flow. If none is possible, finish the storyboard, run `weekly check`, and report that single blocker to the owner.
 - **Proof run, 2026-11-29 (week 2026-W48):** thin week (1 of 7 daily files with the lane), exit 3. With `--allow-thin`: 4 stories, all crypto security, planned 902 to 1,330 words; no crypto-news story was eligible (none confirmed), no Scam of the Week, no real analysis available. No storyboard was written.
@@ -269,6 +296,10 @@ node scripts/daily/run.ts weekly check 2026-11-29-weekly
 | A publish-kit check fails | A warning shown in the packet. Fix the episode text if it is ours. |
 | The owner asks for edits | Apply them, rebuild and resend. Never approve on his behalf. |
 | A mistake found after publishing | `node scripts/news/corrections.ts add --slug <date-slug> --correct "<attributed corrected text>" --source <id> [--wrong "..."]`, then pin the comment it prints (`corrections.ts pinned <id>`), then `mark-pinned <id>`. Later episodes repeat the correct version only. |
+| `check-public --staged` fails | (It also fails a staged file that was edited after `git add`: the check reads the file on disk, so the two must be the same.) Unstage everything (`git reset`) and commit nothing. Report the line it printed (a path and a rule, never a value). Fix the file and re-run the check, or leave the day uncommitted. Never commit around it. |
+| `prepare` says "Today's full radar file is missing" | The full file of today is not on this machine (for example only the public copy came with the clone). Run the radar (`--radar live`). A video is never prepared from the public copy. |
+| A reader says "A full radar file is under content/" | Someone put a full file where the public copies live. Move it to `.cache/radar/full/`, run `python3 scripts/radar/radar.py publish --date <date>`, and never commit the full file. |
+| `publish-brief` refuses | A source, slug or subject is not in public form. Fix the brief by preparing it again; never edit `brief.public.json` by hand to pass. |
 | Two runs at once | A lock in `out/daily/<date-slug>/.lock` stops the second run. It appears with its content in one step and only its holder releases it. Remove it only if the first one crashed. |
 
 ## What never happens
@@ -283,22 +314,29 @@ node scripts/daily/run.ts weekly check 2026-11-29-weekly
 | Path | Written by | What |
 | --- | --- | --- |
 | `content/zoora-security/channel.json` | owner / this tool | Channel settings:<br>• display name (TBD, the show name stands in), voice `im_nicola`, Badger;<br>• segments and cadence: a daily Short only with real analysis, a weekly long-form with fund flow;<br>• CTA and evergreen explainers (no URLs yet), offers `[]`, publish settings, rule references |
-| `content/zoora-security/radar/<date>.json` | radar | The day's candidates in the two security lanes, each with its `lane` (schema `zoora-security/radar@1`), and the crypto-news lane in its `general` block (schema `zoora-security/radar-general@1`). **Commit it every day: the weekly reads it** |
-| `content/zoora-security/radar/weekly/<date>.json` | weekly prepare (radar) | The 7-day sweep; never daily history |
-| `content/zoora-security/<Sunday>-weekly/brief.json`, `WRITER.md`, `research.md` | weekly prepare | The weekly broadcast's brief (schema `zoora-security/weekly-brief@1`) and writer guide |
+| `.cache/radar/full/<date>.json`, `.md` | radar | The FULL day file: candidates in the two security lanes (schema `zoora-security/radar@1`) and the crypto-news lane in its `general` block, with headlines, excerpts and links. **Local, gitignored, never committed** |
+| `content/zoora-security/radar/<date>.json` | radar (`radar.py publish`) | The PUBLIC copy (schema `zoora-security/radar-public@1`): structured fields, vetted names and name-free refs only. **Commit it every day: the weekly and the next days read it** |
+| `content/zoora-security/radar/weekly/<date>.json` | weekly prepare (radar) | The public copy of the 7-day sweep (full file in `.cache/radar/full/weekly/`); never daily history |
+| `content/zoora-security/<Sunday>-weekly/brief.json`, `WRITER.md`, `research.md` | weekly prepare | The weekly broadcast's brief (schema `zoora-security/weekly-brief@2`) and writer guide (local, gitignored); `brief.public.json` is its public form |
 | `out/daily/<ISO week>/rundown.{md,json}` | weekly prepare | Coverage, corrections to pin, every candidate and why (gitignored) |
-| `content/zoora-security/<date-slug>/brief.json` | prepare | Schema `zoora-security/daily-brief@1`, readable by the news gate |
-| `…/WRITER.md`, `…/research.md` | prepare | The writer's instructions; the must-not-say list for the general claim gate |
-| `…/storyboard.json` | the writer | The episode, in the show's format |
-| `…/episode.json` | build | The publish kit's input, generated from the storyboard |
-| `…/approval.json` | approve | Schema `zoora-security/approval@1`, kind `daily-content-approval` |
+| `content/zoora-security/<date-slug>/brief.json` | prepare | Schema `zoora-security/daily-brief@2`, readable by the news gate. **Local, gitignored** |
+| `…/WRITER.md`, `…/research.md` | prepare | The writer's instructions; the must-not-say list for the general claim gate. **Local, gitignored** |
+| `…/brief.public.json` | prepare (`publish-brief`) | The public brief (schema `zoora-security/daily-brief-public@1`). Committed after approval |
+| `…/storyboard.json` | the writer | The episode, in the show's format. Committed after approval |
+| `…/episode.json` | build | The publish kit's input, generated from the storyboard. Committed after approval |
+| `…/approval.json` | approve | Schema `zoora-security/approval@1`, kind `daily-content-approval`. **Local, gitignored** (the reply, tool output) |
+| `…/approval.public.json` | approve | Schema `zoora-security/approval-public@1`: decision, time, hash, step statuses. Committed after approval |
 | `out/daily/<date>/prepare.{md,json}` | prepare | Corrections to pin, the decision and every candidate (gitignored) |
 | `out/daily/<date>/threat-brief/` | prepare (creator-hub tools/threat-brief) | The day's Threat Brief draft from the radar, video or not (gitignored) |
 | `out/claims/news-<date-slug>.{md,json}`, `out/claims/<date-slug>.en.{md,json}` | the gates | Gate reports |
 | `out/approval/<date-slug>/` | build | The approval packet: `approval.html`, `approval.md`, `packet.json`, `short.mp4`, `thumbs/` |
 | `out/daily/<date-slug>/` | build / approve | `build.json`, `publish/` (the kit), `post-approval/` (drafts), `render.json` |
 
-Every `out/` path is gitignored. Content files are committed, and this repository is public. Briefs hold only titles, URLs and excerpts of 280 characters or fewer, with people's names redacted by the radar.
+Every `out/` and `.cache/` path is gitignored, and so are the episode folders' `brief.json`, `WRITER.md`, `research.md` and `approval.json`. This repository is public: only the public files listed in step 8 are committed, and `check-public --staged` validates them first. The full radar file and the local briefs hold titles, URLs and excerpts of 280 characters or fewer, with people's names redacted by the radar as a second layer; that redaction is heuristic, which is why none of that text is committed.
+
+**Render farm.** Daily folders no longer carry `research.md` in git, so the GitHub render farm's claim gate cannot pass for them. Daily Shorts render locally through `build`.
+
+**Migration (2026-11-29).** The radar files of 2026-11-24 and 2026-11-28 were re-projected to public copies (`radar.py publish`) and their `.md` files deleted; `2026-11-24-binance` got `brief.public.json` and public-form sources (`publish-brief --migrate`). The earlier full text is still in git history: history was not rewritten (the owner's choice).
 
 ## Commands
 
@@ -309,6 +347,9 @@ Every `out/` path is gitignored. Content files are committed, and this repositor
 | `node scripts/daily/run.ts approve <date-slug> --reply "APPROVE <date-slug>" [--by owner]` | 0 approved · 1 refused · 2 usage |
 | `node scripts/daily/run.ts approve <date-slug> --youtube-id <id>` | 0 recorded · 1 refused |
 | `node scripts/daily/run.ts status <date-slug>` | 0 |
+| `node scripts/daily/run.ts check-public --staged` (or `--all` for every committed file) | 0 every file passes · 1 a file fails or a path is not allowed · 2 usage or git failed |
+| `node scripts/daily/run.ts publish-brief <date-slug> [--migrate]` | 0 `brief.public.json` written · 1 refused · 2 usage |
+| `python3 scripts/radar/radar.py publish --date <date> [--check]` | Re-project the public copy from the full file (after an allowlist edit); `--check` writes nothing and validates the committed copy |
 | `node scripts/daily/run.ts weekly prepare [--week] [--radar] [--lead] [--include] [--exclude] [--allow-thin] [--force]` | 0 brief ready · 3 no broadcast this week · 1 error · 2 usage |
 | `node scripts/daily/run.ts weekly check <Sunday>-weekly` | 0 pass · 1 findings · 2 usage |
 | `node --test scripts/daily/tests/*.test.ts` | The test suite. Every step is mocked except one end-to-end test that runs the real news gate. |

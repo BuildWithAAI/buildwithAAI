@@ -4,6 +4,7 @@
  * (excerpts as strings or {sourceId, text}; sources as an array or an id map; status words such as "unconfirmed").
  * Anything it cannot read is reported, and an unknown status counts as developing (fail closed).
  */
+import {publicFormOf, recordNameOk} from '../../daily/lib/public-brief.ts';
 import type {Brief, BriefEntity, BriefExcerpt, BriefFact, BriefFigure, BriefIncident, BriefMustNotSay, BriefOpportunity, BriefSource, SourceKind} from './types.ts';
 import {looksPersonal} from './names.ts';
 
@@ -124,20 +125,28 @@ const isRadarIncident = (o: Record<string, unknown>): boolean =>
  * the stored excerpt (or title, for title facts) of its own article.
  */
 /**
- * A radar subject that must never be allowlisted: the radar flags it as possibly a person (personRisk), it is an AI or
- * both-lane subject the radar only read from a headline's shape (subjectKnown not true), or it reads as a person here.
+ * A radar subject that must never be allowlisted: the radar flags it as possibly a person (personRisk), the radar did
+ * not VET it (spec "public copy" section 3: an allowlisted organisation or a checked database record; every lane), or
+ * it reads as a person here. A vetted subject is named by its canonical spelling (subjectCanonical).
  */
-const nameUnsafe = (x: Record<string, unknown>): boolean =>
-	x.personRisk === true || ((x.lane === 'ai' || x.lane === 'both' || x.lane === 'general') && x.subjectKnown !== true) || looksPersonal(str(x.protocol) ?? '');
+const nameUnsafe = (x: Record<string, unknown>): boolean => x.personRisk === true || x.subjectVetted !== true || looksPersonal(radarName(x));
+const radarName = (x: Record<string, unknown>): string => (x.subjectVetted === true && str(x.subjectCanonical)) || str(x.protocol) || '';
+
+/** The public radar copy (no source text) is never a brief: the gate needs the full file's text. */
+export const PUBLIC_RADAR_REFUSAL = 'This is the public radar copy; pass the full file from .cache/radar/full.';
 
 export const briefFromRadar = (raw: Record<string, unknown>, incidentId: string | undefined, problems: BriefProblem[]): Record<string, unknown> | null => {
 	let inc: Record<string, unknown> | undefined;
 	let others: string[] = [];
+	if (typeof raw.schema === 'string' && raw.schema.startsWith('zoora-security/radar-public@')) {
+		problems.push({level: 'error', msg: PUBLIC_RADAR_REFUSAL});
+		return null;
+	}
 	if (typeof raw.schema === 'string' && raw.schema.startsWith('zoora-security/radar') && (Array.isArray(raw.top) || Array.isArray(raw.alsoSeen))) {
 		const all = [...((raw.top as unknown[]) ?? []), ...((raw.alsoSeen as unknown[]) ?? [])].filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
 		// the other incidents' protocol names, except a subject the radar read from a headline that may be a person
 		// (personRisk, an AI-lane subject it does not know, a role word and a name): those are never allowlisted
-		others = all.filter((x) => !nameUnsafe(x)).map((x) => str(x.protocol)).filter((x): x is string => !!x && x !== 'Unknown subject');
+		others = all.filter((x) => !nameUnsafe(x)).map(radarName).filter((x): x is string => !!x && x !== 'Unknown subject');
 		if (incidentId) inc = all.find((x) => x.id === incidentId);
 		else if (all.length === 1) inc = all[0];
 		if (!inc) {
@@ -160,7 +169,9 @@ export const briefFromRadar = (raw: Record<string, unknown>, incidentId: string 
 		used.add(id);
 		idFor.set(key, id);
 		const extra = Array.isArray(s.excerpts) ? (s.excerpts as unknown[]).filter((x): x is string => typeof x === 'string') : [];
-		outSources.push({id, url, title: s.title, publisher: s.publisher, kind: RADAR_KINDS[String(s.kind)] ?? s.kind, publishedAt: str(s.publishedUtc) ?? str(s.eventDate), excerpt: s.excerpt, excerpts: extra, tier: s.tier, hedge: s.hedge, ...(s.listedReport === true ? {listedReport: true} : {})});
+		// the public form from sources.json (spec "public copy" 6.3): a feed that is not registered has none (R4 refuses it)
+		const form = publicFormOf({feed: sid, tracker: s.tracker === true || s.kind === 'structured', listedReport: s.listedReport === true, publishedAt: str(s.publishedUtc) ?? null, eventDate: str(s.eventDate) ?? null});
+		outSources.push({id, url, title: s.title, publisher: s.publisher, kind: RADAR_KINDS[String(s.kind)] ?? s.kind, publishedAt: str(s.publishedUtc) ?? str(s.eventDate), excerpt: s.excerpt, excerpts: extra, tier: s.tier, hedge: s.hedge, ...(s.listedReport === true ? {listedReport: true} : {}), ...(form ?? {})});
 	}
 	const facts = ((Array.isArray(inc.facts) ? inc.facts : []) as Array<Record<string, unknown>>).map((f, i) => {
 		const id = idFor.get(`${str(f.sourceId) ?? ''} ${str(f.url) ?? ''}`) ?? str(f.sourceId) ?? '';
@@ -179,13 +190,15 @@ export const briefFromRadar = (raw: Record<string, unknown>, incidentId: string 
 	for (const s of outSources) {
 		if (String(s.kind) !== 'tracker' && String(s.kind) !== 'structured') continue;
 		const head = (str(s.excerpt) ?? '').split(/\s+[·|]\s+/)[0]?.trim() ?? '';
-		if (head && head.length <= 60 && !/\[named person\]|\d{4}-\d{2}-\d{2}/i.test(head) && head !== inc.protocol) others.push(head);
+		// spec "public copy" section 3: only a record-shaped name (no brackets or slashes, one token or "<word> <org word>",
+		// not personal) is ever allowlisted from a tracker row
+		if (head && head.length <= 60 && !/\[named person\]|\d{4}-\d{2}-\d{2}/i.test(head) && head !== inc.protocol && recordNameOk(head)) others.push(head);
 	}
 	problems.push({level: 'warning', msg: `read radar incident "${String(inc.id)}" directly (fact ids f1..f${facts.filter((f) => f.id.startsWith('f')).length}, excerpt facts e1..); a curated brief.json is preferred`});
 	return {
 		slug: raw.slug,
 		generatedAt: raw.generatedUtc ?? raw.generatedAt,
-		incidents: [{id: inc.id, name: inc.protocol, status: inc.status, date: inc.dateUtc, ...(nameUnsafe(inc) ? {nameKnown: false} : {})}],
+		incidents: [{id: inc.id, name: radarName(inc), status: inc.status, date: inc.dateUtc, ...(nameUnsafe(inc) ? {nameKnown: false} : {})}],
 		sources: outSources,
 		facts,
 		entities: others.filter((n) => n !== inc?.protocol).map((name) => ({name, kind: 'protocol'})),
@@ -239,6 +252,7 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 			...(str(r.incidentId) ? {incidentId: str(r.incidentId)} : {}),
 			...(str(r.lane) ? {lane: str(r.lane)} : {}),
 			...(str(r.citeAs) ? {citeAs: str(r.citeAs)} : {}),
+			...(str(r.urlPublic) ? {urlPublic: str(r.urlPublic)} : {}),
 		});
 	});
 	const srcIds = new Set(sources.map((s) => s.id));
@@ -330,7 +344,7 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 	}
 	// weekly briefs (several incidents, each with its own status): a fact without an incident of the brief would count
 	// as confirmed, so it is an input error (fail closed)
-	const weekly = str(o.schema) === 'zoora-security/weekly-brief@1';
+	const weekly = /^zoora-security\/weekly-brief@[12]$/.test(str(o.schema) ?? "");
 	if (weekly) {
 		const ids = new Set(incidents.map((i) => i.id));
 		for (const f of facts) if (!f.incidentId || !ids.has(f.incidentId)) e(`fact "${f.id}" has no incidentId that exists in brief.incidents (a weekly brief keeps each story's status on its own incident)`);
@@ -350,7 +364,7 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 	// the daily brief's own incident: its lane, or its AI how-to rule, makes this an AI-security story
 	const lane = o.incident && typeof o.incident === 'object' ? str((o.incident as Record<string, unknown>).lane) : undefined;
 	const aiStory = lane === 'ai' || lane === 'both' || mustNotSay.some((m) => m.rule === 'ai-how-to');
-	const brief: Brief = {slug: str(o.slug), generatedAt: str(o.generatedAt), developing, incidents, facts, sources, entities, opportunities, mustNotSay, ...(aiStory ? {aiStory: true} : {}), ...(weekly ? {weekly: true} : {}), ...(figures.length ? {figures} : {}), ...(corrections.length ? {corrections} : {})};
+	const brief: Brief = {...(str(o.schema) ? {schema: str(o.schema)} : {}), slug: str(o.slug), generatedAt: str(o.generatedAt), developing, incidents, facts, sources, entities, opportunities, mustNotSay, ...(aiStory ? {aiStory: true} : {}), ...(weekly ? {weekly: true} : {}), ...(figures.length ? {figures} : {}), ...(corrections.length ? {corrections} : {})};
 	return {brief: problems.some((p) => p.level === 'error') ? null : brief, problems};
 };
 

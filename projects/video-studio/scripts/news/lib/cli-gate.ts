@@ -23,6 +23,9 @@ Reads   content/${CHANNEL}/<slug>/storyboard.json and brief.json, content/${CHAN
 Writes  out/claims/news-<slug>.md (for the owner's review) and out/claims/news-<slug>.json
 
 Options
+  --public                   public mode: the committed form only. Reads brief.public.json (never brief.json); runs
+                             the name rules (R4), the sources' public form (R4) and the storyboard field table (R4b)
+                             with the allowlist plus the brief's vetted subject. The positional may be the folder.
   --brief <path>             brief.json (default: next to the storyboard). A radar daily file works with --incident.
   --incident <id>            the radar incident to read when --brief is a radar daily file
   --content-root <dir>       default: content/${CHANNEL}
@@ -61,6 +64,7 @@ export const main = (argv: string[]): number => {
 				now: {type: 'string'},
 				json: {type: 'boolean'},
 				quiet: {type: 'boolean'},
+				public: {type: 'boolean'},
 				help: {type: 'boolean', short: 'h'},
 			},
 		});
@@ -80,6 +84,10 @@ export const main = (argv: string[]): number => {
 	if (target.endsWith('.json')) {
 		storyboardPath = resolve(target);
 		slug = basename(dirname(storyboardPath));
+	} else if (v.public && existsSync(join(resolve(target), 'storyboard.json'))) {
+		// --public <folder>
+		storyboardPath = join(resolve(target), 'storyboard.json');
+		slug = basename(resolve(target));
 	} else {
 		slug = target.startsWith(`${CHANNEL}/`) ? target.slice(CHANNEL.length + 1) : target;
 		if (slug.includes('/')) return usage(`"${target}" is not a ${CHANNEL} slug`);
@@ -95,7 +103,8 @@ export const main = (argv: string[]): number => {
 		slug,
 		studioRoot,
 		storyboardPath,
-		briefPath: v.brief ? resolve(v.brief) : storyboardPath ? join(dirname(storyboardPath), 'brief.json') : undefined,
+		briefPath: v.brief ? resolve(v.brief) : storyboardPath ? join(dirname(storyboardPath), v.public ? 'brief.public.json' : 'brief.json') : undefined,
+		mode: v.public ? 'public' : 'full',
 		incident: v.incident,
 		contentRoot,
 		correctionsPath: v.corrections ? resolve(v.corrections) : undefined,

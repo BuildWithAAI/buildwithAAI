@@ -17,11 +17,13 @@ import {acquireLock} from './lock.ts';
 import {renderMd} from './md.ts';
 import {displayOf, loadSplitter, type Splitter} from './narration.ts';
 import {buildModel, readGate, type GateJson, type Thumb} from './packet.ts';
-import {CHANNEL, episodePaths, type Paths} from './paths.ts';
+import {CHANNEL, channelPaths, episodePaths, type Paths} from './paths.ts';
 import type {PostInput, RadarMention} from './postapproval.ts';
 import {safeSource, slugNamesPerson, urlOrigin} from './persons.ts';
 import {incidentName, readRadarFile} from './radar.ts';
-import type {DailyBrief, Opportunity, PacketSummary, RadarIncident, StepResult} from './types.ts';
+import type {DailyBrief, Opportunity, PacketSummary, RadarFile, RadarIncident, StepResult} from './types.ts';
+import {DAILY_BRIEF_SCHEMAS} from './types.ts';
+import {useStudioRoot} from './public-brief.ts';
 import {fileSize, isRecord, localTime, parseDateSlug, readJson, rel, scrubEnv, sha256, sha256File, writeAtomic, writeJson} from './util.ts';
 import {isRealAnalysis} from './writer.ts';
 
@@ -76,7 +78,8 @@ export const findGeneralGate = async (root: string, call: {channel: string; slug
 	}
 };
 
-export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@1';
+export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@2';
+const WEEKLY_SCHEMAS = ['zoora-security/weekly-brief@1', WEEKLY_SCHEMA];
 
 /** The news gate's arguments, as build runs it (the weekly check runs it the same way). */
 export const newsGateArgs = (root: string, slug: string, contentRoot: string): string[] => [join(root, 'scripts', 'news', 'gate.ts'), slug, '--general-gate', 'off', '--studio-root', root, '--content-root', contentRoot, '--out', join(root, 'out', 'claims'), '--quiet'];
@@ -179,13 +182,14 @@ export const realAnalysisCheck = (sb: SbLite, brief: DailyBrief): {ok: boolean; 
 /** Other radar stories for the Threat Brief: name, status and up to two tier-A/B links. No claims. */
 export const radarMentions = (root: string, brief: DailyBrief | null): RadarMention[] => {
 	if (!brief) return [];
-	const r = readJson(join(root, brief.radar.path));
-	if (!r.ok || !isRecord(r.data)) return [];
-	const all = [...(Array.isArray(r.data.top) ? r.data.top : []), ...(Array.isArray(r.data.alsoSeen) ? r.data.alsoSeen : [])].filter(isRecord);
+	// the full file of the brief's radar run, else that day's public copy (a source without a link is skipped)
+	const file = briefRadarFile(root, brief);
+	if (!file) return [];
+	const all = [...file.top, ...file.alsoSeen];
 	const out: RadarMention[] = [];
 	for (const x of all) {
 		if (x.id === brief.incident.id || typeof x.protocol !== 'string' || x.protocol === 'Unknown subject') continue;
-		const sources = (Array.isArray(x.sources) ? x.sources : []).filter(isRecord).filter((s) => (s.tier === 'A' || s.tier === 'B') && typeof s.url === 'string');
+		const sources = x.sources.filter((s) => (s.tier === 'A' || s.tier === 'B') && typeof s.url === 'string' && /^https?:\/\//.test(s.url));
 		const coverage: RadarMention['coverage'] = [];
 		for (const s of sources) {
 			const publisher = typeof s.publisher === 'string' ? s.publisher : String(s.id);
@@ -318,6 +322,7 @@ export const runBuild = async (o: BuildOptions): Promise<BuildResult> => {
 	const skip = o.skip ?? new Set<string>();
 	const ds = parseDateSlug(o.dateSlug);
 	if (!ds) return {exitCode: 1, packet: null, error: `"${o.dateSlug}" is not a <date>-<slug>`};
+	useStudioRoot(o.root);
 	const ep: Paths = episodePaths(o.root, o.dateSlug);
 	let channel: ChannelConfig;
 	try {
@@ -351,9 +356,9 @@ const buildLocked = async (
 	const date = parseDateSlug(o.dateSlug)!.date;
 	const briefRead = readJson<DailyBrief>(ep.brief);
 	// a weekly broadcast is not built here: its voice, render, packet and approve steps do not exist yet
-	if (briefRead.ok && isRecord(briefRead.data) && (briefRead.data as {schema?: unknown}).schema === WEEKLY_SCHEMA)
+	if (briefRead.ok && isRecord(briefRead.data) && WEEKLY_SCHEMAS.includes(String((briefRead.data as {schema?: unknown}).schema)))
 		return {exitCode: 1, packet: null, error: `${o.dateSlug} is a weekly broadcast (brief schema ${WEEKLY_SCHEMA}). Check it with "node scripts/daily/run.ts weekly check ${o.dateSlug}"; the weekly voice, render, packet and approve steps are not built yet, so nothing weekly can be approved or published.`};
-	const brief = briefRead.ok && isRecord(briefRead.data) && (briefRead.data as DailyBrief).schema === 'zoora-security/daily-brief@1' ? briefRead.data : null;
+	const brief = briefRead.ok && isRecord(briefRead.data) && (DAILY_BRIEF_SCHEMAS as readonly string[]).includes(String((briefRead.data as DailyBrief).schema)) ? briefRead.data : null;
 	const {split, source: splitter} = await loadSplitter();
 	const developing = isDeveloping(sb, brief?.status ?? null);
 	const pre = preChecks(sb, brief, o.dateSlug, channel, developing, split);
@@ -589,13 +594,30 @@ const buildLocked = async (
 	return {exitCode: model.ready ? 0 : 1, packet, paths: {html: ep.approvalHtml, md: ep.approvalMd, packet: ep.packetJson}};
 };
 
+/**
+ * The radar file behind a brief: its full file (brief.radar.path) when it is on this machine, else the public copy of the
+ * same run date (spec 5.2: a fresh clone has only that). Null when neither can be read.
+ */
+export const briefRadarFile = (root: string, brief: DailyBrief): RadarFile | null => {
+	const mode = brief.radar?.mode === 'live' ? 'live' : 'offline';
+	if (brief.radar?.path) {
+		const r = readRadarFile(join(root, brief.radar.path), brief.radar.runDate, mode);
+		if (r.ok) return r.file;
+	}
+	if (!brief.radar?.runDate) return null;
+	const cp = channelPaths(root);
+	const pub = brief.radar.publicPath ? join(root, brief.radar.publicPath) : join(mode === 'live' ? cp.radarPublicDir : cp.radarOfflinePublicDir, `${brief.radar.runDate}.json`);
+	const r = readRadarFile(pub, brief.radar.runDate, mode, {allowPublic: true});
+	return r.ok ? r.file : null;
+};
+
 /** Correction candidates against the brief's radar file (none without a brief or a readable radar file). */
 const pendingCorrections = (root: string, brief: DailyBrief | null, slug: string, date: string): CorrectionCandidate[] => {
-	if (!brief?.radar?.path) return [];
-	const r = readRadarFile(join(root, brief.radar.path), brief.radar.runDate, brief.radar.mode === 'live' ? 'live' : 'offline');
-	if (!r.ok) return [];
+	if (!brief?.radar) return [];
+	const file = briefRadarFile(root, brief);
+	if (!file) return [];
 	const cp = episodePaths(root, slug);
-	return correctionCandidates({contentRoot: cp.contentRoot, correctionsPath: cp.corrections, radar: r.file, date, exceptSlug: slug});
+	return correctionCandidates({contentRoot: cp.contentRoot, correctionsPath: cp.corrections, radar: file, date, exceptSlug: slug});
 };
 
 /** A thumbnail from an earlier full build counts only if it was made from this exact storyboard. */

@@ -4,6 +4,8 @@
  *   build    0 packet ready to approve · 1 packet written but NOT ready (or error) · 2 usage
  *   approve  0 approved and drafts written · 1 refused (not ready, stale, wrong reply) · 2 usage
  *   status   0
+ *   publish-brief  0 brief.public.json written · 1 refused (its check failed) · 2 usage
+ *   check-public   0 every file passes · 1 a file fails or a path is not allowed · 2 usage or git failed
  */
 import {parseArgs} from 'node:util';
 import {realExec, type Exec} from './exec.ts';
@@ -47,6 +49,19 @@ export const HELP = `Daily orchestrator for channel 2 (zoora-security). Run from
       Exit 0 pass, 1 findings. It never voices or renders: the weekly voice, render, packet and approve steps are not
       built yet, so no weekly broadcast can be approved or published.
 
+  node scripts/daily/run.ts publish-brief <slug> [--migrate]
+      Writes content/zoora-security/<slug>/brief.public.json from the local brief.json (the committed, default-deny
+      public brief: no headlines, excerpts, quotes or links; a subject only when it vetted). It refuses a brief whose
+      public form fails its check (a source id, slug or subject that is not in public form). --migrate also accepts a
+      legacy brief (daily-brief@1) and rewrites storyboard.json sources and episode.json sources to the public form.
+
+  node scripts/daily/run.ts check-public --staged | --all
+      READ-ONLY. Checks every file the scheduled task is about to commit (--staged: git's staged files; --all: every
+      file under content/zoora-security git would commit): only public radar copies and an episode's storyboard.json,
+      episode.json, brief.public.json and approval.public.json are allowed, and each must pass its check (radar.py
+      publish --check, the public brief and approval checks, the news gate in public mode, the episode check).
+      Exit 0 only if everything passes; otherwise it prints the path and rule only.
+
 Common options: --root <video-studio dir> (default: this checkout), --json (print the result as JSON).`;
 
 const usage = (msg: string): number => {
@@ -87,6 +102,9 @@ export const main = async (argv: string[], deps: MainDeps = {}): Promise<number>
 				'allow-thin': {type: 'boolean'},
 				root: {type: 'string'},
 				json: {type: 'boolean'},
+				migrate: {type: 'boolean'},
+				staged: {type: 'boolean'},
+				all: {type: 'boolean'},
 				help: {type: 'boolean', short: 'h'},
 			},
 		});
@@ -135,7 +153,22 @@ export const main = async (argv: string[], deps: MainDeps = {}): Promise<number>
 		return r.exitCode;
 	}
 
+	if (cmd === 'check-public') {
+		if (parsed.positionals.length || v.staged === v.all) return usage('check-public takes exactly one of --staged or --all');
+		const {runCheckPublic} = await import('./check-public.ts');
+		const r = await runCheckPublic({root, mode: v.staged ? 'staged' : 'all', exec, log: v.json ? () => {} : out});
+		if (v.json) out(JSON.stringify(r, null, 2));
+		return r.exitCode;
+	}
+
 	const slugArg = parsed.positionals[0];
+	if (cmd === 'publish-brief') {
+		if (parsed.positionals.length !== 1 || !slugArg || !parseDateSlug(slugArg)) return usage('publish-brief needs exactly one <date-slug>');
+		const {runPublishBrief} = await import('./check-public.ts');
+		const r = runPublishBrief({root, slug: slugArg, migrate: v.migrate === true, log});
+		if (v.json) out(JSON.stringify(r, null, 2));
+		return r.exitCode;
+	}
 	if (cmd === 'build' || cmd === 'approve' || cmd === 'status') {
 		if (parsed.positionals.length !== 1 || !slugArg) return usage(`${cmd} needs exactly one <date-slug>`);
 		if (!parseDateSlug(slugArg)) return usage(`"${slugArg}" is not a <date>-<slug> such as 2026-11-24-binance`);

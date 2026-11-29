@@ -90,6 +90,15 @@ export type RadarSource = {
 	promoWording?: boolean;
 	/** A primary host's kind once the owner approves one (regulator, court, law-enforcement, project). */
 	briefKind?: string;
+	/**
+	 * The name-free ref of the item (spec "public copy" 2.3): "<source id>@<published UTC>" for an article,
+	 * "<source id>@<record date>$<whole USD|na>" for a database record. What every comparison across days uses.
+	 */
+	ref?: string;
+	/** Why the source voted (or not) for the status (the radar's vote code, spec 4.2). */
+	vote?: string;
+	/** Read from a PUBLIC radar file: no title, excerpt or link were stored (url is ''). */
+	textMissing?: boolean;
 };
 
 /** A money figure of a crypto-news story: a fine, a raise, a settlement ... never a loss. */
@@ -134,7 +143,7 @@ export type GeneralBlock = {schema: string; stories: RadarIncident[]; held: Gene
 
 export type RadarFact = {text: string; sourceId: string; url: string; quote: string; field: string};
 
-export type RadarLoss = {amountUsd: number; by: string; url: string; quote: string; field: string; tier: string};
+export type RadarLoss = {amountUsd: number; by: string; url: string; quote: string; field: string; tier: string; ref?: string; textMissing?: boolean};
 
 export type RadarIncident = {
 	id: string;
@@ -151,6 +160,17 @@ export type RadarIncident = {
 	 * drained): never allowlisted, in any lane, and the daily names the incident by its type (radar.ts subjectKnown).
 	 */
 	personRisk?: boolean;
+	/**
+	 * The radar VETTED the subject (spec "public copy" section 3): an allowlisted organisation, protocol, security firm or
+	 * chain, or a checked incident-database record. Only a vetted subject is ever named (radar.ts subjectKnown), and then
+	 * by subjectCanonical, its canonical spelling.
+	 */
+	subjectVetted?: boolean;
+	subjectCanonical?: string | null;
+	/** How the subject vetted: an allowlist entry or a checked database record. */
+	subjectBasis?: 'allowlist' | 'record' | null;
+	/** Read from a PUBLIC radar file: titles, excerpts, facts and links are not there. */
+	textMissing?: boolean;
 	/** crypto, ai or both (older radar files: crypto). */
 	lane?: Lane;
 	chains: string[];
@@ -196,6 +216,8 @@ export type RadarFile = {
 	counts?: Record<string, number>;
 	/** The crypto-news lane's block; absent in files written before the lane existed ("the lane did not run that day"). */
 	general?: GeneralBlock;
+	/** Mapped from a PUBLIC radar copy (radar.ts publicToRadarFile): no source text, only structured fields. */
+	public?: boolean;
 };
 
 /** The radar's correction candidate: what changed for an incident since an earlier radar run. */
@@ -231,7 +253,15 @@ export type BriefSource = {
 	listedReport?: boolean;
 	/** The radar's lane of the item, its withheld form for storyboard.sources, and (weekly briefs) its incident. */
 	lane?: string;
+	/**
+	 * How the source is listed in storyboard.sources and the description (spec 6.3): "<publisher> article, <date>",
+	 * "<publisher> record, <date>" or "<publisher> report, <date>" ("undated" when there is none). Never the headline.
+	 */
 	citeAs?: string;
+	/** The source's registered public address (sources.json publicUrl, else its own home page): never the article's link. */
+	urlPublic?: string;
+	/** The name-free ref of the article or record (radar.ts sourceKey), for matching across days. */
+	ref?: string;
 	incidentId?: string;
 	votes?: boolean;
 };
@@ -334,9 +364,13 @@ export type Selection = {
 	picked?: string; // --pick <incident id>
 };
 
+export const DAILY_BRIEF_SCHEMA = 'zoora-security/daily-brief@2';
+/** Brief schemas a reader accepts: @1 (before the public copy: no citeAs/urlPublic) and @2. */
+export const DAILY_BRIEF_SCHEMAS = ['zoora-security/daily-brief@1', DAILY_BRIEF_SCHEMA] as const;
+
 export type DailyBrief = {
 	version: 1;
-	schema: 'zoora-security/daily-brief@1';
+	schema: (typeof DAILY_BRIEF_SCHEMAS)[number];
 	channel: 'zoora-security';
 	slug: string;
 	date: string;
@@ -372,6 +406,9 @@ export type DailyBrief = {
 		general?: {category: string; categoryLabel: string; stage: string; stageLabel: string; stageClass: string; stageNote: string | null; outcome: string | null; actors: string[]; reach: string | null; timingStated: boolean; relatedIncidentIds: string[]; relatedIds: string[]};
 		docRef?: string | null;
 		sourceKeys?: string[];
+		/** The canonical vetted subject (spec section 3), or null when the subject is withheld. */
+		subject?: string | null;
+		subjectBasis?: 'allowlist' | 'record';
 	};
 	evergreenTopic: string | null;
 	evergreen: {topic: string; title: string; url: string | null; status: string} | null;
@@ -386,7 +423,7 @@ export type DailyBrief = {
 	mustNotSay: MustNotSay[];
 	alternates: CandidateSummary[];
 	selection: {policy: string[]; primary: CandidateSummary; considered: CandidateSummary[]; picked?: string};
-	radar: {path: string; sha256: string; runDate: string; generatedUtc: string; mode: string};
+	radar: {path: string; sha256: string; runDate: string; generatedUtc: string; mode: string; publicPath?: string};
 	history: {
 		radarFiles: number;
 		radarFrom: string;

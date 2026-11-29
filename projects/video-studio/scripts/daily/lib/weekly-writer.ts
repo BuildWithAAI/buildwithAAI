@@ -8,14 +8,16 @@ import {briefIncidentOf, buildFacts, figuresFor, indexSources, mustNotSayFor, AC
 import type {ChannelConfig} from './channel.ts';
 import type {CorrectionCandidate} from './corrections.ts';
 import {figuresComparison, fundFlowOpportunity, outletCount} from './opportunities.ts';
-import {safeSource} from './persons.ts';
-import {incidentName, incidentTitle, sourceKey} from './radar.ts';
+import {publicFormOf, publisherName} from './public-brief.ts';
+import {citableLosses, incidentName, incidentTitle, sourceKey} from './radar.ts';
 import type {BriefFact, BriefFigure, BriefIncident, BriefSource, MustNotSay, Opportunity} from './types.ts';
 import {clip, shortDate, usdExact} from './util.ts';
 import {PLAN_MAX_WORDS, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, knownNames, weekNumbers, type Budget, type Coverage, type Rundown, type Slot, type WeekEntry, type WeekRange} from './weekly.ts';
 import {cell, isRealAnalysis, NEWS_KICKER, NEWS_LANE_RULES, OWN_DATA_WAIVER_REASON} from './writer.ts';
 
-export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@1';
+/** @2: every source carries citeAs and urlPublic (spec "public copy" 6.2). Readers accept @1 and @2. */
+export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@2';
+export const WEEKLY_SCHEMAS: readonly string[] = ['zoora-security/weekly-brief@1', WEEKLY_SCHEMA];
 
 export const FUND_FLOW_NOTICE =
 	'As the rules stand, a weekly round-up fails the news gate without an analysis of kind fund-flow (R7.roundup-needs-fund-flow). None is available automatically: it needs a Solana incident whose addresses a tier-A source published. Never relabel another analysis as fund-flow. If none is possible, finish the storyboard, run `weekly check`, and report that single blocker to the owner.';
@@ -43,7 +45,7 @@ export type WeeklyBrief = {
 	scamOfTheWeek: RundownRow | null;
 	oneFix: OneFix | null;
 	corrections: RecordedCorrection[];
-	correctionsToPin: Array<{key: string; slug: string; severity: string; change: string; command: string}>;
+	correctionsToPin: Array<{key: string; slug: string; severity: string; change: string; command: string | null}>;
 	budget: {wordsPerSecond: number; words: [number, number]; seconds: [number, number]; planned: {words: [number, number]; seconds: [number, number]}; open: Budget; outro: Budget; corrections: Budget[]};
 	incidents: BriefIncident[];
 	sources: BriefSource[];
@@ -76,7 +78,7 @@ const partOf = (e: WeekEntry, prefix: string, slot: string, slug: string): Part 
 	const facts = built.facts.map((f) => ({...f, id: pid(f.id), sourceIds: f.sourceIds.map(pid), excerpts: f.excerpts.map((x) => ({...x, sourceId: pid(x.sourceId)})), incidentId: inc.id}));
 	const developing = inc.status !== 'confirmed' || e.wentBack;
 	const incident: BriefIncident = {...briefIncidentOf(inc, 'primary'), status: developing ? 'developing' : 'confirmed', slot, ...(e.mergedIds.length ? {relatedIds: [...new Set([...(briefIncidentOf(inc, 'primary').relatedIds ?? []), ...e.mergedIds])]} : {})};
-	const losses = inc.reportedLosses.map((l) => {
+	const losses = citableLosses(inc).map((l) => {
 		const sid = idx.idFor(l.by, l.url) ?? l.by;
 		return {incidentId: inc.id, sourceId: pid(sid), publisher: idx.byId.get(sid)?.publisher ?? l.by, amountUsd: l.amountUsd, quote: l.quote, tier: l.tier};
 	});
@@ -215,10 +217,15 @@ export const buildWeeklyBrief = (i: WeeklyInput): WeeklyBrief => {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * A storyboard source in public form (spec 6.3), every lane: the citeAs and the source's registered public address from
+ * sources.json, never the headline or the article's link (the news gate's R4 refuses anything else). A source with no
+ * public form (its feed is not in sources.json) cannot be cited: null.
+ */
 const sourceEntry = (b: WeeklyBrief, s: BriefSource) => {
-	const safe = safeSource({title: s.title, url: s.url, publisher: s.publisher, date: s.publishedAt ?? null});
-	const title = s.lane === 'general' ? (s.citeAs ?? `${s.publisher} article`) : safe.withheld ? safe.title : `${s.title} (${s.publisher})`;
-	return {id: s.id, title, url: s.lane === 'general' ? s.url : safe.url, publisher: s.publisher, ...(s.publishedAt ? {publishedAt: s.publishedAt.slice(0, 10)} : {}), accessed: b.generatedAt.slice(0, 10), status: 'verified'};
+	const form = s.citeAs && s.urlPublic ? {citeAs: s.citeAs, urlPublic: s.urlPublic} : publicFormOf(s);
+	if (!form) return null;
+	return {id: s.id, title: form.citeAs, url: form.urlPublic, publisher: publisherName(s.feed) ?? s.publisher, ...(s.publishedAt ? {publishedAt: s.publishedAt.slice(0, 10)} : {}), accessed: b.generatedAt.slice(0, 10), status: 'verified'};
 };
 
 const firstSource = (b: WeeklyBrief, incidentId: string): string => b.sources.find((s) => s.incidentId === incidentId && s.tier !== 'C' && !s.listedReport && b.facts.some((f) => f.sourceIds.includes(s.id)))?.id ?? '<id>';
@@ -262,7 +269,7 @@ export const weeklySkeleton = (b: WeeklyBrief, ch: ChannelConfig): Record<string
 		fiction: false,
 		news: {format: 'weekly-roundup', incidentIds: b.incidents.map((x) => x.id), stories: [...b.rundown, ...(b.scamOfTheWeek ? [b.scamOfTheWeek] : [])].map((row) => ({incidentId: row.incidentId, slot: row.slot, sceneIds: row.sceneIds})), ...(anyDev ? {developing: {label: 'DEVELOPING', asOf: b.generatedAt}} : {})},
 		scenes,
-		sources: cited.map((s) => sourceEntry(b, s)),
+		sources: cited.map((s) => sourceEntry(b, s)).filter((x): x is NonNullable<ReturnType<typeof sourceEntry>> => !!x),
 		analysis: real.map((o, k) => ({id: `a${k + 1}`, opportunity: o.id, kind: o.kind, basis: o.basis, detail: o.detail ?? 'TODO', sourceIds: o.sourceIds, sceneIds: [checkScene], method: o.method ?? 'TODO'})),
 		claimWaiversNote: `Own-data lines carry no [src] tag and need a claimWaivers entry on their scene: {"match": "<words in the line>", "rule": "factual", "reason": "${OWN_DATA_WAIVER_REASON}"}`,
 		thumbnails: [

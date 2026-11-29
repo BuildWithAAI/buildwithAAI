@@ -13,6 +13,7 @@ from radarlib import classify, cluster, parsers, pipeline, safety, score
 from radarlib.textutil import MONEY_RE, money_value
 
 from .helpers import CTX, FIXTURES, RUN_DATE, SOURCES, fixture, source
+from .test_lane_snapshots import CHANGED_IDS, new_id
 
 
 def item(title, excerpt="", url="https://x.test/a", kind="news", categories=(), **extra):
@@ -418,7 +419,9 @@ class OfflineAiLane(unittest.TestCase):
 
     def test_ai_items_never_join_crypto_seeds(self):
         # "National Cyber Security Centre" in an AI story is not the Cyber Bridge hack
-        cyber = self.incidents["2026-11-21-cyber-bridge"]
+        # public copy, spec 2.5: Cyber Bridge does not vet, so its id is neutral (test_lane_snapshots.CHANGED_IDS)
+        self.assertNotIn("2026-11-21-cyber-bridge", self.incidents)
+        cyber = self.incidents[new_id("2026-11-21-cyber-bridge")]
         self.assertEqual(cyber["lane"], "crypto")
         self.assertNotIn("therecord", {s["id"] for s in cyber["sources"]})
         # repair round 5: an unclustered item is listed by outlet, date and reason only (no headline)
@@ -459,10 +462,12 @@ class OfflineAiLane(unittest.TestCase):
         self.assertEqual(self.incidents["2026-10-29-binance"]["score"]["total"], 89.5)
         self.assertEqual(self.incidents["2026-11-21-chainflip"]["score"]["total"], 70.9)
         crypto = {i: inc for i, inc in self.incidents.items() if inc["lane"] == "crypto"}
-        self.assertEqual(set(crypto), set(self.CRYPTO_BEFORE_AI_LANE))
+        # the ids of subjects that do not vet changed (spec 2.5); the old name-bearing ids are gone
+        self.assertEqual(set(crypto), {new_id(i) for i in self.CRYPTO_BEFORE_AI_LANE})
+        self.assertFalse({i for i in CHANGED_IDS} & set(self.incidents))
         for incident_id, (status, reason, title) in self.CRYPTO_BEFORE_AI_LANE.items():
             with self.subTest(incident=incident_id):
-                inc = crypto[incident_id]
+                inc = crypto[new_id(incident_id)]
                 self.assertEqual((inc["status"], inc["statusReason"], inc["title"]), (status, reason, title))
 
     def test_hard_negatives_never_reach_the_brief(self):

@@ -27,18 +27,23 @@ import {DATE, fakeExec, fixtureBridge, fixtureLend, fixturePhish, fixtureSwap, g
 
 const NEWS_GOOD = join(STUDIO, 'scripts', 'news', 'fixtures', 'zoora-security', 'good-fixtureswap-drain');
 
+// spec "public copy" section 3 and 5.2: a name is used only when the radar VETTED it, in every lane. The crypto-lane
+// default this suite was written for (a crypto name read from a headline shape stays allowlisted) is gone: headline
+// names (subjectVetted false) are never allowlisted, crypto ones included; a vetted crypto pick keeps its name.
 describe('a crypto name read from a headline shape stays allowlisted (daily-crypto-namknown-false)', () => {
-	const moldy = () => incident({id: '2026-11-24-moldy-roost', protocol: 'Moldy Roost', lane: 'crypto', subjectKnown: false, score: {total: 20}});
-	const intel = () => incident({id: '2026-11-24-intelbroker', protocol: 'IntelBroker', lane: 'ai', type: 'ai-data-exposure', subjectKnown: false, score: {total: 19}});
-	const both = () => incident({id: '2026-11-24-kiro', protocol: 'Kiro', lane: 'both', type: 'ai-phishing', subjectKnown: false, score: {total: 18}});
+	const moldy = () => incident({id: '2026-11-24-moldy-roost', protocol: 'Moldy Roost', lane: 'crypto', subjectKnown: false, subjectVetted: false, score: {total: 20}});
+	const intel = () => incident({id: '2026-11-24-zentrixbroker', protocol: 'Zentrixbroker', lane: 'ai', type: 'ai-data-exposure', subjectKnown: false, subjectVetted: false, score: {total: 19}});
+	const both = () => incident({id: '2026-11-24-kiro', protocol: 'Kiro', lane: 'both', type: 'ai-phishing', subjectKnown: false, subjectVetted: false, score: {total: 18}});
 
-	it('subjectKnown: crypto always, AI and both lanes only when the radar knows the name', () => {
-		assert.equal(subjectKnown(moldy()), true, 'a crypto name the radar read from a headline shape');
-		assert.equal(subjectKnown({...moldy(), lane: undefined}), true, 'no lane is crypto');
+	it('subjectKnown: only a vetted name, in every lane (spec "public copy" 5.2)', () => {
+		assert.equal(subjectKnown(moldy()), false, 'a crypto name the radar read from a headline shape is no longer allowlisted');
+		assert.equal(subjectKnown({...moldy(), lane: undefined}), false, 'no lane is crypto: same rule');
+		assert.equal(subjectKnown({...moldy(), subjectVetted: true, subjectCanonical: 'Moldy Roost'}), true, 'a vetted crypto name');
 		assert.equal(subjectKnown(intel()), false);
 		assert.equal(subjectKnown(both()), false);
-		assert.equal(subjectKnown({...intel(), subjectKnown: undefined}), false, 'an older file: AI names are unknown');
-		assert.equal(subjectKnown({...intel(), subjectKnown: true}), true);
+		assert.equal(subjectKnown({...intel(), subjectKnown: undefined, subjectVetted: undefined}), false, 'an older file: no name is known');
+		assert.equal(subjectKnown({...intel(), subjectKnown: true}), false, "the radar's subjectKnown alone no longer names it");
+		assert.equal(subjectKnown({...intel(), subjectVetted: true, subjectCanonical: 'Zentrixbroker'}), true);
 	});
 
 	it('prepare: the crypto pick gets no nameKnown:false, crypto alternates stay entities, AI ones do not', () => {
@@ -52,8 +57,10 @@ describe('a crypto name read from a headline shape stays allowlisted (daily-cryp
 			assert.equal(primary?.name, 'FixtureSwap');
 			assert.equal(primary?.nameKnown, undefined, JSON.stringify(primary));
 			const entities = brief.entities.map((e) => e.name);
-			assert.ok(entities.includes('Moldy Roost'), entities.join(', '));
-			assert.ok(!entities.includes('IntelBroker') && !entities.includes('Kiro'), entities.join(', '));
+			// spec "public copy" 5.2: vetted alternates stay entities; headline names (crypto included) do not
+			assert.ok(entities.includes('FixtureBridge'), entities.join(', '));
+			assert.ok(!entities.includes('Moldy Roost'), entities.join(', '));
+			assert.ok(!entities.includes('Zentrixbroker') && !entities.includes('Kiro'), entities.join(', '));
 
 			// the daily's own incident record drives the news gate: the pick's name must pass R4 there. The good fixture's
 			// post-mortem publisher is renamed, so the name is known only through the incident (as for a news-only pick).
@@ -72,7 +79,7 @@ describe('a crypto name read from a headline shape stays allowlisted (daily-cryp
 	it('prepare: an AI pick read from a headline shape still gets nameKnown:false', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const ai = {...fixtureSwap(), lane: 'ai' as const, type: 'ai-data-exposure', subjectKnown: false};
+			const ai = {...fixtureSwap(), lane: 'ai' as const, type: 'ai-data-exposure', subjectKnown: false, subjectVetted: false};
 			seedRadarDay(root, [ai, fixtureBridge(), fixtureLend(), fixturePhish()]);
 			const r = runPrepare({root, radar: 'reuse', exec: fakeExec().exec, now: () => NOW, pick: ai.id});
 			const brief = r.brief;

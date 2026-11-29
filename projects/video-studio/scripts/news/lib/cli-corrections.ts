@@ -57,18 +57,24 @@ const load = (o: Opts): CorrectionsFile => {
 /** The episode's brief (for its incident names and publishers), or undefined. Slugs are checked before use. */
 const briefOf = (o: Opts, slug: string | undefined): unknown => {
 	if (!slug || !/^[A-Za-z0-9_][A-Za-z0-9_-]{0,80}$/.test(slug)) return undefined;
+	// brief.json is local (gitignored); a fresh clone has only the committed brief.public.json (spec "public copy" 5.2)
 	const r = readJson(join(o.contentRoot, slug, 'brief.json'));
-	return r.ok ? r.data : undefined;
+	if (r.ok) return r.data;
+	const p = readJson(join(o.contentRoot, slug, 'brief.public.json'));
+	return p.ok ? p.data : undefined;
 };
 
 /** Sources for a correction's pinned comment: inline ones, then the brief's (publisher names), then the storyboard's. */
 const sourcesFor = (o: Opts, c: Correction): SourceRef[] => {
 	const out: SourceRef[] = [...(c.sources ?? []).map((s) => ({id: s.id, url: s.url, publisher: s.publisher ?? publisherFor(s.url), title: s.title}))];
 	const publishers = new Map<string, string>();
-	const br = readJson(join(o.contentRoot, c.slug, 'brief.json'));
+	const br0 = readJson(join(o.contentRoot, c.slug, 'brief.json'));
+	// a fresh clone: the public brief's sources, by their public form (citeAs, the registered address)
+	const br = br0.ok ? br0 : readJson(join(o.contentRoot, c.slug, 'brief.public.json'));
 	if (br.ok) {
 		const raw = (br.data as {sources?: unknown}).sources;
-		const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.entries(raw).map(([id, v]) => ({id, ...(v as object)})) : [];
+		const list0 = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.entries(raw).map(([id, v]) => ({id, ...(v as object)})) : [];
+		const list = br0.ok ? list0 : (list0 as Array<Record<string, unknown>>).map((s) => ({id: s.id, url: s.urlPublic, title: s.citeAs, publisher: s.publisher}));
 		for (const s of list as Array<{id: string; url: string; title?: string; publisher?: string}>)
 			if (s?.id && s.url) {
 				const publisher = publisherFor(s.url, s.publisher);

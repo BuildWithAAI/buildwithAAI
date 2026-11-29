@@ -1,0 +1,58 @@
+{
+  "about": "MADE-UP inputs for the public-copy tests: a person's name (Quorrin Vexley, handle qvexley) planted in every text field a source can carry. Every name and link is invented.",
+  "runDate": "2026-11-26",
+  "defillama": [
+    {"day": "2026-11-25", "name": "Zentrix (Quorrin Vexley)", "amount": 1200000, "target": "DeFi Protocol", "ids": true,
+     "description": "Zentrix (Quorrin Vexley) was drained through a logic error.", "source": "https://x.com/qvexley/status/9"},
+    {"day": "2026-11-24", "name": "Zentrix [Quorrin Vexley]", "amount": 640000, "target": "DeFi Protocol", "ids": true,
+     "description": "Zentrix [Quorrin Vexley] lost funds to an oracle bug.", "source": ""},
+    {"day": "2026-11-25", "name": "Quorrin Vexley Capital", "amount": 910000, "target": "DeFi Protocol", "ids": true,
+     "description": "Quorrin Vexley Capital was exploited.", "source": "https://medium.com/@qvexley/postmortem?by=qvexley"},
+    {"day": "2026-11-24", "name": "Quorrin Pool", "amount": 330000, "target": "DeFi Protocol", "ids": false,
+     "description": "Quorrin Pool was exploited.", "source": ""},
+    {"day": "2026-11-23", "name": "Quorrin Pool", "amount": 270000, "target": "Wallet", "ids": true,
+     "description": "Quorrin Pool lost funds.", "source": ""},
+    {"day": "2026-11-25", "name": "Quorrin Vexley", "amount": 150000, "target": "DeFi Protocol", "ids": false,
+     "description": "Quorrin Vexley had his wallet drained after a key leaked.", "source": "https://x.com/qvexley/status/10"},
+    {"day": "2026-11-25", "name": "Zentrix", "amount": 2400000, "target": "DeFi Protocol", "ids": true,
+     "description": "Zentrix user Quorrin Vexley (@qvexley) lost $400,000 in the exploit.", "source": "https://x.com/qvexley/status/11"}
+  ],
+  "slowmist": [
+    {"day": "2026-11-25", "target": "Quorrin Pool", "description": "Quorrin Pool was drained; Quorrin Vexley said so.",
+     "loss": "$880,000", "reference": "https://medium.com/@qvexley/quorrin-pool-postmortem"},
+    {"day": "2026-11-24", "target": "Qvexley", "description": "Qvexley lost funds to a phishing site.", "loss": "$45,000",
+     "reference": "https://x.com/qvexley/status/12"},
+    {"day": "2026-11-25", "target": "Quorrin Vexley", "description": "Quorrin Vexley had his wallet drained after a key leaked.",
+     "loss": "$210,000", "reference": "https://t.me/qvexley"},
+    {"day": "2026-11-25", "target": "Zentrix", "description": "Zentrix user Quorrin Vexley (@qvexley) lost $400,000 in a drain.",
+     "loss": "$2,400,000", "reference": "https://medium.com/@qvexley/zentrix-postmortem"}
+  ],
+  "feeds": {
+    "coindesk": [
+      {"title": "Zentrix Client Quorrin Vexley Loses $40,000 to Address Poisoning",
+       "url": "https://www.coindesk.com/tech/2026/11/25/zentrix-client-quorrin-vexley-loses-40000?ref=qvexley",
+       "day": "2026-11-25", "hour": 9,
+       "desc": "Zentrix client Quorrin Vexley lost $40,000 to an address poisoning scam, Quorrin Vexley said."},
+      {"title": "Sampleland Bureau proposes stablecoin rules after Quorrin Vexley complaint",
+       "url": "https://www.coindesk.com/policy/2026/11/25/sampleland-bureau-proposes-rules-quorrin-vexley",
+       "day": "2026-11-25", "hour": 11,
+       "desc": "The Sampleland Bureau proposed stablecoin rules on Tuesday, citing a complaint by Quorrin Vexley."}
+    ],
+    "cointelegraph": [
+      {"title": "Zentrix exploited for $2.4 million, users told to revoke approvals",
+       "url": "https://qvexley.example-blog.com/news/zentrix-exploited-quorrin-vexley",
+       "day": "2026-11-25", "hour": 12,
+       "desc": "Zentrix was exploited for $2.4 million on Nov. 25, the team said, according to researcher Quorrin Vexley."},
+      {"title": "Quorrin Vexley says Zentrix hack was an inside job",
+       "url": "https://cointelegraph.com/news/qvexley-zentrix-inside-job",
+       "day": "2026-11-25", "hour": 14,
+       "desc": "Quorrin Vexley, a trader, says the Zentrix hack was an inside job."}
+    ],
+    "decrypt": [
+      {"title": "Sampleland Bureau proposes stablecoin rules",
+       "url": "https://decrypt.co/2026/11/25/sampleland-bureau-stablecoin-rules?src=qvexley",
+       "day": "2026-11-25", "hour": 13,
+       "desc": "Sampleland Bureau proposed stablecoin rules; Quorrin Vexley of Vexley Ventures welcomed them."}
+    ]
+  }
+}

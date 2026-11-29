@@ -25,6 +25,12 @@ export type GateOptions = {
 	generalGate?: GeneralGateMode;
 	/** with a radar daily file as --brief: the incident id to read */
 	incident?: string;
+	/**
+	 * public (spec "public copy" 6.4): the committed form only. The brief is brief.public.json; R4 (names, sources in
+	 * public form) and R4b run with the allowlist plus the brief's canonical vetted subject; no claim rules, no general
+	 * gate, no legacy exemption.
+	 */
+	mode?: 'full' | 'public';
 	now?: string;
 	env?: NodeJS.ProcessEnv;
 };
@@ -36,11 +42,39 @@ const rel = (root: string, p: string) => {
 	return r.startsWith('..') ? p : r;
 };
 
+const isPublicBrief = (d: unknown): d is Record<string, unknown> =>
+	!!d && typeof d === 'object' && /^zoora-security\/(?:daily|weekly)-brief-public@1$/.test(String((d as {schema?: unknown}).schema));
+
+/**
+ * A public brief (daily or weekly) as the gate's curated-brief input: its sources as their public form (url =
+ * urlPublic, title = citeAs), its incident named only by the canonical vetted subject (else "subject withheld",
+ * never allowlisted). No facts: public mode runs no claim rule.
+ */
+export const publicBriefAsBrief = (d: Record<string, unknown>): Record<string, unknown> => {
+	const arr = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+	const inc = d.incident && typeof d.incident === 'object' ? (d.incident as Record<string, unknown>) : null;
+	const subject = inc && typeof inc.subject === 'string' && inc.subject ? inc.subject : null;
+	const incidents = inc
+		? [{id: inc.id, name: subject ?? 'subject withheld', status: inc.status === 'developing' ? 'developing' : 'confirmed', date: inc.dateUtc, ...(subject ? {} : {nameKnown: false})}]
+		: arr(d.rundown).map((r) => ({id: r.id, name: 'subject withheld', status: r.status === 'developing' ? 'developing' : 'confirmed', nameKnown: false}));
+	return {
+		schema: d.schema,
+		slug: d.slug,
+		generatedAt: d.generatedAt,
+		status: d.status === 'developing' ? 'developing' : 'confirmed',
+		incidents,
+		sources: arr(d.sources).map((s) => ({id: s.id, url: s.urlPublic, title: s.citeAs, publisher: s.publisher, kind: s.kind ?? 'news', tier: s.tier, publishedAt: s.publishedAt ?? undefined, citeAs: s.citeAs, urlPublic: s.urlPublic})),
+		facts: [],
+		entities: [],
+	};
+};
+
 export const runGate = (o: GateOptions): GateRun => {
 	const root = o.studioRoot;
 	const contentRoot = o.contentRoot ?? join(root, 'content', CHANNEL);
 	const storyboardPath = o.storyboardPath ?? join(contentRoot, o.slug, 'storyboard.json');
-	const briefPath = o.briefPath ?? join(contentRoot, o.slug, 'brief.json');
+	const publicMode = o.mode === 'public';
+	const briefPath = o.briefPath ?? join(contentRoot, o.slug, publicMode ? 'brief.public.json' : 'brief.json');
 	const correctionsPath = o.correctionsPath ?? join(contentRoot, 'corrections.json');
 	const allowlistPath = o.allowlistPath ?? join(root, 'scripts', 'news', 'allowlist.json');
 	const env = o.env ?? process.env;
@@ -58,14 +92,16 @@ export const runGate = (o: GateOptions): GateRun => {
 
 	const data = (r: JsonRead) => (r.ok ? r.data : null);
 	let rules: RulesOutput = {findings: [], claims: [], developing: {incidents: [], label: null, labelVia: null, spokenIn: null}, analysis: [], corrections: {applicable: [], pinnedComments: []}, citedSourceIds: []};
-	if (sb.ok) rules = runRules({storyboard: sb.data, brief: br.ok ? br.data : br.missing ? null : {}, corrections: data(co), allowlist: al.ok ? al.data : {}, slug: o.slug, incidentId: o.incident});
+	if (publicMode && br.ok && !isPublicBrief(br.data)) inputErr('brief', `${rel(root, briefPath)} is not a public brief (brief.public.json).`, 'Public mode reads brief.public.json: run node scripts/daily/run.ts publish-brief <slug>.');
+	const briefData = br.ok ? (publicMode ? (isPublicBrief(br.data) ? publicBriefAsBrief(br.data) : {}) : br.data) : br.missing ? null : {};
+	if (sb.ok) rules = runRules({storyboard: sb.data, brief: briefData, corrections: data(co), allowlist: al.ok ? al.data : {}, slug: o.slug, incidentId: o.incident, mode: publicMode ? 'public' : 'full'});
 	// a brief that exists but does not parse is reported once (above), not again as "missing"
 	const findings = [...pre, ...rules.findings.filter((f) => !(f.code === 'INPUT.brief-missing' && !br.ok && !br.missing))];
 
-	const generalGate = runGeneralGate(root, {channel: CHANNEL, slug: o.slug, storyboard: storyboardPath, brief: briefPath, root, outDir: o.outDir === undefined ? join(root, 'out', 'claims') : o.outDir}, o.generalGate ?? 'auto', env);
+	const generalGate = runGeneralGate(root, {channel: CHANNEL, slug: o.slug, storyboard: storyboardPath, brief: briefPath, root, outDir: o.outDir === undefined ? join(root, 'out', 'claims') : o.outDir}, publicMode ? 'off' : (o.generalGate ?? 'auto'), env);
 	if (generalGate.status === 'failed' || generalGate.status === 'error')
 		findings.push({rule: 'GEN', code: `GEN.${generalGate.status}`, severity: 'error', where: {surface: 'general-gate'}, message: `The general claim gate ${generalGate.status === 'failed' ? 'failed' : 'could not run'}: ${generalGate.note}`, fix: 'Fix what its report lists (its output is at the end of this report), or see README "General claim gate".'});
-	else if (generalGate.status === 'not-found' || generalGate.status === 'skipped')
+	else if ((generalGate.status === 'not-found' || generalGate.status === 'skipped') && !publicMode)
 		findings.push({rule: 'GEN', code: `GEN.${generalGate.status}`, severity: 'warning', where: {surface: 'general-gate'}, message: generalGate.note, fix: 'Nothing to fix here; the news rules ran in full. Run the general gate when scripts/claims lands.'});
 
 	const sorted = sortFindings(findings);

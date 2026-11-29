@@ -70,7 +70,7 @@ describe('the passing fixture report', () => {
 	test('shows the claims, the developing label, the analysis and the pinned correction', () => {
 		const md = gate('good-fixtureswap-drain').markdown;
 		assert.match(md, /\| s01 \| FixtureSwap says attackers drained \$4\.2M from its liquidity pools \(developing\) \| src-wire \| f1 \| FixtureSwap \| yes \|/);
-		assert.match(md, /Developing: inc-fixtureswap\. Label: news\.developing \+ s01 onScreen\.title\. Said aloud in: s01\./);
+		assert.match(md, /Developing: 2026-11-23-fixtureswap\. Label: news\.developing \+ s01 onScreen\.title\. Said aloud in: s01\./);
 		assert.match(md, /\*\*a1\*\* · pattern · own-data · sources src-tracker · presented in s04/);
 		assert.match(md, /Correction \(2026-11-24\): At 00:07 we said: "FixtureSwap lost \$4\.8 million"\. FixtureSwap says attackers drained \$4\.2 million from its liquidity pools, according to Example Wire\. Source: Example Wire \(https:\/\/news\.example\.com/);
 	});
@@ -134,7 +134,11 @@ describe('CLI (node scripts/news/gate.ts)', () => {
 		const daily = join(dir, '2026-11-24.json');
 		writeFileSync(daily, JSON.stringify({schema: 'zoora-security/radar@1', top: [incident, {...incident, id: 'x', protocol: 'OtherProto'}], alsoSeen: []}));
 		const r = cli(['good-radar-incident', '--brief', daily, '--incident', incident.id, ...common()]);
-		assert.equal(r.status, 0, r.stdout);
+		// every claim traces through the adapter; only the public form of the made-up feeds' sources fails (R4, spec
+		// "public copy" 6.4: a feed that is not in sources.json has no citeAs or urlPublic)
+		assert.equal(r.status, 1, r.stdout);
+		assert.deepEqual([...new Set([...r.stdout.matchAll(/^\s+\[(\w+)\]/gm)].map((m) => m[1]))], ['R4'], r.stdout);
+		assert.match(r.stdout, /has no citeAs/);
 		const missing = cli(['good-radar-incident', '--brief', daily, ...common()]);
 		assert.equal(missing.status, 1);
 		assert.match(missing.stdout, /pass --incident/);

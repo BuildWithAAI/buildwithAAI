@@ -27,6 +27,7 @@ import datetime as dt
 import re
 
 from .classify import AI_TYPES, _first_unnegated
+from .cluster import keys_known
 from .textutil import day_start, format_usd, iso_z, log_scale
 
 WEIGHTS = {"loss": 25, "recency": 20, "sources": 20, "novelty": 15, "evergreen": 10, "audience": 10}
@@ -170,8 +171,10 @@ def novelty_factor(incident, previous, run_date, window_start, type_counts):
     others = type_counts.get(incident["type"], 0)
     pattern = f"; {others} other {incident['type']} incident(s) in the 14 days before {run_date}"
     if previous:
-        urls = {s.get("urlRef") or s.get("url") for s in incident["sources"]}
-        new = urls - previous["urls"]
+        # each source by its link key (or its ref when it has no link); known when its link key or its ref was in the
+        # earlier run (refs compared across runs: spec 2.3; a public file has refs only)
+        new = {(s.get("urlRef") or s.get("url") or s.get("ref")) for s in incident["sources"]
+               if not keys_known(s, previous["urls"])}
         where = "top 5" if previous["top"] else "also seen"
         if new:
             return 0.5, f"in the {previous['radarDate']} radar ({where}); {len(new)} new source item(s) since" + pattern
@@ -274,13 +277,20 @@ def score(incident, members, run_date, window_start, previous, type_counts):
     return {"total": total, "factors": factors}
 
 
+# what sourcing_bar can find missing, in its order (a closed vocabulary of the public copy: spec 2.4)
+MISSING = ("not confirmed", "fewer than 2 independent sources", "mechanism not stated by any source",
+           "no strong 'one fix' explainer link")
+# score.factors.loss.basis values
+LOSS_BASES = ("harm",)
+
+
 def sourcing_bar(incident, score_doc):
     """Is this incident sourced well enough to be a daily Short candidate? Confirmed, two independent publishers, a
     mechanism a source states, and a strong "one fix" explainer link. This is NOT the owner's "real analysis" rule:
     the analysis is checked later, by the daily system (scripts/daily) and by the owner on the approval page."""
     missing = []
     if incident["status"] != "confirmed":
-        missing.append("not confirmed")
+        missing.append(MISSING[0])
     # independent publishers: never a round-up or an incident database's listing of another outlet's report (a
     # listing is discovery only and never carries a claim), and one article counts once
     publishers, urls = set(), set()
@@ -293,11 +303,11 @@ def sourcing_bar(incident, score_doc):
         urls.add(key)
         publishers.add(s.get("publisher"))
     if len(publishers) < 2:
-        missing.append("fewer than 2 independent sources")
+        missing.append(MISSING[1])
     if not incident.get("mechanismKnown"):
-        missing.append("mechanism not stated by any source")
+        missing.append(MISSING[2])
     if score_doc["factors"]["evergreen"]["value"] < 0.6:
-        missing.append("no strong 'one fix' explainer link")
+        missing.append(MISSING[3])
     return {"ready": not missing, "missing": missing}
 
 

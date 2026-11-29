@@ -167,7 +167,8 @@ describe('weekly prepare and weekly check', () => {
 	const seed = (root: string, days: string[]) => {
 		const incidents = [inc('FixtureA', {score: 90, articles: 4, wordsEach: 60}), inc('FixtureB', {score: 80, wordsEach: 60}), inc('FixtureC', {score: 70, wordsEach: 60}), inc('FixtureD', {score: 85, status: 'developing', wordsEach: 60, type: 'bridge'})];
 		const stories = [story({id: 'g-2026-11-25-northland-regulation', sources: story().sources.map((s: J) => ({...s, publishedUtc: '2026-11-25T08:00:00Z', excerpt: `${s.excerpt} ${text(40, 'nl')}`}))})];
-		const dir = join(root, 'content', 'zoora-security', 'radar');
+		// spec "public copy" 5.1: full files (and the sweep's) live in .cache/radar/full
+		const dir = join(root, '.cache', 'radar', 'full');
 		for (const d of days) writeJsonFile(join(dir, `${d}.json`), {...radarFile(incidents, d), generatedUtc: `${d}T10:00:00Z`, general: generalBlock(stories)});
 		writeJsonFile(join(dir, 'weekly', '2026-11-29.json'), {...radarFile(incidents, '2026-11-29'), generatedUtc: '2026-11-29T11:00:00Z', general: generalBlock(stories)});
 	};
@@ -183,7 +184,7 @@ describe('weekly prepare and weekly check', () => {
 			assert.equal(r.exitCode, 0);
 			assert.equal(r.slug, '2026-11-29-weekly');
 			const b = r.brief!;
-			assert.deepEqual([b.coverage.thin, b.coverage.allowedThin, b.status, b.schema], [true, true, 'confirmed', 'zoora-security/weekly-brief@1']);
+			assert.deepEqual([b.coverage.thin, b.coverage.allowedThin, b.status, b.schema], [true, true, 'confirmed', 'zoora-security/weekly-brief@2']);
 			assert.ok(b.rundown.length >= 3 && b.rundown.some((x) => x.lane === 'general'));
 			const ids = [...b.sources.map((s) => s.id), ...b.facts.map((f) => f.id)];
 			assert.equal(new Set(ids).size, ids.length, 'no duplicate id');
@@ -225,6 +226,32 @@ describe('weekly prepare and weekly check', () => {
 			const all = c.blockers.join('\n');
 			for (const part of ['add a story', 'publish nothing', 'has no scenes in news.stories', 'sources scene', 'No real analysis']) assert.ok(all.includes(part), part);
 			assert.ok(!/lengthen the sentences of the stories you have\./.test(all) || /Never lengthen/.test(all));
+		} finally {
+			cleanup();
+		}
+	});
+});
+
+// round 1 of the public-copy review: a figure carried from a PUBLIC history day has no quote and no link (quote null,
+// textMissing, carried). It is never cited in the weekly brief, and weekly prepare does not crash on it.
+describe('a carried figure without its words', () => {
+	test('weekly prepare leaves it out of reportedLosses and writes WRITER.md', () => {
+		const {root, cleanup} = tempRoot();
+		try {
+			const a = inc('FixtureA', {score: 90, articles: 4, wordsEach: 60});
+			const carried = {amountUsd: 6_400_000, by: 'outlet0', ref: 'outlet0@2026-11-20T09:00:00Z', quote: null, textMissing: true, carried: true, tier: 'B', field: 'excerpt'};
+			const withCarried = {...a, reportedLosses: [{amountUsd: 1_000_000, by: 'outlet1', url: a.sources[1].url, quote: '$1 million', field: 'excerpt', tier: 'B'}, carried as never]};
+			const incidents = [withCarried, inc('FixtureB', {score: 80, wordsEach: 60}), inc('FixtureC', {score: 70, wordsEach: 60})];
+			const dir = join(root, '.cache', 'radar', 'full');
+			writeJsonFile(join(dir, '2026-11-28.json'), {...radarFile(incidents, '2026-11-28'), generatedUtc: '2026-11-28T10:00:00Z'});
+			writeJsonFile(join(dir, 'weekly', '2026-11-29.json'), {...radarFile(incidents, '2026-11-29'), generatedUtc: '2026-11-29T11:00:00Z'});
+			const r = runWeeklyPrepare({root, week: '2026-W48', radar: 'reuse', exec: fakeExec().exec, now: () => new Date(NOW), allowThin: true});
+			assert.equal(r.exitCode, 0);
+			const losses = r.brief!.reportedLosses;
+			assert.ok(losses.every((l) => typeof l.quote === 'string' && l.quote.length > 0), 'every cited figure has its words');
+			assert.ok(!losses.some((l) => l.amountUsd === 6_400_000), 'the carried figure is not cited');
+			assert.ok(losses.some((l) => l.amountUsd === 1_000_000), 'the figure with its own words is kept');
+			assert.ok(readFileSync(join(root, 'content', 'zoora-security', r.slug!, 'WRITER.md'), 'utf8').includes('$1,000,000'));
 		} finally {
 			cleanup();
 		}

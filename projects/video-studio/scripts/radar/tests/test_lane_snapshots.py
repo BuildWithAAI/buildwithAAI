@@ -20,6 +20,43 @@ from .helpers import FIXTURES, RUN_DATE, SOURCES
 BASELINE_SHA256 = "773f0e2dadc572a8cd675f9cbd27dba46dc35f99a7fcc6723a38ae78969ab71b"
 SECURITY_KEYS = ("top", "alsoSeen", "laneTop", "unclustered", "listedOnly", "ownerReview", "corrections",
                  "seenRecordKeys", "warnings", "rules", "window", "scoring", "history", "schema", "mode")
+# keys the public-copy change (spec 2.3, 3, 4.2) added to the full file; the pinned documents are compared without them
+NEW_KEYS = ("ref", "vote", "subjectVetted", "subjectCanonical", "subjectBasis", "actorsVetted", "actorsCanonical",
+            "independent", "seenRecordRefs")
+# ids the public copy changed (spec 2.5): old name-bearing id -> (new neutral id, the rule that withheld the name). Every
+# other subject vetted by the news gate's allowlist (rule 1) or a DefiLlama record (rule 2) and keeps its id.
+CHANGED_IDS = {
+    "2026-11-16-lighter": ("2026-11-16-w20261124-1",
+                           "not on the allowlist; its DefiLlama record is named \"Lighter Perps\", not the subject (2b)"),
+    "2026-11-21-cyber-bridge": ("2026-11-21-w20261124-2",
+                                "not on the allowlist; no DefiLlama record carries the subject's own name (2b)"),
+    "2026-11-24-european-commission": ("2026-11-24-w20261124-3",
+                                       "an agency, not one of the four allowlist keys; AI lane, so no record rule"),
+    "2026-11-23-moldyroost": ("2026-11-23-w20261124-4", "not on the allowlist and no DefiLlama record"),
+    "2026-11-23-stake-dao": ("2026-11-23-w20261124-5", "not on the allowlist and no DefiLlama record"),
+}
+
+
+def new_id(old):
+    return CHANGED_IDS[old][0] if old in CHANGED_IDS else old
+
+
+def strip_new_keys(value):
+    """The document without the keys the public-copy change added (for the pinned hashes)."""
+    if isinstance(value, dict):
+        return {k: strip_new_keys(v) for k, v in value.items() if k not in NEW_KEYS}
+    if isinstance(value, list):
+        return [strip_new_keys(v) for v in value]
+    return value
+
+
+def old_ids(text):
+    """The pinned text with every changed id put back to its old form."""
+    for old, (new, _why) in CHANGED_IDS.items():
+        text = text.replace(f'"{new}"', f'"{old}"')
+    return text
+
+
 INCIDENTS = [
     ("2026-10-29-binance", "crypto", "confirmed", 89.5, "Binance: social engineering"),
     ("2026-11-21-chainflip", "crypto", "confirmed", 70.9, "Chainflip: key compromise (suspected, per SlowMist)"),
@@ -74,7 +111,9 @@ class LaneSnapshots(unittest.TestCase):
         # the radar's "different figures" note carries no count. Everything else is pinned to the hash the round-4 code
         # gives for the same document with "unclustered" left out and the note's old count put back (all 5 notes said
         # "3 distinct"); the unclustered list keeps the same items, now words withheld.
-        doc = {k: v for k, v in self.before.items() if k != "general"}
+        # the public-copy change added keys and changed ids (spec 2.3, 2.5): pinned without the new keys, old ids put
+        # back; test_changed_ids_have_the_new_form pins the new ids
+        doc = strip_new_keys({k: v for k, v in self.before.items() if k != "general"})
         # the hash was pinned at parser version 2026-11-25.2; a later parser version changes only that label here
         self.assertIn("parserVersion", doc)
         doc["parserVersion"] = "2026-11-25.2"
@@ -89,7 +128,7 @@ class LaneSnapshots(unittest.TestCase):
             self.assertTrue(u["wordsWithheld"])
             self.assertFalse({"title", "excerpt", "url"} & set(u), u)
             self.assertRegex(u["urlRef"], r"^ref-2026-11-24-u\d+$")
-        text = json.dumps(doc, sort_keys=True, ensure_ascii=False)
+        text = old_ids(json.dumps(doc, sort_keys=True, ensure_ascii=False))
         # an undated incident never claims a date inside the window (5 score reasons in this document)
         self.assertEqual(text.count("first seen inside the fresh window (incident date not stated)"), 5)
         text = text.replace("first seen inside the fresh window (incident date not stated)",
@@ -124,14 +163,32 @@ class LaneSnapshots(unittest.TestCase):
     def test_incidents_unchanged(self):
         got = [(i["id"], i.get("lane"), i["status"], i["score"]["total"], i["title"])
                for i in self.after["top"] + self.after["alsoSeen"]]
-        self.assertEqual(got, INCIDENTS)
+        self.assertEqual(got, [(new_id(row[0]), *row[1:]) for row in INCIDENTS])
 
     def test_ai_incidents_unchanged(self):
-        ai = [row for row in INCIDENTS if row[1] == "ai"]
+        ai = [(new_id(row[0]), *row[1:]) for row in INCIDENTS if row[1] == "ai"]
         got = [(i["id"], i.get("lane"), i["status"], i["score"]["total"], i["title"])
                for i in self.after["top"] + self.after["alsoSeen"] if i.get("lane") == "ai"]
         self.assertEqual(got, ai)
         self.assertEqual(self.after["laneTop"]["ai"], [row[0] for row in ai])
+
+    def test_changed_ids_have_the_new_form(self):
+        """Spec 2.5: a subject that does not vet gets "<date>-w<run date>-<n>" (n in rank order) and its old
+        name-bearing id appears nowhere in the file; a vetted subject keeps "<date>-<slug of the canonical name>"."""
+        text = json.dumps(self.after)
+        incidents = {i["id"]: i for i in self.after["top"] + self.after["alsoSeen"]}
+        for old, (new, why) in CHANGED_IDS.items():
+            with self.subTest(old=old, why=why):
+                self.assertRegex(new, r"^\d{4}-\d{2}-\d{2}-w20261124-\d+$")
+                self.assertIn(new, incidents)
+                self.assertFalse(incidents[new]["subjectVetted"])
+                self.assertIsNone(incidents[new]["subjectCanonical"])
+                self.assertNotIn(f'"{old}"', text)
+        for incident_id, inc in incidents.items():
+            if incident_id not in {new for new, _ in CHANGED_IDS.values()}:
+                self.assertTrue(inc["subjectVetted"], incident_id)
+                self.assertEqual(incident_id, f"{inc['dateUtc'] or inc['firstSeenUtc']}-"
+                                              f"{pipeline.cluster.slugify(inc['subjectCanonical'])}")
 
     def test_general_stories_never_enter_the_security_lists(self):
         block = self.after["general"]

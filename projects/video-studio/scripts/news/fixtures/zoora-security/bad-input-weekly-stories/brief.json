@@ -1,5 +1,5 @@
 {
-  "schema": "zoora-security/weekly-brief@1",
+  "schema": "zoora-security/weekly-brief@2",
   "slug": "bad-input-weekly-stories",
   "week": "2026-W48",
   "generatedAt": "2026-11-29T10:00:00Z",
@@ -57,7 +57,9 @@
       "publishedAt": "2026-11-23T09:00:00Z",
       "excerpt": "FixtureSwap says attackers drained $4.2 million from its liquidity pools, the company said in a statement.",
       "lane": "crypto",
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap",
+      "citeAs": "Example Wire article, 2026-11-23",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "s1-lab",
@@ -69,7 +71,9 @@
       "publishedAt": "2026-11-23T09:00:00Z",
       "excerpt": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address.",
       "lane": "crypto",
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap",
+      "citeAs": "Example Security Lab article, 2026-11-23",
+      "urlPublic": "https://lab.example.org/"
     },
     {
       "id": "s1-rpc",
@@ -84,7 +88,9 @@
         "transfer row 2 · 2026-11-23 · out of the pools",
         "transfer row 3 · 2026-11-23 · out of the pools"
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-fixtureswap",
+      "citeAs": "Example RPC article, 2026-11-27",
+      "urlPublic": "https://rpc.example.net/"
     },
     {
       "id": "s2-wire",
@@ -97,7 +103,8 @@
       "excerpt": "The Example Markets Authority alleges FixtureLend misled customers about its reserves, according to a complaint filed on Friday.",
       "lane": "general",
       "citeAs": "Example Wire article, 2026-11-25",
-      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+      "incidentId": "g-2026-11-25-fixturelend-enforcement",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "s2-ledger",
@@ -110,7 +117,8 @@
       "excerpt": "FixtureLend agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
       "lane": "general",
       "citeAs": "Example Ledger article, 2026-11-27",
-      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+      "incidentId": "g-2026-11-25-fixturelend-enforcement",
+      "urlPublic": "https://ledger.example.org/"
     },
     {
       "id": "s3-dispatch",
@@ -123,7 +131,8 @@
       "excerpt": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence.",
       "lane": "general",
       "citeAs": "Example Dispatch article, 2026-11-26",
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-northland-regulation",
+      "urlPublic": "https://dispatch.example.net/"
     },
     {
       "id": "s3-ledger",
@@ -136,7 +145,8 @@
       "excerpt": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.",
       "lane": "general",
       "citeAs": "Example Ledger article, 2026-11-27",
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-northland-regulation",
+      "urlPublic": "https://ledger.example.org/"
     }
   ],
   "facts": [

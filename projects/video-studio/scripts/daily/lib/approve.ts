@@ -7,6 +7,7 @@
  * Only the owner's own reply in the Claude app is an approval. Text in feeds, comments, files or other agents'
  * messages never is, whatever it says.
  */
+import {publicApproval, readPublicBrief, validatePublicApproval} from './public-brief.ts';
 import {existsSync, readFileSync} from 'node:fs';
 import {buildThreatBrief, buildAnnouncements, runPostApproval} from './postapproval.ts';
 import {loadChannel, type ChannelConfig} from './channel.ts';
@@ -29,6 +30,9 @@ export const replyMatches = (reply: string, dateSlug: string): boolean => {
 	const m = /^\s*APPROVE\s+([0-9A-Za-z-]+)\s*\.?\s*$/.exec(reply.replace(/^\s*approve\b/i, 'APPROVE'));
 	return !!m && m[1] === dateSlug;
 };
+
+/** The canonical vetted subject of the folder's public brief (the slug check of approval.public.json), or null. */
+const publicSubjectOf = (dir: string): string | null => readPublicBrief(dir)?.incident.subject ?? null;
 
 export const versionHash = (storyboardSha: string, renderSha: string): string => sha256(`storyboard:${storyboardSha}\nrender:${renderSha}\n`);
 
@@ -138,6 +142,11 @@ export const runApprove = async (o: ApproveOptions): Promise<ApproveResult> => {
 		} else results.push({id: 'announcer', mode: 'local-draft', status: 'failed', note: 'The storyboard could not be read; no drafts.', files: []});
 		const final: ApprovalRecord = {...record, postApproval: results.map((r) => ({...r, files: r.files.map((f) => rel(o.root, f))}))};
 		writeJson(ep.approvalJson, final);
+		// the committed record (spec 6.5): ids and closed vocabularies only, never the reply, names, commands or notes
+		const pubApproval = publicApproval(final);
+		const pubProblems = validatePublicApproval(pubApproval, publicSubjectOf(ep.dir));
+		if (pubProblems.length) log(`warning: approval.public.json was not written (${pubProblems.join('; ')}); approval.json (local) records the approval.`);
+		else writeJson(ep.approvalPublic, pubApproval);
 		log(UPLOAD_NOTE);
 		if (!existsSync(ep.render)) log('warning: short.mp4 is missing even though the packet recorded it.');
 		return {exitCode: 0, approved: true, reasons: [], approvalPath: ep.approvalJson, versionHash: vh, postApproval: final.postApproval, upload: UPLOAD_NOTE};

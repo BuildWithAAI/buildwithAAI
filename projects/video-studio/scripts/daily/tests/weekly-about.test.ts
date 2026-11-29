@@ -139,12 +139,12 @@ describe('a figure or a correction in the weekly comes only from an item about t
 			const ep = episodePaths(root, day.dateSlug!);
 			writeJsonFile(ep.approvalJson, {decision: 'approved'});
 			const brief = JSON.parse(readFileSync(ep.brief, 'utf8'));
-			const radar = JSON.parse(readFileSync(join(root, 'content', 'zoora-security', 'radar', '2026-11-24.json'), 'utf8'));
+			const radar = JSON.parse(readFileSync(join(root, '.cache', 'radar', 'full', '2026-11-24.json'), 'utf8'));
 			const swap = radar.top.find((x: J) => x.id === brief.incident.id);
 			const other = {id: 'betawire', url: 'https://betawire.example.com/otherex-postmortem', title: 'Otherex’s $1.4 billion hack postmortem is ready', excerpt: `More detail could help attackers like those who hit ${swap.protocol}.`, publishedUtc: '2026-11-28T09:00:00Z', tier: 'B', publisher: 'Beta Daily', kind: 'news'};
 			swap.sources.push(other);
 			swap.reportedLosses.push({amountUsd: 1400000000, by: 'betawire', url: other.url, quote: '$1.4 billion', field: 'title', tier: 'B'});
-			writeJsonFile(join(root, 'content', 'zoora-security', 'radar', '2026-11-28.json'), {...radar, runDate: '2026-11-28', generatedUtc: '2026-11-28T10:00:00Z', corrections: [{incidentId: swap.id, protocol: swap.protocol, previousRadarDate: '2026-11-24', changes: ['new figure from betawire: 1,400,000,000 USD']}]});
+			writeJsonFile(join(root, '.cache', 'radar', 'full', '2026-11-28.json'), {...radar, runDate: '2026-11-28', generatedUtc: '2026-11-28T10:00:00Z', corrections: [{incidentId: swap.id, protocol: swap.protocol, previousRadarDate: '2026-11-24', changes: ['new figure from betawire: 1,400,000,000 USD']}]});
 			const r = runWeeklyPrepare({root, week: '2026-W48', radar: 'reuse', exec: fakeExec().exec, now: () => new Date(NOW)});
 			const rundown = JSON.parse(readFileSync(join(root, 'out', 'daily', '2026-W48', 'rundown.json'), 'utf8'));
 			assert.ok(!rundown.correctionsToPin.some((c: J) => /1\.4 billion|1,400,000,000/.test(c.change)), JSON.stringify(rundown.correctionsToPin));
@@ -167,7 +167,7 @@ describe('the brief says why each story is this week\'s news', () => {
 			};
 			const stories = [story({id: 'g-2026-11-25-northland-regulation', sources: story().sources.map((s: J) => ({...s, publishedUtc: '2026-11-25T08:00:00Z', excerpt: `${s.excerpt} ${words(40, 'nl')}`}))})];
 			const held = [{id: 'g-held-1', category: 'enforcement', stage: 'alleged', reason: 'person-target', publishers: ['Example Wire'], dateUtc: '2026-11-25', tiers: ['B']}];
-			writeJsonFile(join(root, 'content', 'zoora-security', 'radar', '2026-11-28.json'), {...radarFile([mk('FixtureA', 90), mk('FixtureB', 80), mk('FixtureC', 70)], '2026-11-28'), generatedUtc: '2026-11-28T10:00:00Z', general: generalBlock(stories, {held})});
+			writeJsonFile(join(root, '.cache', 'radar', 'full', '2026-11-28.json'), {...radarFile([mk('FixtureA', 90), mk('FixtureB', 80), mk('FixtureC', 70)], '2026-11-28'), generatedUtc: '2026-11-28T10:00:00Z', general: generalBlock(stories, {held})});
 			const r = runWeeklyPrepare({root, week: '2026-W48', radar: 'reuse', allowThin: true, exec: fakeExec().exec, now: () => new Date(NOW)});
 			assert.equal(r.exitCode, 0, r.messages.join('\n'));
 			const b = r.brief!;
@@ -239,5 +239,23 @@ describe('the radar\'s stage per outlet (radar output 2026-11-29)', () => {
 		assert.ok(out.sources.some((s) => (s as RadarSource & {urlRef?: string}).urlRef === 'u:aaaaaaaaaaaaaaaa'));
 		assert.deepEqual(out.reportedLosses.map((l) => l.amountUsd), [93000000]);
 		assert.ok(!out.facts.some((f) => f.quote === '$849'), JSON.stringify(out.facts));
+	});
+	test('sources with name-free refs keep their own figures and facts when another item is set aside (repair round 2, 2026-11-29)', () => {
+		// sourceKey returns the ref first; facts and figures carry a url. Matching them against refs only dropped every
+		// figure and fact of the incident as soon as one item was not about it.
+		const inc = vaultCase();
+		const t = inc.sources.find((s) => s.tracker)!;
+		const pm = inc.sources.find((s) => s.kind === 'postmortem')!;
+		Object.assign(t, {ref: 'defillama-hacks@2026-10-09$93000000'});
+		Object.assign(pm, {ref: 'examplepm@2026-10-16T08:00:00Z'});
+		const product = inc.sources.find((s) => s.id === 'examplenews')!;
+		Object.assign(product, {ref: 'examplenews@2026-11-26T09:00:00Z'});
+		inc.reportedLosses.push({amountUsd: 93100000, by: 'examplepm', url: pm.url, quote: '$93.1 million', field: 'excerpt', tier: 'A', ref: 'examplepm@2026-10-16T08:00:00Z'} as RadarIncident['reportedLosses'][number]);
+		inc.facts.push({text: 'Example Post-mortems states $93.1 million.', sourceId: 'examplepm', url: pm.url, quote: '$93.1 million', field: 'excerpt'} as RadarIncident['facts'][number]);
+		const {inc: out, notAbout} = aboutOnly(inc);
+		assert.deepEqual(notAbout.map((n) => n.sourceId), ['examplenews']);
+		assert.deepEqual(out.reportedLosses.map((l) => l.amountUsd).sort(), [93000000, 93100000]);
+		assert.equal(out.facts.length, 2, JSON.stringify(out.facts));
+		assert.ok(!out.facts.some((f) => f.sourceId === 'examplenews'));
 	});
 });

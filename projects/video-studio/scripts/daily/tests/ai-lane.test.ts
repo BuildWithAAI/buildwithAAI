@@ -12,7 +12,7 @@ import type {DailyBrief, RadarIncident} from '../lib/types.ts';
 import {isAiStory} from '../lib/types.ts';
 import {renderWriterMd, skeleton} from '../lib/writer.ts';
 import {renderResearchMd} from '../lib/research.ts';
-import {DATE, fakeExec, fixtureSwap, incident, NOW, radarFile, seedRadarDay, STUDIO, tempRoot, writeJsonFile} from './helpers.ts';
+import {DATE, fakeExec, fixtureSwap, incident, NOW, radarFile, seedRadarDay, STUDIO, tempRoot, writeJsonFile, fullRadarPath} from './helpers.ts';
 
 const channel = () => parseChannel(JSON.parse(readFileSync(join(STUDIO, 'content', 'zoora-security', 'channel.json'), 'utf8')));
 
@@ -43,14 +43,15 @@ const ctx = (over: Partial<Parameters<typeof selectCandidates>[1]> = {}) => ({da
 
 const briefFor = (inc: RadarIncident): DailyBrief => {
 	const sel = selectCandidates([inc], ctx({pick: inc.id}));
-	return buildBrief({inc, date: DATE, dateSlug: sel.primary!.dateSlug, now: NOW.toISOString(), channel: channel(), radar: {file: radarFile([inc]) as never, path: 'content/zoora-security/radar/2026-11-24.json', sha256: 'x'}, selection: sel, opportunities: [], history: {radarFiles: 0, radarFrom: DATE, radarTo: DATE, trackerRows: 0, trackerFetchedUtc: null, previousEpisodes: [], notes: []}, otherProtocols: []});
+	return buildBrief({inc, date: DATE, dateSlug: sel.primary!.dateSlug, now: NOW.toISOString(), channel: channel(), radar: {file: radarFile([inc]) as never, path: '.cache/radar/full/2026-11-24.json', sha256: 'x'}, selection: sel, opportunities: [], history: {radarFiles: 0, radarFrom: DATE, radarTo: DATE, trackerRows: 0, trackerFetchedUtc: null, previousEpisodes: [], notes: []}, otherProtocols: []});
 };
 
 describe('AI lane', () => {
 	it('reads the lane from the radar file, and an older file without lanes as crypto', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const path = join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`);
+			// spec "public copy" 5.1: the full radar file lives in .cache/radar/full
+			const path = fullRadarPath(root, DATE);
 			const old = fixtureSwap();
 			delete (old as {lane?: string}).lane;
 			writeJsonFile(path, radarFile([fixtureAgent(), old]));

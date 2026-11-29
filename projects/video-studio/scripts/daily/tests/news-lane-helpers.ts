@@ -8,7 +8,7 @@ export const story = (over: J = {}): J => {
 		src('examplewire', 'Example Wire', 'Northland ministry proposes licensing bill for exchanges', "Northland's finance ministry proposed a licensing bill for crypto exchanges; the draft would require exchanges that serve retail customers to hold a licence."),
 		src('exampleledger', 'Example Ledger', 'Northland drafts exchange licensing rules', 'The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.'),
 	];
-	return {
+	const base: J = {
 		id: 'g-2026-11-23-northland-regulation',
 		lane: 'general',
 		category: 'regulation',
@@ -42,5 +42,8 @@ export const story = (over: J = {}): J => {
 		shortReady: {ready: true, missing: []},
 		...over,
 	};
+	// spec "public copy" section 3: the radar VETTED the made-up actors (a test about an unvetted actor says
+	// actorsVetted: false); the canonical spellings are the actors themselves
+	return {actorsVetted: true, actorsCanonical: base.actors, ...base, ...('actorsCanonical' in over ? {} : {actorsCanonical: base.actors})};
 };
 export const generalBlock = (stories: J[], over: J = {}): J => ({schema: 'zoora-security/radar-general@1', lane: 'general', counts: {}, stories, singles: [], held: [], corrections: [], ...over});

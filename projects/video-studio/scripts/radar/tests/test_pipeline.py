@@ -169,7 +169,12 @@ class HistoryRun(unittest.TestCase):
                                              log=lambda m: None)
         ids = {i["id"] for i in doc["top"] + doc["alsoSeen"]}
         # Wagyu (Nov 20) was never in a previous run, so it surfaced since: fresh today.
-        self.assertTrue(any("wagyu" in i for i in ids))
+        # Public copy, spec 2.5: "Wagyu" is not on the news gate's allowlist and its DefiLlama record name has a
+        # parenthetical (rule 0), so the id is neutral and the old name-bearing "2026-11-20-wagyu" is gone
+        wagyu = [i for i in doc["top"] + doc["alsoSeen"] if i["protocol"] == "Wagyu"]
+        self.assertEqual(len(wagyu), 1)
+        self.assertRegex(wagyu[0]["id"], r"^2026-11-20-w20261124-\d+$")
+        self.assertFalse(any("wagyu" in i for i in ids))
         # Lighter's database records were seen on Nov 23 and are not refreshed by them.
         lighter = [i for i in doc["top"] + doc["alsoSeen"] if i["protocol"] == "Lighter"]
         self.assertEqual(len(lighter), 1)

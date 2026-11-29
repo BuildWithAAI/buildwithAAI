@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "schema": "zoora-security/daily-brief-public@1",
+  "channel": "zoora-security",
+  "slug": "2026-11-24-binance",
+  "date": "2026-11-24",
+  "generatedAt": "2026-11-24T17:26:23.461Z",
+  "status": "confirmed",
+  "format": "daily-short",
+  "incident": {
+    "id": "2026-10-29-binance",
+    "subject": "Binance",
+    "subjectBasis": "allowlist",
+    "subjectWithheld": false,
+    "type": "social-engineering",
+    "lane": "crypto",
+    "dateUtc": "2026-10-29",
+    "status": "confirmed",
+    "mechanismStatus": "stated",
+    "mechanismKnown": true,
+    "userSide": false,
+    "docRef": null,
+    "sourceKeys": []
+  },
+  "sources": [
+    {
+      "id": "defillama-hacks",
+      "feed": "defillama-hacks",
+      "publisher": "DefiLlama",
+      "tier": "A",
+      "kind": "tracker",
+      "publishedAt": null,
+      "eventDate": "2026-10-29",
+      "tracker": true,
+      "citeAs": "DefiLlama record, 2026-10-29",
+      "urlPublic": "https://defillama.com/hacks"
+    },
+    {
+      "id": "chainalysis-blog",
+      "feed": "chainalysis-blog",
+      "publisher": "Chainalysis",
+      "tier": "A",
+      "kind": "security-firm",
+      "publishedAt": "2026-10-30T09:34:29Z",
+      "eventDate": "2026-10-29",
+      "citeAs": "Chainalysis article, 2026-10-30",
+      "urlPublic": "https://www.chainalysis.com/"
+    },
+    {
+      "id": "chainalysis-blog-2",
+      "feed": "chainalysis-blog",
+      "publisher": "Chainalysis",
+      "tier": "A",
+      "kind": "security-firm",
+      "publishedAt": "2026-11-03T19:43:21Z",
+      "eventDate": null,
+      "citeAs": "Chainalysis article, 2026-11-03",
+      "urlPublic": "https://www.chainalysis.com/"
+    },
+    {
+      "id": "rekt-news",
+      "feed": "rekt-news",
+      "publisher": "rekt.news",
+      "tier": "A",
+      "kind": "post-mortem",
+      "publishedAt": "2026-11-06T00:00:00Z",
+      "eventDate": null,
+      "citeAs": "rekt.news article, 2026-11-06",
+      "urlPublic": "https://rekt.news/"
+    },
+    {
+      "id": "coindesk",
+      "feed": "coindesk",
+      "publisher": "CoinDesk",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T15:29:01Z",
+      "eventDate": null,
+      "citeAs": "CoinDesk article, 2026-11-23",
+      "urlPublic": "https://www.coindesk.com/"
+    },
+    {
+      "id": "thedefiant",
+      "feed": "thedefiant",
+      "publisher": "The Defiant",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T16:07:46Z",
+      "eventDate": null,
+      "citeAs": "The Defiant article, 2026-11-23",
+      "urlPublic": "https://thedefiant.io/"
+    },
+    {
+      "id": "thedefiant-2",
+      "feed": "thedefiant",
+      "publisher": "The Defiant",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T18:00:29Z",
+      "eventDate": null,
+      "citeAs": "The Defiant article, 2026-11-23",
+      "urlPublic": "https://thedefiant.io/"
+    },
+    {
+      "id": "thedefiant-3",
+      "feed": "thedefiant",
+      "publisher": "The Defiant",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T19:00:04Z",
+      "eventDate": null,
+      "citeAs": "The Defiant article, 2026-11-23",
+      "urlPublic": "https://thedefiant.io/"
+    },
+    {
+      "id": "theblock",
+      "feed": "theblock",
+      "publisher": "The Block",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T20:00:34Z",
+      "eventDate": "2026-10-29",
+      "citeAs": "The Block article, 2026-11-23",
+      "urlPublic": "https://www.theblock.co/"
+    },
+    {
+      "id": "decrypt",
+      "feed": "decrypt",
+      "publisher": "Decrypt",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T20:36:02Z",
+      "eventDate": null,
+      "citeAs": "Decrypt article, 2026-11-23",
+      "urlPublic": "https://decrypt.co/"
+    },
+    {
+      "id": "cointelegraph",
+      "feed": "cointelegraph",
+      "publisher": "Cointelegraph",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T21:04:03Z",
+      "eventDate": null,
+      "citeAs": "Cointelegraph article, 2026-11-23",
+      "urlPublic": "https://cointelegraph.com/"
+    },
+    {
+      "id": "dlnews",
+      "feed": "dlnews",
+      "publisher": "DL News",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-23T22:08:13Z",
+      "eventDate": "2026-10-29",
+      "citeAs": "DL News article, 2026-11-23",
+      "urlPublic": "https://www.dlnews.com/"
+    },
+    {
+      "id": "thedefiant-4",
+      "feed": "thedefiant",
+      "publisher": "The Defiant",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-24T05:19:20Z",
+      "eventDate": null,
+      "citeAs": "The Defiant article, 2026-11-24",
+      "urlPublic": "https://thedefiant.io/"
+    },
+    {
+      "id": "theblock-2",
+      "feed": "theblock",
+      "publisher": "The Block",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-24T05:40:00Z",
+      "eventDate": null,
+      "citeAs": "The Block article, 2026-11-24",
+      "urlPublic": "https://www.theblock.co/"
+    },
+    {
+      "id": "coindesk-2",
+      "feed": "coindesk",
+      "publisher": "CoinDesk",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-24T10:58:51Z",
+      "eventDate": null,
+      "citeAs": "CoinDesk article, 2026-11-24",
+      "urlPublic": "https://www.coindesk.com/"
+    },
+    {
+      "id": "decrypt-2",
+      "feed": "decrypt",
+      "publisher": "Decrypt",
+      "tier": "B",
+      "kind": "news",
+      "publishedAt": "2026-11-24T14:13:03Z",
+      "eventDate": null,
+      "citeAs": "Decrypt article, 2026-11-24",
+      "urlPublic": "https://decrypt.co/"
+    },
+    {
+      "id": "web3isgoinggreat",
+      "feed": "web3isgoinggreat",
+      "publisher": "Web3 is Going Just Great",
+      "tier": "C",
+      "kind": "news",
+      "publishedAt": "2026-10-29T21:42:37Z",
+      "eventDate": null,
+      "citeAs": "Web3 is Going Just Great article, 2026-10-29",
+      "urlPublic": "https://www.web3isgoinggreat.com/"
+    },
+    {
+      "id": "cryptonews",
+      "feed": "cryptonews",
+      "publisher": "crypto.news",
+      "tier": "C",
+      "kind": "news",
+      "publishedAt": "2026-11-23T19:30:00Z",
+      "eventDate": null,
+      "citeAs": "crypto.news article, 2026-11-23",
+      "urlPublic": "https://crypto.news/"
+    },
+    {
+      "id": "cryptonews-2",
+      "feed": "cryptonews",
+      "publisher": "crypto.news",
+      "tier": "C",
+      "kind": "news",
+      "publishedAt": "2026-11-24T12:56:25Z",
+      "eventDate": null,
+      "citeAs": "crypto.news article, 2026-11-24",
+      "urlPublic": "https://crypto.news/"
+    },
+    {
+      "id": "defillama-30d",
+      "feed": "defillama-hacks",
+      "publisher": "DefiLlama",
+      "tier": "A",
+      "kind": "tracker",
+      "publishedAt": "2026-11-24T16:32:49Z",
+      "eventDate": null,
+      "tracker": true,
+      "citeAs": "DefiLlama record, 2026-11-24",
+      "urlPublic": "https://defillama.com/hacks"
+    }
+  ],
+  "reportedLosses": [
+    {
+      "sourceId": "defillama-hacks",
+      "amountUsd": 6360000000,
+      "tier": "A"
+    },
+    {
+      "sourceId": "chainalysis-blog",
+      "amountUsd": 6400000000,
+      "tier": "A"
+    },
+    {
+      "sourceId": "chainalysis-blog-2",
+      "amountUsd": 6000000000,
+      "tier": "A"
+    },
+    {
+      "sourceId": "decrypt",
+      "amountUsd": 6400000000,
+      "tier": "B"
+    }
+  ],
+  "radar": {
+    "runDate": "2026-11-24",
+    "mode": "live",
+    "publicPath": null
+  }
+}

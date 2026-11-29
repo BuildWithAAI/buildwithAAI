@@ -627,7 +627,11 @@ class Names(unittest.TestCase):
         self.assertNotIn("Halvek", json.dumps(block))
         # the wording is kept for the owner, outside the committed file
         self.assertEqual(len(private["wordingWithheld"][story["id"]]), 2)
-        self.assertRegex(story["id"], r"^g-2026-11-24-company-[0-9a-f]{6}$")
+        # public copy, spec 2.5: a neutral counter per run, never a hash of the members' links (old form
+        # "g-2026-11-24-company-<6 hex>"); personRisk never vets the actors
+        self.assertRegex(story["id"], r"^g-2026-11-24-company-w20261124-\d+$")
+        self.assertNotRegex(story["id"], r"^g-2026-11-24-company-[0-9a-f]{6}$")
+        self.assertFalse(story["actorsVetted"])
 
     def test_links_are_withheld_with_the_wording(self):
         """An outlet's slug repeats its headline. A name of two-letter words is not a slug word the link check can
@@ -1066,6 +1070,17 @@ class OfflineRun(unittest.TestCase):
     def story(self, story_id):
         return next(s for s in self.block["stories"] if s["id"] == story_id)
 
+    def withheld_story(self, actors, old_id):
+        """Public copy, spec 2.5: a story whose actors do not all vet (a place, an agency or a name the news gate's
+        allowlist does not list as an organisation, protocol, security firm or chain) has a neutral id; the old
+        name-bearing id is gone."""
+        story = next(s for s in self.block["stories"] if s["actors"] == actors)
+        self.assertFalse(story["actorsVetted"])
+        self.assertRegex(story["id"], r"^g-\d{4}-\d{2}-\d{2}-(?:regulation|enforcement|launch|company)-w20261124-\d+$")
+        ids = {s["id"] for s in self.block["stories"]} | {h["id"] for h in self.block["held"]}
+        self.assertNotIn(old_id, ids)
+        return story
+
     def test_block_shape(self):
         self.assertEqual(set(self.block), {"schema", "lane", "window", "rules", "history", "counts", "sources", "top", "stories",
                                            "singles", "held", "corrections"})
@@ -1108,7 +1123,9 @@ class OfflineRun(unittest.TestCase):
                     self.assertNotIn("categories", entry)
 
     def test_the_recorded_stories(self):
-        korea = self.story("g-2026-11-24-south-korea-regulation")
+        # "South Korea" is a place: places never vet an actor (rule 1 uses organisations, protocols, security firms and
+        # chains only)
+        korea = self.withheld_story(["South Korea"], "g-2026-11-24-south-korea-regulation")
         self.assertEqual((korea["status"], korea["stage"], korea["title"]),
                          ("confirmed", "proposed", "South Korea: rule or law change, proposed (not passed)"))
         self.assertEqual(korea["statusReason"], "confirmed: 2+ unhedged outlets that do not credit each other: coindesk, decrypt")
@@ -1122,7 +1139,8 @@ class OfflineRun(unittest.TestCase):
         self.assertEqual(blackrock["statusReason"],
                          "confirmed: reported by 3 outlets that do not credit each other: cointelegraph, theblock, thedefiant")
         self.assertGreaterEqual(len({s["id"] for s in blackrock["sources"]}), 2)
-        court = self.story("g-2026-11-24-california-coinbase-enforcement")
+        # "California" is a place, so the pair does not vet although Coinbase does
+        court = self.withheld_story(["California", "Coinbase"], "g-2026-11-24-california-coinbase-enforcement")
         self.assertEqual((court["stage"], court["outcome"], court["status"]), ("decided", "for", "developing"))
         self.assertTrue(any("markets section" in n for n in court["notes"]))
         self.assertTrue(court["sources"][0]["priceSection"])
@@ -1290,13 +1308,17 @@ class History(unittest.TestCase):
                           when="2026-11-23T10:00:00Z")],
             "ledger": [item("SEC Proposes Custody Rule for Crypto Customers", sid="ledger", when="2026-11-23T11:00:00Z")],
         }, run_date=day1)
-        self.assertEqual(first["stories"][0]["id"], "g-2026-11-23-sec-regulation")
+        # "SEC" is an agency, never a vetted actor (spec 3): the id is neutral, the old "g-2026-11-23-sec-regulation"
+        # is gone, and the follow-up keeps the neutral id
+        self.assertEqual(first["stories"][0]["id"], "g-2026-11-23-regulation-w20261123-1")
+        self.assertNotEqual(first["stories"][0]["id"], "g-2026-11-23-sec-regulation")
         self.assertEqual(first["stories"][0]["docRef"], "measure:sec:custody-rule")
         self.write(first, "2026-11-23")
         second, _, _ = collect({"wire": [item("SEC approves custody rule for crypto customers", "The rule was published.")]},
                                history_dir=self.tmp.name)
         story = second["stories"][0]
-        self.assertEqual((story["id"], story["followUp"], story["firstRadarDate"]), ("g-2026-11-23-sec-regulation", True, "2026-11-23"))
+        self.assertEqual((story["id"], story["followUp"], story["firstRadarDate"]),
+                         ("g-2026-11-23-regulation-w20261123-1", True, "2026-11-23"))
         self.assertEqual(story["stage"], "passed")
         self.assertEqual(story["stageHistory"], [{"stage": "proposed", "radarDate": "2026-11-23"}])
         self.assertEqual(second["corrections"], [{"storyId": story["id"], "previousRadarDate": "2026-11-23",

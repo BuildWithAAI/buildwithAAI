@@ -13,7 +13,7 @@
       "asOf": "2026-11-24T08:00:00Z"
     },
     "incidentIds": [
-      "inc-fixtureswap"
+      "2026-11-23-fixtureswap"
     ]
   },
   "scenes": [
@@ -105,31 +105,35 @@
   "sources": [
     {
       "id": "src-wire",
-      "title": "FixtureSwap says attackers drained $4.2 million from its pools (Example Wire)",
-      "url": "https://news.example.com/2026/11/23/fixtureswap-drain",
+      "title": "Example Wire article, 2026-11-23",
+      "url": "https://news.example.com/",
       "accessed": "2026-11-24",
-      "status": "verified"
+      "status": "verified",
+      "publisher": "Example Wire"
     },
     {
       "id": "src-pm",
-      "title": "Incident update (FixtureSwap)",
-      "url": "https://fixtureswap.example/blog/incident-update",
+      "title": "FixtureSwap article, 2026-11-24",
+      "url": "https://fixtureswap.example/",
       "accessed": "2026-11-24",
-      "status": "verified"
+      "status": "verified",
+      "publisher": "FixtureSwap"
     },
     {
       "id": "src-lab",
-      "title": "Alert: FixtureSwap outflows (Example Security Lab)",
-      "url": "https://lab.example.org/alerts/fixtureswap",
+      "title": "Example Security Lab article, 2026-11-23",
+      "url": "https://lab.example.org/",
       "accessed": "2026-11-24",
-      "status": "verified"
+      "status": "verified",
+      "publisher": "Example Security Lab"
     },
     {
       "id": "src-tracker",
-      "title": "Incidents since 2026-09-28 (Example Hack Tracker)",
-      "url": "https://tracker.example.net/incidents?since=2026-09-28",
+      "title": "Example Hack Tracker record, 2026-11-24",
+      "url": "https://tracker.example.net/",
       "accessed": "2026-11-24",
-      "status": "verified"
+      "status": "verified",
+      "publisher": "Example Hack Tracker"
     }
   ],
   "analysis": [
@@ -144,7 +148,7 @@
       "sceneIds": [
         "s04"
       ],
-      "method": "Filtered the stored tracker rows (brief.json, src-tracker) for a key-compromise technique since 2026-09-28 and counted them: 2 rows, 52 days apart."
+      "method": "We filtered the stored tracker rows (brief.json, src-tracker) for a key-compromise technique since 2026-09-28 and counted them: 2 rows, 52 days apart."
     }
   ],
   "shorts": [

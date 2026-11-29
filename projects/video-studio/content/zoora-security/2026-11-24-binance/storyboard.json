@@ -156,52 +156,47 @@
   "sources": [
     {
       "id": "theblock",
-      "title": "DOJ seeks $1.17 billion in USDC tied to Binance hack; Circle could issue replacement tokens (The Block)",
-      "url": "https://www.theblock.co/news/regulation/2026-11-23-doj-1-17-billion-usdc-binance-hack-circle-replacement-tokens-445398",
+      "title": "The Block article, 2026-11-23",
+      "url": "https://www.theblock.co/",
       "publisher": "The Block",
       "publishedAt": "2026-11-23",
       "accessed": "2026-11-24",
-      "status": "verified",
-      "quote": "The U.S. Justice Department is seeking to recover about $1.17 billion in USDC tied to the Oct. 29 Binance hack."
+      "status": "verified"
     },
     {
       "id": "defillama-hacks",
-      "title": "DefiLlama hacks: Binance CEX (2026-10-29) (DefiLlama)",
-      "url": "https://api.llama.fi/hacks#Binance%20CEX%402026-10-29",
+      "title": "DefiLlama record, 2026-10-29",
+      "url": "https://defillama.com/hacks",
       "publisher": "DefiLlama",
       "accessed": "2026-11-24",
-      "status": "verified",
-      "quote": "Binance CEX · 2026-10-29 · reported loss $6,360,000,000 · Frontend & Infrastructure / Key Leaked via Infrastructure · target: CEX · chains: Ethereum, Bitcoin, TRON, Avalanche, Optimism, Arbitrum, Base · On October 29, attackers exploited Binance’s operational infrastructure to…"
+      "status": "verified"
     },
     {
       "id": "chainalysis-blog",
-      "title": "The $6.4 Billion Binance Hack: Tracing the North Korea Link (Chainalysis)",
-      "url": "https://www.chainalysis.com/blog/binance-exploit-latest-findings-and-response/",
+      "title": "Chainalysis article, 2026-10-30",
+      "url": "https://www.chainalysis.com/",
       "publisher": "Chainalysis",
       "publishedAt": "2026-10-30",
       "accessed": "2026-11-24",
-      "status": "verified",
-      "quote": "Key takeaways Around 4:20 p.m. ET on October 29, 2026, funds began leaving Binance hot wallets across multiple blockchains. Unauthorized… The post The $6.4 Billion Binance Hack: Tracing the North Korea Link appeared first on Chainalysis."
+      "status": "verified"
     },
     {
       "id": "rekt-news",
-      "title": "Binance - Rekt (rekt.news)",
-      "url": "https://rekt.news/binance-rekt",
+      "title": "rekt.news article, 2026-11-06",
+      "url": "https://rekt.news/",
       "publisher": "rekt.news",
       "publishedAt": "2026-11-06",
       "accessed": "2026-11-24",
-      "status": "verified",
-      "quote": "A fake job interview led to Binance’s signing service, and $6.43 billion left across 11 chains. About $2.85 billion was frozen or intercepted; one delegation kept sweeping after withdrawals stopped. Whose wallet is at the end of the next job interview?"
+      "status": "verified"
     },
     {
       "id": "defillama-30d",
-      "title": "DefiLlama hacks: incidents dated 2026-09-26 to 2026-11-24 (DefiLlama)",
-      "url": "https://api.llama.fi/hacks",
+      "title": "DefiLlama record, 2026-11-24",
+      "url": "https://defillama.com/hacks",
       "publisher": "DefiLlama",
       "publishedAt": "2026-11-24",
       "accessed": "2026-11-24",
-      "status": "verified",
-      "quote": "Bloom Trading Bot · 2026-10-26 · reported loss $953,000 · Frontend & Infrastructure / Supply Chain Attack · target: Wallet · chains: Solana"
+      "status": "verified"
     }
   ],
   "analysis": [
@@ -217,7 +212,7 @@
       "sceneIds": [
         "s04"
       ],
-      "method": "Read the DefiLlama /hacks rows the radar cached at 2026-11-24T16:32:49Z (source \"defillama-30d\" in brief.json, facts t1..t54). Kept the 52 rows dated 2026-10-26 to 2026-11-24. Ranked the 39 rows with a stated loss by DefiLlama's own figure (one source, no averaging); this incident is number 1. Counted rows whose classification is \"Frontend & Infrastructure\": 14. Counted rows dated 2026-09-26 to 2026-10-25 (the 30 days before) with the same classification: 2. Counted rows whose technique is \"Key Leaked via Infrastructure\": 7."
+      "method": "Read the DefiLlama /hacks rows the radar cached at 2026-11-24T16:32:49Z (source \"defillama-30d\" in brief.json, facts t1..t54). Kept the 52 rows dated 2026-10-26 to 2026-11-24. Ranked the 39 rows with a stated loss by DefiLlama's own figure (one source, no averaging); this incident is number 1. Counted rows whose classification is frontend and infrastructure: 14. Counted rows dated 2026-09-26 to 2026-10-25 (the 30 days before) with the same classification: 2. Counted rows whose technique is key leaked via infrastructure: 7."
     }
   ],
   "shorts": [

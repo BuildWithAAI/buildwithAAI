@@ -8,7 +8,7 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {laneCases} from './lane-fixtures.ts';
+import {laneCases, publicForm} from './lane-fixtures.ts';
 
 type J = Record<string, any>; // fixture JSON is edited freely here
 type Scene = {id: string; narration: string; onScreen?: Record<string, unknown>; [k: string]: unknown};
@@ -67,9 +67,9 @@ const MUTATIONS: Mut[] = [
 	},
 	{
 		slug: 'bad-r1-unknown-source',
-		about: 'R1: cites a source the radar never selected (no stored excerpt).',
-		expect: ['R1'],
-		codes: ['R1.not-in-brief', 'R1.no-brief-fact'],
+		about: 'R1: cites a source the radar never selected (no stored excerpt); R4: a source the brief does not have has no public form.',
+		expect: ['R1', 'R4'],
+		codes: ['R1.not-in-brief', 'R1.no-brief-fact', 'R4.source-public-form'],
 		mutate: (sb) => {
 			sb.sources.push({id: 'src-forum', title: 'Forum thread', url: 'https://forum.example.org/t/123', accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's03', 'A forum thread says more pools are at risk [src:src-forum].');
@@ -105,8 +105,9 @@ const MUTATIONS: Mut[] = [
 		codes: ['R1.unreachable-source'],
 		mutate: (sb, brief) => {
 			const url = 'https://x.com/examplelab/status/1';
-			sb.sources.find((s: J) => s.id === 'src-lab').url = url;
-			brief.sources.find((s: J) => s.id === 'src-lab').url = url;
+			// in public form the storyboard lists the source's own address (x.com), the brief keeps the post's link
+			sb.sources.find((s: J) => s.id === 'src-lab').url = 'https://x.com/';
+			Object.assign(brief.sources.find((s: J) => s.id === 'src-lab'), {url, urlPublic: 'https://x.com/'});
 		},
 	},
 	{
@@ -199,7 +200,7 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'FixtureSwap said it is seeking to recover about $1.1 million that an exchange froze.';
 			brief.sources.push({id: 'src-wire-2', url: 'https://news.example.com/2026/11/24/fixtureswap-recovery', title: 'FixtureSwap seeks to recover $1.1 million', publisher: 'Example Wire', kind: 'news', publishedAt: '2026-11-24T09:00:00Z', excerpt});
-			brief.facts.push({id: 'f6', text: excerpt, sourceIds: ['src-wire-2'], excerpts: [excerpt], incidentId: 'inc-fixtureswap'});
+			brief.facts.push({id: 'f6', text: excerpt, sourceIds: ['src-wire-2'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
 			sb.sources.push({id: 'src-wire-2', title: 'FixtureSwap seeks to recover $1.1 million (Example Wire)', url: 'https://news.example.com/2026/11/24/fixtureswap-recovery', accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's03', 'According to Example Wire, FixtureSwap lost about {$1.1 million|one point one million dollars} that an exchange froze [src:src-wire-2].');
 		},
@@ -251,7 +252,7 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'FixtureSwap said it suspects a phishing attack on a signer, but the cause is unconfirmed.';
 			brief.sources.push({id: 'src-wire-3', url: 'https://news.example.com/2026/11/24/fixtureswap-cause', title: 'FixtureSwap looks at signer phishing', publisher: 'Example Wire', kind: 'news', publishedAt: '2026-11-24T10:00:00Z', excerpt});
-			brief.facts.push({id: 'f7', text: excerpt, sourceIds: ['src-wire-3'], excerpts: [excerpt], incidentId: 'inc-fixtureswap'});
+			brief.facts.push({id: 'f7', text: excerpt, sourceIds: ['src-wire-3'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
 			sb.sources.push({id: 'src-wire-3', title: 'FixtureSwap looks at signer phishing (Example Wire)', url: 'https://news.example.com/2026/11/24/fixtureswap-cause', accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's02', 'According to Example Wire, FixtureSwap blames a phishing attack on a signer [src:src-wire-3].');
 		},
@@ -378,16 +379,16 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'Commissioner Avery Example said the bureau is working with FixtureSwap to trace the funds.';
 			brief.sources.push({id: 'src-police', url: POLICE_URL, title: 'Bureau statement on FixtureSwap', publisher: 'Example Police Bureau', kind: 'law-enforcement', publishedAt: '2026-11-24T10:00:00Z', excerpt});
-			brief.facts.push({id: 'f6', text: 'The Example Police Bureau says it is working with FixtureSwap to trace the funds.', sourceIds: ['src-police'], excerpts: [excerpt], incidentId: 'inc-fixtureswap'});
+			brief.facts.push({id: 'f6', text: 'The Example Police Bureau says it is working with FixtureSwap to trace the funds.', sourceIds: ['src-police'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
 			sb.sources.push({id: 'src-police', title: 'Bureau statement on FixtureSwap (Example Police Bureau)', url: POLICE_URL, accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's03', 'Commissioner Avery Example said the bureau is working with FixtureSwap to trace the funds [src:src-police].');
 		},
 	},
 	{
 		slug: 'good-radar-incident',
-		about: 'Adapter: brief.json is a radar incident object (scripts/radar output), not a curated brief.',
-		expect: [],
-		codes: ['INPUT.brief'],
+		about: 'Adapter: brief.json is a radar incident object (scripts/radar output), not a curated brief. Every claim traces; its made-up feeds are not in sources.json, so its sources have no public form and R4 refuses the source list (spec "public copy" 6.4).',
+		expect: ['R4'],
+		codes: ['INPUT.brief', 'R4.source-missing-citeas'],
 		mutate: (sb, brief) => {
 			// one radar incident; the tracker rows are two members of the same feed with different URLs
 			const trackerUrls = ['https://tracker.example.net/incidents#fixturelend', 'https://tracker.example.net/incidents#fixtureswap'];
@@ -402,6 +403,10 @@ const MUTATIONS: Mut[] = [
 				id: '2026-11-23-fixtureswap',
 				title: 'FixtureSwap: reported key compromise (developing)',
 				protocol: 'FixtureSwap',
+				// the radar vetted it (a record-shaped name of a listed protocol): its named id is in public form
+				subjectVetted: true,
+				subjectCanonical: 'FixtureSwap',
+				subjectBasis: 'record',
 				chains: ['Ethereum'],
 				type: 'key-compromise',
 				dateUtc: '2026-11-23',
@@ -418,6 +423,8 @@ const MUTATIONS: Mut[] = [
 			};
 			for (const k of Object.keys(brief)) delete brief[k];
 			Object.assign(brief, radar);
+			// the storyboard keeps the radar's links (R1 matches them), so the case fails only the public form (R4)
+			for (const s of sb.sources as J[]) s.url = src(s.id).url;
 		},
 	},
 	// added 2026-11-29 (the crypto-news lane review): a surname next to a legal verb in a source title, in any lane
@@ -428,6 +435,89 @@ const MUTATIONS: Mut[] = [
 		codes: ['R4.source-legal-name'],
 		mutate: (sb) => {
 			sb.sources.find((s: J) => s.id === 'src-wire').title = 'Zorblat Charged Over FixtureSwap Drain (Example Wire)';
+		},
+	},
+	// spec "public copy" 6.4: storyboard.sources is in public form (R4) and every storyboard field is classified (R4b)
+	{
+		slug: 'bad-r4-headline-title',
+		about: 'R4 public form: a source listed with its headline instead of the brief\'s citeAs.',
+		expect: ['R4'],
+		codes: ['R4.source-public-form'],
+		mutate: (sb) => {
+			sb.sources.find((s: J) => s.id === 'src-wire').title = 'FixtureSwap says attackers drained $4.2 million from its pools';
+		},
+	},
+	{
+		slug: 'bad-r4-article-url',
+		about: 'R4 public form: a source linked to the article instead of the outlet\'s registered address.',
+		expect: ['R4'],
+		codes: ['R4.source-public-form'],
+		mutate: (sb, brief) => {
+			sb.sources.find((s: J) => s.id === 'src-wire').url = brief.sources.find((s: J) => s.id === 'src-wire').url;
+		},
+	},
+	{
+		slug: 'bad-r4-quote',
+		about: 'R4 public form: a source carries a quote (the outlet\'s words) into the published source list.',
+		expect: ['R4'],
+		codes: ['R4.source-quote'],
+		mutate: (sb) => {
+			sb.sources.find((s: J) => s.id === 'src-wire').quote = 'attackers drained $4.2 million';
+		},
+	},
+	{
+		slug: 'bad-r4-missing-citeas',
+		about: 'R4 public form: the brief\'s source has no citeAs, so there is no public form to check against (no fallback).',
+		expect: ['R4'],
+		codes: ['R4.source-missing-citeas'],
+		mutate: (_sb, brief) => {
+			delete brief.sources.find((s: J) => s.id === 'src-wire').citeAs;
+		},
+	},
+	{
+		slug: 'bad-r4b-unknown-field',
+		about: 'R4b: a storyboard string at a path nobody classified fails until someone reviews it.',
+		expect: ['R4b'],
+		codes: ['R4b.unknown-field'],
+		mutate: (sb) => {
+			scene(sb, 's01').caption = 'Quorrin Vexley explains the drain';
+		},
+	},
+	{
+		slug: 'bad-r4b-name-in-method',
+		about: 'R4b: an analysis method (published with the storyboard) names a private person.',
+		expect: ['R4'],
+		codes: ['R4.two-word-name'],
+		mutate: (sb) => {
+			sb.analysis[0].method = `${sb.analysis[0].method} Quorrin Vexley checked the rows.`;
+		},
+	},
+	{
+		slug: 'bad-r4b-name-in-waiver-match',
+		about: 'R4b: a claim waiver\'s match text (published with the storyboard) names a private person.',
+		expect: ['R4'],
+		codes: ['R4.two-word-name'],
+		mutate: (sb) => {
+			scene(sb, 's05').claimWaivers = [{match: 'Quorrin Vexley says', rule: 'factual', reason: 'An opinion line.'}];
+		},
+	},
+	{
+		slug: 'bad-r4b-name-in-scene-id',
+		about: 'R4b: a scene id (published with the storyboard) is a name slug; scene ids take the numbered form s<n>.',
+		expect: ['R4b'],
+		codes: ['R4b.field-id'],
+		mutate: (sb) => {
+			scene(sb, 's03').id = 'quorrin-vexley-arrest';
+		},
+	},
+	{
+		slug: 'bad-r4b-name-in-analysis-id',
+		about: 'R4b: an analysis id and its opportunity are name slugs; they take a<n> and an opportunity id of the brief.',
+		expect: ['R4b'],
+		codes: ['R4b.field-id'],
+		mutate: (sb) => {
+			sb.analysis[0].id = 'vexley-wallet-trace';
+			sb.analysis[0].opportunity = 'vexley-wallet-trace';
 		},
 	},
 ];
@@ -454,7 +544,11 @@ export const buildFixtures = (): Map<string, string> => {
 		const sb = clone(sb0);
 		const brief = clone(brief0);
 		sb.slug = m.slug;
+		const before = new Set((sb.sources as J[]).map((s) => s.id));
 		m.mutate(sb, brief);
+		// a source the mutation added (an X post, a forum thread) is listed in public form like every other one, so the
+		// case fails only the rule it was built for; a source the brief does not have stays as written (R4 refuses it)
+		publicForm(sb, brief, new Set((sb.sources as J[]).map((s) => s.id).filter((id) => !before.has(id))));
 		if (brief.slug !== undefined) brief.slug = m.slug;
 		out.set(`zoora-security/${m.slug}/storyboard.json`, json(sb));
 		out.set(`zoora-security/${m.slug}/brief.json`, json(brief));

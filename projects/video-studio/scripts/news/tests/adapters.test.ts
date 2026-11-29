@@ -47,7 +47,9 @@ describe('brief.json reader', () => {
 	});
 	test('radar daily file: one incident by id, unique source ids, title facts use the title, excerpt facts added', () => {
 		const radarIncident = JSON.parse(readFileSync(join(FIX, 'good-radar-incident', 'brief.json'), 'utf8'));
-		const daily = {schema: 'zoora-security/radar@1', top: [radarIncident, {...radarIncident, id: 'other', protocol: 'OtherProto'}], alsoSeen: []};
+		// spec "public copy" section 3: a radar name is allowlisted only when the radar VETTED it (subjectVetted)
+		const vetted = (x: Record<string, unknown>) => ({...x, subjectVetted: true, subjectCanonical: x.protocol});
+		const daily = {schema: 'zoora-security/radar@1', top: [vetted(radarIncident), vetted({...radarIncident, id: 'other', protocol: 'OtherProto'})], alsoSeen: []};
 		const none = normalizeBrief(daily);
 		assert.equal(none.brief, null, 'two incidents and no --incident is an error');
 		assert.ok(none.problems[0].msg.includes('pass --incident'));
@@ -64,6 +66,12 @@ describe('brief.json reader', () => {
 		assert.deepEqual(brief!.entities, [{name: 'OtherProto', kind: 'protocol'}, {name: 'FixtureLend', kind: 'protocol'}]);
 		const lendFact = brief!.facts.find((f) => f.text.includes('FixtureLend'));
 		assert.deepEqual(lendFact?.sourceIds, ['src-tracker']);
+		// the same file without vetting: the other incident's name is never allowlisted, and the picked one is nameKnown false
+		const plain = {...radarIncident, subjectVetted: false, subjectCanonical: null, subjectBasis: null};
+		const raw = {schema: 'zoora-security/radar@1', top: [plain, {...plain, id: 'other', protocol: 'OtherProto'}], alsoSeen: []};
+		const unvetted = normalizeBrief(raw, {incidentId: radarIncident.id}).brief!;
+		assert.ok(!unvetted.entities.some((e) => e.name === 'OtherProto'));
+		assert.equal(unvetted.incidents[0].nameKnown, false);
 	});
 });
 

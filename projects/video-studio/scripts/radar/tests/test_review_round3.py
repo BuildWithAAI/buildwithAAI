@@ -617,3 +617,102 @@ class CarriedSources(Scenario):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- public-copy spec section 9 (final:code findings)
+# Every person and organisation below is made up (Zentrix, Quorrin Vexley). Each test failed on the code before the
+# section 9 fixes (shown by running it against the pre-change radarlib; see the unit's report).
+
+SECTION9_NAME = "Quorrin Vexley"
+SECTION9_ROLES = ("Client", "Depositor", "Staker", "Player", "Buyer", "Seller", "Collector", "Lender", "Borrower",
+                  "Validator", "Miner", "Artist", "Builder", "Partner", "Manager", "Admin", "Contributor", "Ambassador",
+                  "Shareholder", "Subscriber", "Patron", "Dev", "Exec", "Wife", "Husband", "Son", "Daughter", "Couple",
+                  "Family", "Insider", "Degen")
+
+
+class Section9RoleWordsAndLongSubjects(unittest.TestCase):
+    def test_a_role_word_after_an_organisation_refuses_the_subject(self):
+        for role in SECTION9_ROLES:
+            with self.subTest(role=role):
+                title = f"Zentrix {role} {SECTION9_NAME} Loses $40,000 to Address Poisoning"
+                self.assertEqual(classify.extract_subject(title), (None, None))
+
+    def test_a_long_subject_ending_in_a_name_is_person_risk(self):
+        # finding 1 (a): the 2-3 word cap let "<Org> <Role> <First Last>" through
+        for subject in (f"Zentrix Client {SECTION9_NAME}", f"Zentrix OG {SECTION9_NAME}", f"Zentrix LP {SECTION9_NAME}",
+                        f"Zentrix Labs Customer {SECTION9_NAME}"):
+            self.assertTrue(classify.subject_person_risk(subject, "headline"), subject)
+        self.assertFalse(classify.subject_person_risk("Zentrix Cross Chain Bridge", "headline"))
+
+
+class Section9PipelineRoleWords(Scenario):
+    def test_the_role_word_headline_names_nobody(self):
+        from . import test_repair_round5 as round5
+        for role in ("Client", "Depositor", "Validator"):
+            with self.subTest(role=role):
+                url = f"https://thedefiant.io/news/hacks/zentrix-{role.lower()}-quorrin-vexley-loses-40000"
+                doc, committed, markdown, _links = round5.UnclusteredAndListedLeadsCarryNoWords.run_with_cache(
+                    self, "2026-11-26", {"thedefiant": [dict(
+                        title=f"Zentrix {role} {SECTION9_NAME} Loses $40,000 to Address Poisoning", url=url,
+                        pub="Wed, 25 Nov 2026 10:00:00 GMT", desc="The victim copied a poisoned address.")]},
+                    f"s9-{role.lower()}")
+                for name in ("quorrin", "vexley"):
+                    self.assertEqual(committed.lower().count(name) + markdown.lower().count(name), 0, name)
+
+
+class Section9TrackerRecordsNamedAfterAPerson(Scenario):
+    """Finding 2: a tracker record whose name is a person's bare full name (no "(@handle)") became an incident named
+    after that person."""
+
+    def run_records(self, records, page, name):
+        from .test_verifier_fixes import PersonScenario
+        self.tmp = os.path.join(self.tmp, name)
+        os.makedirs(self.tmp)
+        return PersonScenario.run_with_slowmist(self, "2026-11-26", records, page)
+
+    def assert_nameless(self, doc, markdown):
+        text = (json.dumps(doc, ensure_ascii=False) + markdown).lower()
+        for name in ("quorrin", "vexley"):
+            self.assertNotIn(name, text)
+        for inc in doc["top"] + doc["alsoSeen"]:
+            self.assertNotIn("quorrin", inc["id"])
+
+    def test_a_slowmist_record(self):
+        from .test_verifier_fixes import slowmist_case, slowmist_page
+        case = slowmist_case(SECTION9_NAME, f"{SECTION9_NAME} had his wallet drained after a key leaked.",
+                             day="2026-11-25", loss="$400,000")
+        doc, markdown = self.run_records([], slowmist_page(case), "slowmist")
+        self.assert_nameless(doc, markdown)
+        self.assertTrue(any(r["held"] == "person-subject" for r in doc["ownerReview"]))
+
+    def test_a_defillama_record_without_a_listed_protocol(self):
+        from .test_verifier_fixes import slowmist_page
+        record = llama("2026-11-25", SECTION9_NAME, 400_000, "Key Compromise", "Private Key Compromised",
+                       target="Wallet", description=f"{SECTION9_NAME} lost funds from a hot wallet.")
+        doc, markdown = self.run_records([record], slowmist_page(), "llama")
+        self.assert_nameless(doc, markdown)
+
+    def test_the_parser_helper(self):
+        from radarlib import parsers
+        item = {"kind": "structured", "record": {"name": SECTION9_NAME, "targetType": "Wallet"},
+                "eventDate": "2026-11-25", "excerpt": f"{SECTION9_NAME} · 2026-11-25", "url": "https://x.example/#a"}
+        names = parsers.record_person_names(item, "slowmist_hacked")
+        self.assertIn(SECTION9_NAME, names)
+        out = parsers.as_person_record(item, names, "slowmist_hacked", {})
+        self.assertNotIn("Quorrin", json.dumps({k: v for k, v in out.items() if k != "withheldNames"}))
+        self.assertEqual(out["withheldNames"][0], SECTION9_NAME)
+        # an organisation's one-word record and a listed protocol's record keep their names
+        self.assertEqual(parsers.record_person_names(dict(item, record={"name": "Zentrix"}), "slowmist_hacked"), ())
+        listed = dict(item, record={"name": "Quorrin Vexley", "targetType": "DeFi Protocol", "defillamaId": "7"})
+        self.assertEqual(parsers.record_person_names(listed, "defillama_hacks"), ())
+
+
+class Section9RoleNamePass(unittest.TestCase):
+    """Finding 4: a person named in an excerpt after "user", "client" ... stayed in the text."""
+
+    def test_each_role_word_then_a_full_name_is_redacted(self):
+        for role in ("user", "users", "client", "customer", "depositor", "staker", "holder", "player", "member", "buyer"):
+            with self.subTest(role=role):
+                text, _ = safety.redact_people(f"Zentrix {role} {SECTION9_NAME} lost $400,000 to a fake support agent.")
+                self.assertNotIn("Quorrin", text)
+                self.assertNotIn("Vexley", text)

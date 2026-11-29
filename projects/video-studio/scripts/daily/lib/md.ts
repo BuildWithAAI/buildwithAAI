@@ -21,7 +21,7 @@ export const renderMd = (m: PacketModel): string => {
 		o.push(`## Corrections to pin (${openCorrections.length})`, '');
 		for (const c of openCorrections) {
 			o.push(`- **${c.recorded ? 'Recorded, not pinned yet' : c.severity === 'correction' ? 'PIN A CORRECTION' : 'Update worth pinning'}** on \`${md(c.slug)}\`: ${md(c.change)}`);
-			if (!c.recorded) o.push('', fence(c.command), '');
+			if (!c.recorded) o.push('', c.command ? fence(c.command) : `  ${md("No ready-made command: the day's radar file is the public copy (no link). Look the article up, then run corrections.ts add by hand.")}`, '');
 		}
 		o.push('');
 	}

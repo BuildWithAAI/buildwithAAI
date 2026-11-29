@@ -215,8 +215,12 @@ _ROLE_CUES = (
     r"actor|singer|athlete|arrested|charged|indicted|sentenced|extradited|identified as|"
     r"nicknamed|alias|aka|kol|key opinion leader|content creator|personality|celebrity"
 )
+# role words that name a person only in the role + full-name pass (two capitalised words after them): "Zentrix user
+# Quorrin Vexley lost ..." (section 9 of the public-copy spec, finding 4). Not lone-name cues: "User Data" is no person.
+ROLE_NAME_ONLY_CUES = ("users?", "clients?", "customers?", "depositors?", "stakers?", "holders?", "players?", "members?",
+                       "buyers?")
 _ROLE_NAME = re.compile(
-    rf"\b(?i:{_ROLE_CUES})\s+({_NAME_TOKEN}(?:\s+{_PARTICLE}{_NAME_TOKEN}){{1,2}})"
+    rf"\b(?i:{_ROLE_CUES}|{'|'.join(ROLE_NAME_ONLY_CUES)})\s+({_NAME_TOKEN}(?:\s+{_PARTICLE}{_NAME_TOKEN}){{1,2}})"
 )
 _ROLE_HANDLE = re.compile(
     r"\b(?i:investigator|sleuth|researcher|analyst|influencer|trader|kol|streamer)"

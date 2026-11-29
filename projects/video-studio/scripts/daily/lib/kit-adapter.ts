@@ -5,6 +5,7 @@
  * check is reported as not applicable), and the publish settings from channel.json. Every text in it comes from the
  * storyboard the gates checked: the title, the Short title and the first narration sentences.
  */
+import {isRegisteredPublicUrl} from './public-brief.ts';
 import type {ChannelConfig} from './channel.ts';
 import type {Splitter} from './narration.ts';
 import {safeSource} from './persons.ts';
@@ -104,11 +105,22 @@ export type KitEpisode = Record<string, unknown>;
  * raw JSON dump of about 1,400 records where a viewer cannot find the figure (and Shorts descriptions do not link
  * anyway), so it is cited in words, by its entry on DefiLlama's public hacks page.
  */
+/** A citeAs line: "<publisher> article|record|report, <date|undated>" (public-brief.ts citeAsFor). */
+const PUBLIC_CITE = /^[^<>\n]{1,80} (?:article|record|report), (?:\d{4}-\d{2}-\d{2}|undated)$/;
+
 export const kitSources = (sources: SbLite['sources']): Array<{title: string; url: string}> => {
 	const out: Array<{title: string; url: string}> = [];
 	for (const s of sources) {
 		if (!/^https?:\/\//.test(s.url) || !s.title) continue;
-		// the radar's redaction placeholder never reaches the description
+		// spec "public copy" 6.3: a source in public form (its url is a registered public address from sources.json, its
+		// title the citeAs "<publisher> article, <date>") is printed as it is: no headline, no article link, no note
+		if (isRegisteredPublicUrl(s.url) && PUBLIC_CITE.test(s.title)) {
+			const entry = {title: s.title.slice(0, 200), url: s.url};
+			if (!out.some((x) => x.title === entry.title && x.url === entry.url)) out.push(entry);
+			if (out.length >= 30) break;
+			continue;
+		}
+		// legacy (a storyboard written before the public form): the radar's redaction placeholder never reaches the description
 		let entry = {title: s.title.replace(/[<>]/g, '').replace(/\[\s*named person\s*\]/gi, '(name withheld)'), url: s.url};
 		let u: URL | null = null;
 		try {

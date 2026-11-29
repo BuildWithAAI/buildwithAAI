@@ -1,7 +1,9 @@
 /**
  * prepare: run the radar, pick today's story (plus two alternates), and write
  *   content/zoora-security/<date>-<slug>/brief.json   the facts, sources, status, evergreen topic, analysis opportunities
- *   content/zoora-security/<date>-<slug>/WRITER.md    the writer's exact instructions
+ *                                                     (local, gitignored: it holds source text)
+ *   content/zoora-security/<date>-<slug>/WRITER.md    the writer's exact instructions (local, gitignored)
+ *   content/zoora-security/<date>-<slug>/brief.public.json  the committed public brief (public-brief.ts: no source text)
  *   out/daily/<date>/prepare.json and prepare.md      the decision, every candidate and why, corrections to pin
  *   out/daily/<date>/threat-brief/                    the day's Threat Brief draft from the radar (every day, video or not)
  * Exit 0 = a brief is ready; 3 = no video today (nothing confirmed or no real analysis); 1 = error.
@@ -20,7 +22,8 @@ import {minutes, outputTail, realScript} from './exec.ts';
 import {loadRadarHistory, loadTrackerRows, previousEpisodes, windowFor} from './history.ts';
 import {figuresComparison, fundFlowOpportunity, generalPattern, outletCount, PREVIOUS_DAYS, radarComparison, stageTimeline, trackerComparison, type OppResult} from './opportunities.ts';
 import {channelPaths, dayPaths, episodePaths} from './paths.ts';
-import {everyCandidate, radarFilePath, readRadarFile, runRadar, subjectKnown, type RadarMode} from './radar.ts';
+import {everyCandidate, radarFilePath, readRadarFile, runRadar, subjectKnown, subjectOf, type RadarMode} from './radar.ts';
+import {publicBriefChecked, useStudioRoot} from './public-brief.ts';
 import {COVERED_DAYS, dateSlugFor, selectCandidates} from './select.ts';
 import {indexSources} from './brief.ts';
 import type {DailyBrief, RadarIncident, Selection} from './types.ts';
@@ -28,6 +31,8 @@ import {isGeneralStory} from './types.ts';
 import {addDays, isRecord, readJson, rel, scrubEnv, todayIn, writeAtomic, writeJson} from './util.ts';
 import {cell, isRealAnalysis, renderWriterMd} from './writer.ts';
 import {renderResearchMd} from './research.ts';
+
+export const NO_COMMAND = "No ready-made command: the day's radar file is the public copy (no link). Look the article up, then run corrections.ts add by hand.";
 
 export type PrepareOptions = {
 	root: string;
@@ -80,8 +85,8 @@ const prepareMd = (date: string, sel: Selection, brief: DailyBrief | null, files
 		for (const c of open) {
 			out.push(`- **${c.recorded ? 'Recorded, not pinned yet' : c.severity === 'correction' ? 'PIN A CORRECTION' : 'Update worth pinning'}** on \`${c.slug}\`: ${cell(c.change)}`);
 			// a fence longer than any backtick run in the command (feed text inside it cannot close it)
-			const ticks = '`'.repeat(Math.max(3, ...(c.command.match(/`+/g) ?? []).map((t) => t.length + 1)));
-			if (!c.recorded) out.push('', `  ${ticks}sh`, `  ${c.command}`, `  ${ticks}`, '');
+			const ticks = '`'.repeat(Math.max(3, ...((c.command ?? '').match(/`+/g) ?? []).map((t) => t.length + 1)));
+			if (!c.recorded) out.push('', ...(c.command ? [`  ${ticks}sh`, `  ${c.command}`, `  ${ticks}`] : [`  ${NO_COMMAND}`]), '');
 		}
 		out.push('');
 	}
@@ -149,6 +154,7 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 		return {exitCode: 1, date, dateSlug: null, selection: null, brief: null, files: [], messages};
 	};
 	const cp = channelPaths(o.root);
+	useStudioRoot(o.root);
 	let channel: ChannelConfig;
 	try {
 		channel = loadChannel(cp.channelJson);
@@ -162,8 +168,9 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 	// every step here runs without the posting credentials (only the hub's posting tools get them, after APPROVE)
 	const env = scrubEnv(o.env ?? process.env, [...channel.announcerCredentialEnv, ...channel.threatBriefCredentialEnv]);
 
-	// 1. radar
-	const radarPath = radarFilePath(cp.radarDir, cp.radarOfflineDir, radarDate, o.radar);
+	// 1. radar: today's FULL file (.cache/radar/full; offline: .cache/radar/offline-out). The public copy is history only.
+	const radarPath = radarFilePath(cp.radarFullDir, cp.radarOfflineDir, radarDate, o.radar);
+	const publicPath = join(o.radar === 'offline' ? cp.radarOfflinePublicDir : cp.radarPublicDir, `${radarDate}.json`);
 	const run = runRadar({root: o.root, date: radarDate, mode: o.radar, exec: o.exec, env});
 	let radarNote = run.note;
 	if (radarDate !== date) radarNote += ` Radar run date ${radarDate} (UTC); episode date ${date} (America/Chicago).`;
@@ -173,6 +180,8 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 			say(`warning: ${radarNote}`);
 		} else return fail(`${run.note}${run.outputTail ? `\n${run.outputTail}` : ''}`, date);
 	}
+	if (!existsSync(radarPath) && existsSync(publicPath))
+		return fail(`Today's full radar file is missing (${rel(o.root, radarPath)}); run the radar (--radar live). A video is never prepared from the public copy.`, date);
 	const read = readRadarFile(radarPath, radarDate, o.radar);
 	if (!read.ok) return fail(read.error, date);
 	for (const p of read.problems) say(`warning: ${p}`);
@@ -186,7 +195,10 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 	// 2. history and analysis data (the tracker rows reach back 30 more days, for "up from N in the 30 days before")
 	const win = windowFor(date);
 	const tracker = loadTrackerRows(cp.defillamaCache, addDays(win.from, -PREVIOUS_DAYS), win.to);
-	const history = loadRadarHistory(o.radar === 'offline' ? cp.radarOfflineDir : cp.radarDir, win.from, radarDate > win.to ? radarDate : win.to);
+	// history: the full file of each day where it is on this machine, else its public copy (a fresh clone has only those)
+	const offline = o.radar === 'offline';
+	const history = loadRadarHistory(offline ? cp.radarOfflineDir : cp.radarFullDir, offline ? cp.radarOfflinePublicDir : cp.radarPublicDir, win.from, radarDate > win.to ? radarDate : win.to, {offline});
+	for (const p of history.problems) say(`warning: radar history: ${p}`);
 	const previous = previousEpisodes(cp.contentRoot, addDays(date, -COVERED_DAYS), date);
 	// every lane: the security lanes' incidents and the crypto-news stories (held stories are not candidates)
 	const candidates = everyCandidate(read.file);
@@ -239,7 +251,7 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 		dateSlug: primary.dateSlug,
 		now: now.toISOString(),
 		channel,
-		radar: {file: read.file, path: rel(o.root, radarPath), sha256: read.sha256},
+		radar: {file: read.file, path: rel(o.root, radarPath), sha256: read.sha256, publicPath: !offline && existsSync(publicPath) ? rel(o.root, publicPath) : null},
 		selection,
 		opportunities: oppsOf(inc),
 		history: {
@@ -253,14 +265,18 @@ export const runPrepare = (o: PrepareOptions): PrepareResult => {
 		},
 		// only names the radar knows: an AI or both-lane subject read from a headline's shape could be a person, so R4
 		// checks it; crypto names keep their allowlisting (radar.ts subjectKnown)
-		otherProtocols: candidates.filter(subjectKnown).flatMap((c) => (c.general ? c.general.actors : [c.protocol])),
+		otherProtocols: candidates.filter(subjectKnown).flatMap((c) => (c.general ? c.general.actors : [subjectOf(c)])),
 		groupWords: groupWordsFrom(cp.newsAllowlist),
 		format: o.format,
 	});
+	// the committed public brief: default-deny, validated before anything is written (fail closed)
+	const {doc: pub, problems: pubProblems} = publicBriefChecked(brief, {publicPath: !offline && existsSync(publicPath) ? rel(o.root, publicPath) : null});
+	if (pubProblems.length) return fail(`The public brief failed its check (${pubProblems.slice(0, 5).join('; ')}): nothing was written for ${primary.dateSlug}.`, date);
 	writeJson(ep.brief, brief);
 	writeAtomic(ep.writer, renderWriterMd(brief, channel));
 	writeAtomic(ep.research, renderResearchMd(brief));
-	const files = [rel(o.root, ep.brief), rel(o.root, ep.writer), rel(o.root, ep.research), rel(o.root, dp.prepareJson), rel(o.root, dp.prepareMd)];
+	writeJson(ep.briefPublic, pub);
+	const files = [rel(o.root, ep.brief), rel(o.root, ep.writer), rel(o.root, ep.research), rel(o.root, ep.briefPublic), rel(o.root, dp.prepareJson), rel(o.root, dp.prepareMd)];
 	writeJson(dp.prepareJson, {
 		version: 1,
 		date,

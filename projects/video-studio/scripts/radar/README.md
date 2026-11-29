@@ -11,23 +11,79 @@ after it, so the radar drafts research and never a script. Python 3 standard lib
 
 ```bash
 cd projects/video-studio
-python3 scripts/radar/radar.py collect --date 2026-11-24                     # live
+python3 scripts/radar/radar.py collect --date 2026-11-24                     # live: full file + public copy
 python3 scripts/radar/radar.py collect --date 2026-11-24 --offline-fixtures  # recorded fixtures
-python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # 495 tests, about 13 s
+python3 scripts/radar/radar.py publish --date 2026-11-24 [--check]           # re-project / validate the public copy
+python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # the suite
 ```
+
+**This repository is public, and since 2026-11-29 the radar writes two files a day** (see "Public copy" below):
+the FULL file, with headlines, excerpts, quotes and links, stays on the machine in `.cache/radar/full/` (gitignored);
+only the PUBLIC copy, `content/zoora-security/radar/<date>.json`, is committed. The public copy holds no text
+from any source.
 
 | Output | Where |
 | --- | --- |
-| Machine brief | `content/zoora-security/radar/<date>.json` (live runs): `top`, `alsoSeen`, `laneTop` (each lane's best 5 ids), `counts.candidatesByLane`, `ownerReview` (items held back for the owner, words withheld; `counts.ownerReview`, `heldForOwner` per source row), and a `lane` on every incident, source entry, unclustered item and source row |
+| Full machine brief (local) | `.cache/radar/full/<date>.json` (live runs; `--out-dir`, never under `content/`: the radar exits 2 with "the full radar file never goes under content/"): `top`, `alsoSeen`, `laneTop` (each lane's best 5 ids), `counts.candidatesByLane`, `ownerReview` (items held back for the owner, words withheld; `counts.ownerReview`, `heldForOwner` per source row), and a `lane` on every incident, source entry, unclustered item and source row |
 | Crypto news lane | The same file's `general` block (schema `zoora-security/radar-general@1`): `top`, `stories`, `singles`, `held`, `corrections`, `counts`. Nothing of it is in `top`, `alsoSeen`, `laneTop`, `unclustered`, `listedOnly` or `ownerReview` |
-| Human brief | `content/zoora-security/radar/<date>.md`: top 5 with sources, status, lane and score reasons, the AI security lane's best 5, the crypto news lane's best 8, "also seen", items held back for the owner (outlet, date and reason only), unclustered items, source health |
+| Public copy (committed) | `content/zoora-security/radar/<date>.json` (`--public-dir`; `--no-public` skips it; a run given its own `--out-dir` and no `--public-dir` writes it to `<out-dir>/public`, so an audit or replay never overwrites a committed file), schema `zoora-security/radar-public@1`: the default-deny projection of the full file described below. No `.md` |
+| Human brief (local) | `.cache/radar/full/<date>.md`: top 5 with sources, status, lane and score reasons, the AI security lane's best 5, the crypto news lane's best 8, "also seen", items held back for the owner (outlet, date and reason only), unclustered items, source health |
 | Polite cache | `.cache/radar/` (gitignored): parsed items (titles, links, dates, excerpts of 280 characters or fewer), ETag/Last-Modified, robots.txt; `general-private/<date>.json` (the crypto news lane's held headlines and links and the wording it withheld: for the owner only, never committed) |
-| Offline runs | `.cache/radar/offline-out/` unless `--out-dir` is given, so fixture output never replaces a real brief |
+| Offline runs | `.cache/radar/offline-out/` unless `--out-dir` is given, so fixture output never replaces a real brief; the public copy goes to its `public/` subfolder |
 
 Other options: `--window-days 3` (fresh window ending on `--date`), `--lookback-days 14`
 (history and novelty), `--max-age-days 120` (oldest incident a follow-up can attach to),
-`--only id,id`, `--no-cache`, `--history-dir`, `--user-agent`. The exit code is 0 when at
+`--only id,id`, `--no-cache`, `--history-dir` (repeatable; default the full dir, then the public dir; per date
+the first readable full file wins, else the public copy), `--user-agent`. The exit code is 0 when at
 least one source was read, 1 when none was, and 2 for bad input.
+
+## Public copy (2026-11-29)
+
+Seven review rounds each found another headline shape that slipped past the name redaction, so the
+redaction cannot be made complete. The committed file is therefore safe by construction, whatever a
+headline says. `radarlib/publish.py` builds it from the full file:
+
+- **Default deny.** `FIELDS` lists every path that may be copied, each with a validator (date, UTC time,
+  number, a `sources.json` id, the publisher name of that id, a closed vocabulary from code constants, a ref,
+  an id form, a vetted subject). `DROPPED` lists every full-file path left out on purpose with its reason
+  (`text`, `link`, `person`, `unused`, `hash`). A key in neither fails the completeness test, so a new radar
+  field is absent from the public copy until someone classifies it. `validate_public` re-checks the result
+  before it is written (exit 2 names the path only) and `radar.py publish --check` re-checks a committed copy.
+- **Never public:** titles, excerpts, quotes, qualifiers, notes and reasons written from source text,
+  `statusReason`/`typeReason`, aliases, wallet labels, warnings, every link (`url`, `urlRef`, `referenceUrl`),
+  hashes of text. A source is its outlet id, tier, kind, publisher, published time and a `ref`.
+- **Rows about a person** (an incident or listed lead with `personRisk`, a person record, a story about a
+  person, any `person-` held code) are left out entirely and only counted in `counts.publicOmitted`.
+- **Names (vetting, `radarlib/vet.py`).** A subject, actor or chain is published only when vetted, as the
+  vetted CANONICAL spelling: (0) shape: none of `( ) [ ] { } @ / \ # | :`, and equal to its own normalised
+  form; (1) an entry of `scripts/news/allowlist.json` `organisations`, `protocols`, `securityFirms` or
+  `chains` (or an alias in their group; `A and B` only when both vet); or (2) for security incidents, a
+  DefiLlama record with a protocol id, a target type in `vet.POSITIVE_TARGET_TYPES`, a name of one token or
+  "<word> <org word>", no first name, no person shape, and a description that does not speak of a person.
+  A name on a never-vet list (`blocked`, `officials`, `show`, `terms`, `ambiguousNames`: the whole name or its
+  first token, or any token of a blocked or official entry) never vets by either rule (review round 1).
+  A missing allowlist vets nothing. Anything else is withheld: a neutral id (`<date>-w<run date>-<n>`,
+  stories `g-<date>-<category>-w<run date>-<n>`), `subjectWithheld: true`, no name. Person risk always wins.
+- **Name-free refs.** `<source id>@<published UTC>` for an article, `<source id>@<record date>$<USD|na>` for a
+  tracker record. Every cross-day comparison (history match, carried sources, corrections, novelty, seen
+  records via `seenRecordRefs`, general-lane story match) uses refs, never a hash of text that contains a
+  name. For IDENTITY (`refs_equal`, `ref_in`: matching an incident across days, its id, carried sources and
+  corrections) only equal refs that state their amount count: a `$na` record ref never makes two incidents one
+  (two records of one tracker and date without an amount share it; review round 1). Only "seen" questions
+  (`ref_seen`: freshness, novelty, a source still in today's feeds) let `$na` match any record of the same
+  source and date, the cautious direction there. An older full file's record entry takes its amount from its
+  own loss entry, so re-projected copies state amounts. A person's tracker record never makes an incident
+  "surfaced since the last run" (its ref is not in the public `seenRecordRefs`). Rows the public copy omits are
+  numbered after the published ones, so the neutral counter has no gap.
+- **Carry from public history.** Each full source entry gets a `vote` code (primary, own-statement,
+  own-reporting, relays-origin, tracker, hedged, roundup, listed, retraction, none) from the status
+  predicates; a carried source read from a public copy is rebuilt from it, and losses carry with
+  `quote: null, textMissing: true`. A public carry never confirms what the full carry would not.
+
+The full file keeps today's format plus `ref`, `vote`, `subjectVetted`, `subjectCanonical`, `subjectBasis`
+(and `actorsVetted`/`actorsCanonical` per story); its redaction stays as the second layer. After an
+allowlist edit, `radar.py publish --date <d>` re-projects a day from its full file (a full file from before
+the change is vetted by rules 0 and 1 only).
 
 ## Rules every output line follows
 
@@ -391,8 +447,11 @@ owner's "real analysis" rule: that is judged later by the daily system (`scripts
 owner on the approval page.
 
 **History and corrections.**
-- Live briefs from the last 14 days provide novelty and `seenRecordKeys`. Offline outputs are
-  ignored.
+- Live briefs from the last 14 days provide novelty and the seen records (`seenRecordKeys` from a full
+  file, `seenRecordRefs` from a public copy). Offline outputs are ignored. Per date the full file is read
+  when this machine has it, else the public copy, so a fresh clone keeps the history: it matches by ref,
+  by the vetted subject, or, for a withheld incident with no shared ref, by the fallback key (same lane,
+  compatible type family, `dateUtc` within 1 day, a reported loss within 5%).
 - An incident seen in an earlier live run keeps that run's `id` when the lanes are compatible and the
   types of one family (a crypto incident never continues an AI one: "DeepSeek" the token rug pull is not
   "DeepSeek" the chatbot's exposure; files from before the AI lane count as crypto). Its earlier sources
@@ -625,6 +684,31 @@ have to approve are listed, unfetched, in the build spec's proposal list.
   score, the offline run, the invented multi-outlet run, and history and corrections.
 
 ## Known limits
+
+- **Public copy: what it loses and what it accepts (2026-11-29).**
+  - *Residual, accepted and tested:* a DefiLlama-listed protocol record named by one token, or "<word> <org
+    word>", with no personal words, vets by rule 2 and is published. A single surname used as a protocol
+    name would pass. Since repair round 2, rule 2 also reads EVERY other member of the incident (another
+    DefiLlama or SlowMist record, a news item): a person word or pronoun in any of their text, a person-risk
+    mark, a person's tracker record, or a one-token name that speaks ("<Name> said") withholds the subject.
+  - *Person-shaped records:* a tracker record whose own name has a person's shape (two plain capitalised words,
+    a given name) makes its row a person row: omitted from the public copy and counted as `personRecord`, with
+    no record ref in `seenRecordRefs` (the ref would resolve online to the name).
+  - *`incidentRef`* is the closed form `aiid:<n>` only.
+  - *Withheld refs:* a withheld (non-person) incident's refs and amounts point at the outlet's article or the
+    tracker row, so a reader with the tracker can find the subject. Refs are kept exact because day-two
+    matching and corrections need them. Person rows are omitted, not withheld.
+  - *News-only continuity:* a withheld news-only incident with no loss figure whose articles have left the
+    feeds cannot be matched from public history: it gets a new neutral id, starts as new and yields no
+    correction. General-lane stories lose their topic keys on public history and match only by shared ref,
+    document or vetted organisation with the same category.
+  - *`--check` limits:* `publish --check` and `validate_public` have no record data, so for a `record` subject
+    they enforce rule 0, the token shape and the person checks only; the protocol id, target type and
+    description conditions are enforced when the file is written.
+  - Rows about a person are new again every day on public history. They are never a video: the daily never
+    picks a row with person risk or a person's tracker record, and `--pick` refuses one (`select.ts`
+    `aboutAPerson`).
+  - *Versions:* `radarVersion` and `parserVersion` are digits and dots only (`0.1`, `2026-11-29.1`).
 
 - **Heuristics.** Subject extraction, name redaction and figure extraction are rules, not
   understanding. They are tuned on the 2026-11-24 feeds and tested, but the claim gate and

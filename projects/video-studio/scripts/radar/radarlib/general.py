@@ -33,13 +33,12 @@ is exported.
 """
 
 import datetime as dt
-import hashlib
 import json
 import os
 import re
 import urllib.parse
 
-from . import GENERAL_SCHEMA, classify, cluster, history as history_mod, safety
+from . import GENERAL_SCHEMA, classify, cluster, history as history_mod, safety, vet
 from .textutil import (
     ANY_DOLLAR_RE, MONEY_RE, clean_ws, core_name, dates_in_text, day_start, iso_z, money_value, parse_iso, slugify,
 )
@@ -2224,6 +2223,9 @@ def figures_of(m):
             bound = next((name for name, pattern in FIGURE_BOUND if pattern.search(text[:match.start()])), None)
             out.append({"amount": amount, "currency": "USD", "role": role, "qualifier": qualifier, "bound": bound,
                         "by": m.sid, **_url_fields(m), "quote": clause, "field": field, "tier": m.tier})
+            figure_ref = cluster.article_ref(m)
+            if figure_ref:
+                out[-1]["ref"] = figure_ref
     return out, market
 
 
@@ -2292,18 +2294,26 @@ def score(story, voters, groups, run_date, previous, tier_c):
     return {"total": round(sum(f["value"] * f["weight"] for f in out.values()), 1), "factors": out}
 
 
+# what short_ready can find missing, in its order, and why a story is held (closed vocabularies: spec 2.4)
+SHORT_MISSING = ("not confirmed", "fewer than 2 independent outlets", "sources disagree on the stage",
+                 "an actor is not a known organisation", "no source says who it affects")
+HELD_REASONS = ("tier-c-only", "person-target", "no-known-organisation", "person-subject", "rumour-only")
+# what a correction line is about (the prefix of each change string)
+CHANGE_KINDS = ("status", "stage", "outcome", "figure")
+
+
 def short_ready(story, groups, primary):
     missing = []
     if story["status"] != "confirmed":
-        missing.append("not confirmed")
+        missing.append(SHORT_MISSING[0])
     if len(groups) < 2 and not primary:
-        missing.append("fewer than 2 independent outlets")
+        missing.append(SHORT_MISSING[1])
     if story["stageNote"]:
-        missing.append("sources disagree on the stage")
+        missing.append(SHORT_MISSING[2])
     if not story["actorsKnown"] or story["personRisk"] or not story["actors"]:
-        missing.append("an actor is not a known organisation")
+        missing.append(SHORT_MISSING[3])
     if story["reach"]["value"] < 0.5:
-        missing.append("no source says who it affects")
+        missing.append(SHORT_MISSING[4])
     return {"ready": not missing, "missing": missing}
 
 
@@ -2453,20 +2463,20 @@ def build_story(members, ctx, previous=None, carried=()):
 
     held = None
     if not ab:
-        held = "tier-c-only"
+        held = HELD_REASONS[0]
     elif category == "enforcement" and any(m.person_party for m in ab):
-        held = "person-target"
+        held = HELD_REASONS[1]
     elif category == "enforcement" and not any(m.org_party for m in ab):
-        held = "no-known-organisation"
+        held = HELD_REASONS[2]
     elif category != "enforcement" and (
             (not actors and any(m.unresolved or m.names.placeholder for m in named))
             or (named and all(m.names.lead_person for m in named))):
         # nobody but a person to name, or every headline opens with a person: a person's story, whatever else it names
-        held = "person-subject"
+        held = HELD_REASONS[3]
     elif not voters:
-        held = "rumour-only"
+        held = HELD_REASONS[4]
     elif category == "company" and all(m.stage == "reported" for m in voters if not m.carried):
-        held = "rumour-only"
+        held = HELD_REASONS[4]
 
     sids = sorted({m.sid for members_ in groups.values() for m in members_})
     reasons = []
@@ -2535,9 +2545,13 @@ def build_story(members, ctx, previous=None, carried=()):
 
     private = []
     sources = []
+    # an outlet that counted as a group of its own toward confirmation (it credits no other outlet): with "votes", what
+    # a carried entry read back from the public copy needs to vote again (spec 4.2)
+    independent = {id(m) for key, group in groups.items() if key != "unresolved" for m in group}
     for m in everyone + sorted(carried, key=lambda c: (cluster.TIER_RANK.get(c.tier, 3), c.sid or "")):
         if m.carried:
             entry = dict(m.entry)
+            entry["independent"] = id(m) in independent
             if person_risk:
                 entry.update(_url_fields(m))
                 if not entry.get("textWithheld"):
@@ -2549,6 +2563,10 @@ def build_story(members, ctx, previous=None, carried=()):
             "tier": m.tier, "publisher": m.publisher, "kind": "news", "lane": LANE, "category": m.category,
             "stage": m.stage, "votes": bool(m.votes), "citeAs": _cite_as(m),
         }
+        source_ref = cluster.article_ref(m)
+        if source_ref:
+            entry["ref"] = source_ref
+        entry["independent"] = id(m) in independent
         if m.category == "enforcement":
             entry["outcome"] = m.outcome
         for flag in ("rumour", "priceWording", "promoWording", "priceSection"):
@@ -2659,6 +2677,7 @@ def build_story(members, ctx, previous=None, carried=()):
         "headline": {"text": title if person_risk else headline_from.title, "sourceId": headline_from.sid,
                      "publisher": headline_from.publisher, "generated": bool(person_risk)},
         "actors": actors, "actorsKnown": actors_known, "personRisk": bool(person_risk),
+        **dict(zip(("actorsVetted", "actorsCanonical"), vet.vet_actors(actors, bool(person_risk)))),
         "jurisdictions": jurisdictions, "docRef": ref,
         "dateUtc": date_utc,
         "timing": ({"stated": True, "sourceId": timing[0], "quote": timing[1]} if timing and not person_risk
@@ -2684,37 +2703,39 @@ def build_story(members, ctx, previous=None, carried=()):
 
 # ---------------------------------------------------------------- history
 
-def load_history(directory, run_date, days=14):
-    """General stories of the live radar files of the last `days` (never an offline output)."""
+def load_history(directories, run_date, days=14):
+    """General stories of the live radar files of the last `days` (never an offline output). directories: one path or a
+    list; per date the full file wins over the public copy (history_mod.history_docs). A story read from the public
+    copy has no words: its sources are known by their refs, its organisations only when its actors vetted."""
     history = {"files": [], "stories": []}
-    if not directory or not os.path.isdir(directory):
-        return history
-    for back in range(1, days + 1):
-        day = run_date - dt.timedelta(days=back)
-        path = os.path.join(directory, f"{day.isoformat()}.json")
-        try:
-            with open(path, encoding="utf-8") as fh:
-                doc = json.load(fh)
-        except (OSError, ValueError):
-            continue
-        if doc.get("mode") != "live" and not doc.get("historyEligible"):
-            continue
+    for day, name, doc in history_mod.history_docs(directories, run_date, days):
+        public = history_mod.is_public(doc)
         block = doc.get("general")
         if not isinstance(block, dict) or not str(block.get("schema") or "").startswith(GENERAL_SCHEMA):
             continue
-        history["files"].append(os.path.basename(path))
+        history["files"].append(name)
         for story in list(block.get("stories") or []) + list(block.get("singles") or []):
             if not isinstance(story, dict) or story.get("category") not in CATEGORIES:
                 continue
-            sources = [s for s in story.get("sources") or [] if isinstance(s, dict) and cluster.url_key(s)]
+            sources = []
+            for s in story.get("sources") or []:
+                if not isinstance(s, dict):
+                    continue
+                ref = cluster.article_ref(s)
+                if ref and s.get("ref") != ref:
+                    s = dict(s, ref=ref)
+                if cluster.url_key(s) or s.get("ref"):
+                    sources.append(s)
             keys = story.get("keys") or {}
             history["stories"].append({
                 "radarDate": day.isoformat(), "id": story.get("id"), "group": GROUP[story["category"]],
+                "public": public,
                 "category": story["category"], "stage": story.get("stage"), "outcome": story.get("outcome"),
                 "status": story.get("status"), "docRef": story.get("docRef"), "title": story.get("title"),
-                "orgs": frozenset(keys.get("orgs") or ()), "auth": frozenset(keys.get("authorities") or ()),
+                "orgs": frozenset(o.lower() for o in keys.get("orgs") or () if isinstance(o, str)),
+                "auth": frozenset(a.lower() if public else a for a in keys.get("authorities") or () if isinstance(a, str)),
                 "topic": frozenset(keys.get("topic") or ()), "distinct": frozenset(keys.get("distinct") or ()),
-                "urls": {cluster.url_key(s) for s in sources}, "sources": sources,
+                "urls": {k for s in sources for k in cluster.entry_keys(s)}, "sources": sources,
                 "figures": [f for f in story.get("figures") or [] if isinstance(f, dict)],
                 "firstRadarDate": story.get("firstRadarDate") or day.isoformat(),
                 "stageHistory": list(story.get("stageHistory") or []),
@@ -2731,9 +2752,11 @@ def match_previous(story, history):
 
 
 def _story_urls(story):
+    """Every key today's story's sources are known by: link keys, the key a withheld link would have, and refs."""
     urls = {cluster.url_key(s) for s in story["sources"]}
     urls |= {safety.url_ref(s["url"]) for s in story["sources"] if s.get("url") and not s.get("urlRef")}
-    return urls
+    urls |= {cluster.article_ref(s) for s in story["sources"]}
+    return urls - {None}
 
 
 def match_rank(story, prev):
@@ -2762,8 +2785,7 @@ def assign_previous(stories, history):
 
 def match_candidates(story, history):
     """Every previous entry that could be the same story (see match_previous)."""
-    keys, urls = story["keys"], {cluster.url_key(s) for s in story["sources"]}
-    urls |= {safety.url_ref(s["url"]) for s in story["sources"] if s.get("url") and not s.get("urlRef")}
+    keys, urls = story["keys"], _story_urls(story)
     orgs, auth = frozenset(keys["orgs"]), frozenset(keys["authorities"])
     topic, distinct = frozenset(keys["topic"]), frozenset(keys["distinct"])
     found = []
@@ -2772,7 +2794,12 @@ def match_candidates(story, history):
             continue
         stems = topic & prev["topic"]
         same = bool(urls & prev["urls"]) or bool(story["docRef"] and story["docRef"] == prev["docRef"])
-        if not same and orgs & prev["orgs"]:
+        if not same and prev.get("public"):
+            # a public entry has no topic words: the same category and a canonical organisation, for a story whose
+            # actors vetted (spec 4.3)
+            same = bool(story.get("actorsVetted") and prev.get("category") == story["category"]
+                        and orgs & prev["orgs"])
+        elif not same and orgs & prev["orgs"]:
             same = len(stems) >= 2
         elif not same and not orgs and not prev["orgs"]:
             same = bool(auth & prev["auth"]) and len(stems) >= 2 and bool(distinct & prev["distinct"])
@@ -2807,16 +2834,20 @@ def corrections(story, previous):
     elif category == "enforcement" and previous.get("outcome") and previous["outcome"] != story.get("outcome") and before == now:
         changes.append(f"outcome {previous['outcome']} -> {story.get('outcome')}")
         candidate = True
-    earlier = {}
-    for fig in previous.get("figures") or []:
-        earlier.setdefault((fig.get("by"), cluster.url_key(fig)), set()).add(round(float(fig.get("amount") or 0)))
+    # the same article across runs: its link key or its ref (a public file has refs only)
+    earlier = [(fig.get("by"), cluster.entry_keys(fig), round(float(fig.get("amount") or 0)))
+               for fig in previous.get("figures") or []]
     current = {}
     for fig in story["figures"]:
-        current.setdefault((fig["by"], cluster.url_key(fig)), set()).add(round(fig["amount"]))
+        group = current.setdefault((fig["by"], cluster.url_key(fig) or cluster.article_ref(fig)), [set(), set()])
+        group[0].update(cluster.entry_keys(fig))
+        group[1].add(round(fig["amount"]))
     for key in sorted(current, key=lambda k: (k[0] or "", k[1] or "")):
-        added = sorted(current[key] - earlier.get(key, current[key]))
+        keys, amounts = current[key]
+        before = {amount for by, prev_keys, amount in earlier if by == key[0] and prev_keys & keys}
+        added = sorted(amounts - before) if before else []
         if added:
-            old = ", ".join(f"{a:,}" for a in sorted(earlier[key]))
+            old = ", ".join(f"{a:,}" for a in sorted(before))
             changes.append(f"{key[0]} now states {', '.join(f'{a:,}' for a in added)} USD (previously {old} USD)")
             candidate = True
     return changes, candidate
@@ -3050,6 +3081,7 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
     ctx = {"run_date": run_date}
     candidates, held_public, held_private, withheld_text, withheld_links = [], [], [], {}, {}
     change_list, stale = [], 0
+    neutral_n = 0
     built = []
     for members in cluster_items(items):
         story, held, private = build_story(members, ctx)
@@ -3060,7 +3092,8 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         built.append((members, story, held, private))
     # history matches one to one; a carried source is never an article that is a fresh member of ANY story of this run
     assigned = assign_previous([story for _, story, held, _ in built if not held], history)
-    run_now = {m.key for m in items} | {safety.url_ref(m.url) for m in items if m.url}
+    run_now = ({m.key for m in items} | {safety.url_ref(m.url) for m in items if m.url}
+               | {cluster.article_ref(m) for m in items} - {None})
     for members, story, held, private in built:
         previous = assigned.get(id(story)) if not held else None
         # the stage of a matched entry is comparable only when the two share an article, name the same document or
@@ -3075,7 +3108,14 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
                 key = cluster.url_key(entry)
                 if key in now or (entry.get("url") and not entry.get("urlRef") and safety.url_ref(entry["url"]) in now):
                     continue
+                if entry.get("ref") and entry["ref"] in now:
+                    continue
                 entry = history_mod.rescrub(entry, lane_people, known)
+                if previous.get("public"):
+                    # the public copy keeps no wording: a carried entry votes only when it voted and was an outlet
+                    # group of its own (spec 4.2); otherwise it is listed only
+                    entry["votes"] = bool(entry.get("votes") and entry.get("independent"))
+                    entry["textMissing"] = True
                 entry["carried"] = True
                 entry.setdefault("carriedFrom", previous["radarDate"])
                 carried.append(_carried_item(entry, sources_by_id))
@@ -3083,7 +3123,8 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             story["id"] = previous["id"]
             story["followUp"] = True
             story["firstRadarDate"] = previous["firstRadarDate"]
-            story["_newOutlets"] = bool({m.key for m in members} - previous["urls"])
+            story["_newOutlets"] = any(m.key not in previous["urls"] and cluster.article_ref(m) not in previous["urls"]
+                                       for m in members)
             earlier = [h for h in previous["stageHistory"] if isinstance(h, dict)]
             # a stage change is history only for a comparable entry (see shares above)
             if shares and previous.get("stage") and previous["stage"] != story["stage"]:
@@ -3094,15 +3135,21 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         links = sorted({iid for m in members for key in (m.key, m.url, safety.url_ref(m.url or ""))
                         for iid in by_link.get(key, ())})
         story["relatedIncidentIds"] = links
-        base = "-".join(slugify(a) for a in story["actors"][:2]) if story["actors"] and not story["personRisk"] else ""
+        # one id scheme in both files (spec 2.5): the slug of the CANONICAL vetted actors, else a neutral counter per run;
+        # an earlier run's id is kept only when it is in public form for today's story
+        base = "-".join(slugify(a) for a in story["actorsCanonical"][:2]) if story.get("actorsVetted") else ""
+        slug = slugify(f"{base}-{story['category']}") if base else None
+        if story["id"] and not public_story_id(story["id"], slug):
+            story["id"] = None
         if not story["id"] and held and not base:
             # a held story with no organisation to name it by: a plain counter per run and date, numbered below (repair
             # round 4: the id was a hash of its links, which may spell the name it holds back)
             story["id"] = f"g-{story['dateUtc']}-held-?"
-        elif not story["id"]:
-            digest = hashlib.sha256("|".join(sorted(m.key or "" for m in members)).encode("utf-8")).hexdigest()[:6]
-            slug = slugify(f"{base}-{story['category']}") if base else f"{story['category']}-{digest}"
+        elif not story["id"] and base:
             story["id"] = f"g-{story['dateUtc']}-{slug}"
+        elif not story["id"]:
+            neutral_n += 1
+            story["id"] = f"{_PENDING_STORY}{neutral_n}"
         for m in list(members) + list(story.pop("_carried", ())):
             if m.url_ref and m.url and m.url != m.url_public:
                 withheld_links[m.url_ref] = m.url
@@ -3132,6 +3179,16 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         day = held_public[i]["dateUtc"]
         per_day[day] = per_day.get(day, 0) + 1
         held_public[i]["id"] = held_private[i]["id"] = f"g-{day}-held-{per_day[day]}"
+    # stories whose actors did not vet: "g-<date>-<category>-w<run date>-<n>", numbered in an order of fields with no
+    # name in them (date, category, stage, status, earliest publication, outlets)
+    pending = [s for s in candidates if s["id"].startswith(_PENDING_STORY)]
+    pending.sort(key=lambda s: (s["dateUtc"], s["category"], s["stage"], s["status"],
+                                min(iso_z(m.published) for m in s["_members"]), sorted({m.sid for m in s["_members"]})))
+    for n, story in enumerate(pending, 1):
+        new = f"g-{story['dateUtc']}-{story['category']}-w{run_date.strftime('%Y%m%d')}-{n}"
+        if story["id"] in withheld_text:
+            withheld_text[new] = withheld_text.pop(story["id"])
+        story["id"] = new
     # ids are unique within a run (the incidents' "-2", "-3" rule), for candidates and held stories together
     seen_ids = {}
     for entry in sorted(candidates + held_public, key=lambda s: (s["dateUtc"], s["id"], s.get("title") or s.get("reason") or "")):
@@ -3201,6 +3258,19 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
                # in memory only: the pipeline pops it before anything is written
                "routed": routed}
     return block, withheld_links, private
+
+
+_PENDING_STORY = "g-?w-"
+
+
+def public_story_id(story_id, slug):
+    """Is an earlier run's story id in public form for today's story: a neutral id, or the slug of today's canonical
+    vetted actors (spec 2.5)? A held counter id is local to its run and never carried."""
+    if not isinstance(story_id, str):
+        return False
+    if re.fullmatch(r"g-\d{4}-\d{2}-\d{2}-(?:" + "|".join(CATEGORIES) + r")-w\d{8}-\d+(?:-\d+)?", story_id):
+        return True
+    return bool(slug and re.fullmatch(rf"g-\d{{4}}-\d{{2}}-\d{{2}}-{re.escape(slug)}(?:-\d+)?", story_id))
 
 
 NOTE_RELATED = ("Possibly the same act as {n} other report(s) in this file ({ids}): they share too little for the radar "

@@ -34,7 +34,8 @@
       "publishedAt": "2026-11-25T09:00:00Z",
       "excerpt": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday.",
       "lane": "general",
-      "citeAs": "Example Wire article, 2026-11-25"
+      "citeAs": "Example Wire article, 2026-11-25",
+      "urlPublic": "https://news.example.com/"
     },
     {
       "id": "ledger",
@@ -46,7 +47,8 @@
       "publishedAt": "2026-11-27T09:00:00Z",
       "excerpt": "FixtureSwap agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
       "lane": "general",
-      "citeAs": "Example Ledger article, 2026-11-27"
+      "citeAs": "Example Ledger article, 2026-11-27",
+      "urlPublic": "https://ledger.example.org/"
     },
     {
       "id": "dispatch",
@@ -58,7 +60,8 @@
       "publishedAt": "2026-11-27T09:00:00Z",
       "excerpt": "Before the settlement, the authority had sought a penalty of up to $20 million from FixtureSwap, a filing shows.",
       "lane": "general",
-      "citeAs": "Example Dispatch article, 2026-11-27"
+      "citeAs": "Example Dispatch article, 2026-11-27",
+      "urlPublic": "https://dispatch.example.net/"
     }
   ],
   "facts": [
@@ -190,5 +193,6 @@
       "bound": "up to",
       "quote": "sought a penalty of up to $20 million"
     }
-  ]
+  ],
+  "schema": "zoora-security/daily-brief@2"
 }

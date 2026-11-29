@@ -13,7 +13,9 @@ import type {BriefFact, BriefIncident, BriefSource, CandidateSummary, DailyBrief
 import {isAiStory, isGeneralStory} from './types.ts';
 import type {BriefFigure} from './types.ts';
 import {slugNamesPerson, urlOrigin} from './persons.ts';
-import {incidentName, incidentTitle, sourceKeysOf, subjectKnown} from './radar.ts';
+import {citableLosses, incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
+import {publicFormOf} from './public-brief.ts';
+import {DAILY_BRIEF_SCHEMA} from './types.ts';
 import {clip, lossFigureGroups, unique, usdExact} from './util.ts';
 
 export const EXCERPT_MAX = 280;
@@ -56,7 +58,8 @@ export const indexSources = (inc: RadarIncident): SourceIndex => {
 	const used = new Set<string>();
 	const sources: BriefSource[] = [];
 	for (const s of inc.sources) {
-		const key = `${s.id} ${s.url}`;
+		// a source read from a public copy has no link: its ref tells two articles of one feed apart
+		const key = `${s.id} ${s.url || s.ref || ''}`;
 		if (ids.has(key)) continue;
 		let id = s.id;
 		for (let n = 2; used.has(id); n++) id = `${s.id}-${n}`;
@@ -87,7 +90,11 @@ export const indexSources = (inc: RadarIncident): SourceIndex => {
 			...(s.listedReport ? {listedReport: true} : {}),
 			...(s.redacted?.names ? {redactedNames: s.redacted.names} : {}),
 			...(s.referenceUrl ? {note: `${s.referenceNote ?? 'Cited by the source; not fetched.'} (${s.referenceUrl})`} : {}),
-			...(s.lane === 'general' ? {lane: 'general', citeAs: s.citeAs?.trim() || `${s.publisher?.trim() || s.id} article${s.publishedUtc ? `, ${s.publishedUtc.slice(0, 10)}` : ''}`, votes: s.votes === true} : {}),
+			...(s.lane === 'general' ? {lane: 'general', votes: s.votes === true} : {}),
+			...(s.ref ? {ref: s.ref} : {}),
+			// spec "public copy" 6.3: how every source (every lane) is listed in storyboard.sources and the description,
+			// from sources.json only: "<publisher> article, <date>" and the source's registered address
+			...(publicFormOf({feed: s.id, tracker: s.tracker || s.kind === 'structured', listedReport: s.listedReport, publishedAt: s.publishedUtc ?? null, eventDate: s.eventDate ?? null}) ?? {}),
 		});
 	}
 	const byId = new Map(sources.map((s) => [s.id, s]));
@@ -126,7 +133,7 @@ const RADAR_FIGURES_NOTE = /^Sources state different figures(?: \(\d+ distinct\)
 /** The radar's notes, with its count of different figures replaced by the brief's own count (one function, so the packet never contradicts itself). */
 export const radarNotes = (inc: RadarIncident): string[] => {
 	const notes = (inc.notes ?? []).filter((n) => !RADAR_FIGURES_NOTE.test(n));
-	const groups = lossFigureGroups(inc.reportedLosses).length;
+	const groups = lossFigureGroups(citableLosses(inc)).length;
 	if (groups > 1) notes.push(`Sources state different figures (${groups} distinct). Quote each with its source; never average.`);
 	return notes;
 };
@@ -140,10 +147,10 @@ export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: 
 		text: `No individual's name, handle, likeness or hint (suspects, victims, founders, investigators).${redacted || named ? ` The radar redacted ${redacted || 'some'} name(s) as "[named person]"; never fill them in or describe who they are.` : ''} Organisations, protocols and agencies are fine; an official only when a cited law-enforcement or regulator release names them.`,
 	});
 	// one figure only when the quotes differ by their own stated rounding ($10,393,057 and $10.39 million): util.ts figureGroups
-	const figures = lossFigureGroups(inc.reportedLosses);
+	const figures = lossFigureGroups(citableLosses(inc));
 	if (figures.length > 1) {
 		// every figure, each with its source
-		const list = inc.reportedLosses
+		const list = citableLosses(inc)
 			.map((l) => {
 				const sid = idx.idFor(l.by, l.url);
 				return `${(sid && idx.byId.get(sid)?.publisher) || l.by} ${l.quote}`;
@@ -152,7 +159,8 @@ export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: 
 		out.push({rule: 'figures', text: `Sources state ${figures.length} different loss figures (${list.join('; ')}). Say each with its source; never average, merge or pick a "real" one.`});
 	} else out.push({rule: 'figures', text: 'Every loss figure is "reported by" or "according to" its source, word for word or with an honest "about".'});
 	for (const s of idx.sources.filter((x) => x.hedge))
-		out.push({rule: 'hedge', text: `${s.publisher} hedges ("${s.hedge}") in "${clip(s.title, 90)}": repeat it only attributed and with the hedge, or leave it out. Never state it as fact.`});
+		// a source carried from a public copy has no words: its hedge is a flag, never a quote
+		out.push({rule: 'hedge', text: (s as {textMissing?: boolean}).textMissing || !String(s.title ?? '').trim() ? `${s.publisher} reported it as unconfirmed (its words are not stored): repeat it only attributed and as unconfirmed, or leave it out. Never state it as fact.` : `${s.publisher} hedges ("${s.hedge}") in "${clip(s.title, 90)}": repeat it only attributed and with the hedge, or leave it out. Never state it as fact.`});
 	// a mechanism no source states as fact: the radar read the full text (not just the 280-character excerpt)
 	if (inc.mechanismStatus === 'suspected' || inc.mechanismStatus === 'unknown') {
 		const note = inc.mechanismNote;
@@ -273,7 +281,7 @@ export type BriefInput = {
 	dateSlug: string;
 	now: string;
 	channel: ChannelConfig;
-	radar: {file: RadarFile; path: string; sha256: string};
+	radar: {file: RadarFile; path: string; sha256: string; publicPath?: string | null};
 	selection: Selection;
 	opportunities: OppResult[];
 	history: DailyBrief['history'];
@@ -294,7 +302,8 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 	const entities = new Set<string>(b.otherProtocols.filter((p) => p && p !== inc.protocol && p !== 'Unknown subject' && !(g?.actors ?? []).includes(p)));
 	const opps: Opportunity[] = [];
 	for (const r of b.opportunities) {
-		for (const s of r.sources) if (!sources.some((x) => x.id === s.id)) sources.push(s);
+		// an analysis' sources (the 30-day tracker list, earlier radar days) get the same public form (spec 6.3)
+		for (const s of r.sources) if (!sources.some((x) => x.id === s.id)) sources.push({...s, ...(publicFormOf(s) ?? {})});
 		for (const f of r.facts) if (!facts.some((x) => x.id === f.id)) facts.push(f);
 		for (const i of r.incidents) if (!incidents.some((x) => x.id === i.id)) incidents.push(i);
 		for (const e of r.entities) if (e !== inc.protocol) entities.add(e);
@@ -308,7 +317,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 	if (b.selection.picked && !primary.eligible) notes.push(`Picked by hand although: ${primary.reasons.join('; ')}.`);
 	return {
 		version: 1,
-		schema: 'zoora-security/daily-brief@1',
+		schema: DAILY_BRIEF_SCHEMA,
 		channel: 'zoora-security',
 		slug: b.dateSlug,
 		date: b.date,
@@ -318,8 +327,13 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 		incident: {
 			id: inc.id,
 			title: incidentTitle(inc),
-			// the matching key for coverage and corrections (radar ids and names); shown only through incidentName
-			protocol: subjectKnown(inc) ? inc.protocol : incidentName(inc),
+			// the matching key for coverage and corrections (radar ids and names); shown only through incidentName. A vetted
+			// subject is its canonical spelling (spec section 3), and only that string ever reaches the public brief
+			protocol: subjectKnown(inc) ? subjectOf(inc) : incidentName(inc),
+			subject: subjectKnown(inc) ? subjectOf(inc) : null,
+			...(subjectKnown(inc) ? {subjectBasis: inc.subjectBasis === 'record' ? ('record' as const) : ('allowlist' as const)} : {}),
+			// every lane: what a later day matches the episode by (name-free refs; spec 5.2)
+			sourceKeys: sourceKeysOf(inc),
 			type: inc.type,
 			dateUtc: inc.dateUtc,
 			chains: inc.chains,
@@ -341,7 +355,6 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 				? {
 						general: {category: g.category, categoryLabel: g.categoryLabel, stage: g.stage, stageLabel: g.stageLabel, stageClass: g.stageClass, stageNote: g.stageNote, outcome: g.outcome, actors: g.actors, reach: g.reach?.reason ?? null, timingStated: g.timingStated, relatedIncidentIds: g.relatedIncidentIds, relatedIds: g.relatedIds},
 						docRef: g.docRef,
-						sourceKeys: sourceKeysOf(inc),
 					}
 				: {}),
 		},
@@ -350,7 +363,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 		incidents,
 		sources,
 		facts,
-		reportedLosses: inc.reportedLosses.map((l) => {
+		reportedLosses: citableLosses(inc).map((l) => {
 			const sid = idx.idFor(l.by, l.url) ?? l.by;
 			return {sourceId: sid, publisher: idx.byId.get(sid)?.publisher ?? l.by, amountUsd: l.amountUsd, quote: l.quote, tier: l.tier};
 		}),
@@ -360,7 +373,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 		mustNotSay: mustNotSayFor(inc, idx, developing, b.groupWords),
 		alternates: b.selection.alternates,
 		selection: {policy: b.selection.policy, primary, considered: b.selection.considered, ...(b.selection.picked ? {picked: b.selection.picked} : {})},
-		radar: {path: b.radar.path, sha256: b.radar.sha256, runDate: b.radar.file.runDate, generatedUtc: b.radar.file.generatedUtc, mode: b.radar.file.mode},
+		radar: {path: b.radar.path, sha256: b.radar.sha256, runDate: b.radar.file.runDate, generatedUtc: b.radar.file.generatedUtc, mode: b.radar.file.mode, ...(b.radar.publicPath ? {publicPath: b.radar.publicPath} : {})},
 		history: b.history,
 		rules: ACCURACY_RULES,
 		notes,

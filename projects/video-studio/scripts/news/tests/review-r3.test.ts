@@ -29,7 +29,7 @@ const findings = (edit: Edit) => {
 };
 const codes = (edit: Edit, rule: string) => findings(edit).filter((f) => f.rule === rule).map((f) => f.code.replace(/^R\d+\./, ''));
 const ai: Edit = (_sb, brief) => {
-	brief.incident = {id: 'inc-fixtureswap', lane: 'ai', type: 'prompt-injection'};
+	brief.incident = {id: '2026-11-23-fixtureswap', lane: 'ai', type: 'prompt-injection'};
 };
 const s05 = (narration: string): Edit => (sb) => {
 	sb.scenes.find((s: {id: string}) => s.id === 's05').narration = narration;
@@ -53,7 +53,9 @@ describe('R4: source titles and links name no one (privacy-news-gate-source-titl
 			const titleOnly = codes((sb) => {
 				sb.sources[0].title = title;
 			}, 'R4');
-			assert.ok(titleOnly.some((c) => c.startsWith('source-')), `title: ${titleOnly.join(', ')}`);
+			// the public form (R4 source-public-form, spec "public copy" 6.4) refuses any headline; the name check must fire on its own
+			assert.ok(titleOnly.includes('source-public-form'), `title: ${titleOnly.join(', ')}`);
+			assert.ok(titleOnly.some((c) => c.startsWith('source-') && c !== 'source-public-form'), `title: ${titleOnly.join(', ')}`);
 			const linkOnly = codes((sb, brief) => {
 				sb.sources[0].url = url;
 				brief.sources.find((s: {id: string}) => s.id === sb.sources[0].id).url = url;
@@ -61,13 +63,12 @@ describe('R4: source titles and links name no one (privacy-news-gate-source-titl
 			assert.ok(linkOnly.includes('url-name'), `link: ${linkOnly.join(', ')}`);
 		});
 	}
-	test('ordinary titles and links pass', () => {
-		assert.deepEqual(
-			codes((sb) => {
-				sb.sources[0].title = 'ElevenLabs Voice Clones Used In $40,000 Family Emergency Scam (SecurityWeek)';
-			}, 'R4'),
-			[],
-		);
+	test('ordinary titles pass the name checks (the public form still refuses any headline)', () => {
+		const got = codes((sb) => {
+			sb.sources[0].title = 'ElevenLabs Voice Clones Used In $40,000 Family Emergency Scam (SecurityWeek)';
+		}, 'R4');
+		assert.deepEqual(got.filter((c) => c !== 'source-public-form'), []);
+		assert.deepEqual(got, ['source-public-form']);
 	});
 });
 
@@ -139,14 +140,15 @@ describe('a radar file read directly never allowlists a subject that may be a pe
 	test('personRisk, an unknown AI subject and a role word with a name stay out of the entities', () => {
 		const radar = {
 			schema: 'zoora-security/radar@1',
-			top: [inc('2026-11-23-moonwell', 'Moonwell'), inc('2026-11-23-trader-kruw', 'Trader Kruw'), inc('2026-11-23-kruw', 'Kruw', {personRisk: true}), inc('2026-11-23-sora', 'Sora', {lane: 'ai', subjectKnown: false}), inc('2026-11-23-acme', 'Acme Lend')],
+			// spec "public copy" section 3: only VETTED names are ever allowlisted (subjectVetted), in every lane
+			top: [inc('2026-11-23-moonwell', 'Moonwell', {subjectVetted: true, subjectCanonical: 'Moonwell'}), inc('2026-11-23-trader-kruw', 'Trader Kruw', {subjectVetted: true}), inc('2026-11-23-kruw', 'Kruw', {personRisk: true, subjectVetted: true}), inc('2026-11-23-sora', 'Sora', {lane: 'ai', subjectKnown: false}), inc('2026-11-23-acme', 'Acme Lend', {subjectVetted: true, subjectCanonical: 'Acme Lend'}), inc('2026-11-23-zentrix', 'Zentrix Lend')],
 			alsoSeen: [],
 		};
 		const problems: BriefProblem[] = [];
 		const brief = briefFromRadar(radar, '2026-11-23-moonwell', problems) as {entities: Array<{name: string}>; incidents: Array<{nameKnown?: boolean}>};
 		const names = brief.entities.map((e) => e.name);
 		assert.ok(names.includes('Acme Lend'), names.join(', '));
-		for (const n of ['Trader Kruw', 'Kruw', 'Sora']) assert.ok(!names.includes(n), `${n}: ${names.join(', ')}`);
+		for (const n of ['Trader Kruw', 'Kruw', 'Sora', 'Zentrix Lend']) assert.ok(!names.includes(n), `${n}: ${names.join(', ')}`);
 		assert.equal(brief.incidents[0]?.nameKnown, undefined);
 		const picked = briefFromRadar(radar, '2026-11-23-kruw', []) as {incidents: Array<{nameKnown?: boolean}>};
 		assert.equal(picked.incidents[0]?.nameKnown, false);

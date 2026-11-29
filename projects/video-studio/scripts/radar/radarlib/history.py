@@ -5,45 +5,162 @@ import json
 import os
 
 from . import classify, safety
-from .cluster import ROUNDUP_RE, Carried, _org_name_ok, aliases_for, lanes_compatible, names_match, statement_by, url_key
+from .cluster import (
+    ROUNDUP_RE, Carried, _org_name_ok, aliases_for, article_ref, entry_keys, keys_known, lanes_compatible, names_match,
+    record_ref, ref_identity, ref_in, ref_seen, refs_equal, statement_by, url_key,
+)
 
 
-def load_history(directory, run_date, days=14):
-    history = {"files": [], "incidents": [], "seenKeys": set()}
-    if not directory or not os.path.isdir(directory):
-        return history
+PUBLIC_SCHEMA = "zoora-security/radar-public@1"
+# what a correction line is about (the prefix of each change string): the public copy keeps the kinds only
+CHANGE_KINDS = ("status", "type", "figure-new", "figure-changed")
+PUBLIC_STATUS_NOTE = "status compared on public history"
+
+
+def history_dirs(directories):
+    """A list of directories from None, one path or a list (spec 4.1: --history-dir is repeatable)."""
+    if not directories:
+        return []
+    if isinstance(directories, (str, bytes, os.PathLike)):
+        return [directories]
+    return [d for d in directories if d]
+
+
+def is_public(doc):
+    return isinstance(doc, dict) and str(doc.get("schema") or "").startswith(PUBLIC_SCHEMA)
+
+
+def history_docs(directories, run_date, days=14):
+    """[(day, file name, doc)] of the eligible radar files of the `days` before run_date (never an offline output),
+    newest first. Per date the first directory with a readable eligible FULL file wins, else the first public one, so a
+    machine with the full files reads them and a fresh clone reads the public copy."""
+    dirs = history_dirs(directories)
+    out = []
     for back in range(1, days + 1):
         day = run_date - dt.timedelta(days=back)
-        path = os.path.join(directory, f"{day.isoformat()}.json")
-        try:
-            with open(path, encoding="utf-8") as fh:
-                doc = json.load(fh)
-        except (OSError, ValueError):
+        found = []
+        for directory in dirs:
+            if not os.path.isdir(directory):
+                continue
+            path = os.path.join(directory, f"{day.isoformat()}.json")
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    doc = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict) or (doc.get("mode") != "live" and not doc.get("historyEligible")):
+                continue
+            found.append((is_public(doc), len(found), os.path.basename(path), doc))
+        if found:
+            _public, _order, name, doc = min(found, key=lambda f: (f[0], f[1]))
+            out.append((day, name, doc))
+    return out
+
+
+def loss_key(entry):
+    """The identity of a figure across runs: who states it and in which article or record (a record without its
+    amount, so a changed figure of one record reads as a change, not as a new record)."""
+    return ref_identity(article_ref(entry)) or url_key(entry)
+
+
+def loss_keys(entry):
+    """Every key a figure's article is known by: its ref without the amount and its link key."""
+    return {k for k in (ref_identity(article_ref(entry)), url_key(entry)) if k}
+
+
+def _with_refs(inc):
+    """The incident's sources and losses, each with its ref (an older full file has none: computed from its fields; a
+    loss takes the ref of the source entry with its link, with its own amount for a record)."""
+    # an older full file's record entry has no amount: its own loss entry (same link) gives it, so the ref states
+    # the amount ("$na" never makes two incidents one: cluster.refs_equal)
+    loss_by_key = {}
+    for e in inc.get("reportedLosses", []):
+        if isinstance(e, dict) and url_key(e) and isinstance(e.get("amountUsd"), (int, float)):
+            loss_by_key.setdefault(url_key(e), e["amountUsd"])
+    sources = []
+    for s in inc.get("sources", []):
+        if not isinstance(s, dict):
             continue
-        if doc.get("mode") != "live" and not doc.get("historyEligible"):
+        ref = article_ref(s)
+        if ref and ref.endswith("$na") and not s.get("ref") and s.get("kind") == "structured" \
+                and loss_by_key.get(url_key(s)) is not None:
+            ref = record_ref(s.get("id"), s.get("eventDate"), loss_by_key[url_key(s)]) or ref
+        s = dict(s, ref=ref) if ref and s.get("ref") != ref else s
+        if url_key(s) or s.get("ref"):
+            sources.append(s)
+    by_key = {url_key(s): s for s in sources if url_key(s)}
+    losses = []
+    for e in inc.get("reportedLosses", []):
+        if not isinstance(e, dict):
             continue
-        history["files"].append(os.path.basename(path))
-        history["seenKeys"].update(doc.get("seenRecordKeys", []))
+        if not e.get("ref"):
+            src = by_key.get(url_key(e))
+            if src is not None and src.get("kind") == "structured":
+                ref = record_ref(src.get("id"), src.get("eventDate"), e.get("amountUsd"))
+            else:
+                ref = src.get("ref") if src is not None else None
+            if ref:
+                e = dict(e, ref=ref)
+        if url_key(e) or e.get("ref"):
+            losses.append(e)
+    return sources, losses
+
+
+def load_history(directories, run_date, days=14):
+    """Earlier live radar runs (full files, or the public copy where only it exists): incidents with their name-free
+    refs, and the records already seen. directories: one path or a list."""
+    history = {"files": [], "incidents": [], "seenKeys": set(), "seenRefs": set()}
+    for day, name, doc in history_docs(directories, run_date, days):
+        public = is_public(doc)
+        history["files"].append(name)
+        history["seenKeys"].update(k for k in doc.get("seenRecordKeys", []) if isinstance(k, str))
+        history["seenRefs"].update(k for k in doc.get("seenRecordRefs", []) if isinstance(k, str))
         for group, top in (("top", True), ("alsoSeen", False)):
             for inc in doc.get(group, []):
+                if not isinstance(inc, dict):
+                    continue
+                protocol = inc.get("subject") if public else inc.get("protocol")
+                sources, losses = _with_refs(inc)
                 history["incidents"].append({
                     "radarDate": day.isoformat(),
                     "top": top,
+                    "public": public,
                     "id": inc.get("id"),
-                    "protocol": inc.get("protocol"),
-                    "aliases": aliases_for(inc.get("protocol") or ""),
+                    "protocol": protocol,
+                    "aliases": aliases_for(protocol or ""),
                     # radar files from before the AI lane carry no lane: they held crypto incidents only
                     "lane": inc.get("lane") or "crypto",
                     "dateUtc": inc.get("dateUtc"),
                     "firstSeenUtc": inc.get("firstSeenUtc"),
                     "status": inc.get("status"),
                     "type": inc.get("type"),
-                    "losses": {(e.get("by"), url_key(e), round(float(e.get("amountUsd") or 0))) for e in inc.get("reportedLosses", [])},
-                    "urls": {url_key(s) for s in inc.get("sources", []) if isinstance(s, dict)},
-                    "sources": [s for s in inc.get("sources", []) if isinstance(s, dict) and url_key(s)],
-                    "lossEntries": [e for e in inc.get("reportedLosses", []) if isinstance(e, dict) and url_key(e)],
+                    "losses": {(e.get("by"), loss_key(e), round(float(e.get("amountUsd") or 0))) for e in losses},
+                    # each figure with every key its article is known by (its ref and its link key)
+                    "lossKeys": [(e.get("by"), frozenset(loss_keys(e)), round(float(e.get("amountUsd") or 0)))
+                                 for e in losses],
+                    # every key a source is known by across runs: its ref and, in a full file, its link key
+                    "urls": {k for s in sources for k in entry_keys(s)},
+                    "refs": {s["ref"] for s in sources if s.get("ref")},
+                    "sources": sources,
+                    "lossEntries": losses,
                 })
     return history
+
+
+def _public_relay_drop(incident, previous):
+    """Spec 4.2: the earlier entry came from a public file and today's status is lower only because carried entries
+    that relayed an origin no longer vote (the public copy cannot tell their origins apart). No status change is
+    reported; the full file notes it."""
+    if not previous.get("public") or not (previous.get("status") == "confirmed" and incident["status"] == "developing"):
+        return False
+    if "walks the report back" in (incident.get("statusReason") or ""):
+        return False
+    if not any(s.get("carried") and s.get("textMissing") and s.get("vote") == "relays-origin"
+               for s in incident.get("sources", [])):
+        return False
+    if PUBLIC_STATUS_NOTE not in incident.setdefault("notes", []):
+        incident["notes"].append(PUBLIC_STATUS_NOTE)
+    return True
 
 
 def type_family(kind):
@@ -70,19 +187,51 @@ def match_previous(incident, history):
     if not when:
         return None
     date = dt.date.fromisoformat(when)
+    refs = {article_ref(s) for s in incident.get("sources", [])} - {None}
     best = None
     for prev in history["incidents"]:
         try:
             prev_date = dt.date.fromisoformat(prev["dateUtc"] or prev.get("firstSeenUtc") or "")
         except (TypeError, ValueError):
             continue
-        if abs((prev_date - date).days) > 3 or not names_match(aliases, prev["aliases"]):
+        if abs((prev_date - date).days) > 3:
+            continue
+        # the same name, a shared article or record (ref), or, for an earlier entry whose name the public copy
+        # withheld, the fallback key (spec 4.3)
+        named = bool(prev["aliases"]) and names_match(aliases, prev["aliases"])
+        shared = any(ref_in(ref, prev.get("refs", ())) for ref in refs)
+        if not (named or shared or (not prev["aliases"] and fallback_match(incident, prev))):
             continue
         if not lanes_compatible(incident.get("lane"), prev.get("lane")) or not families_compatible(incident.get("type"), prev.get("type")):
             continue
         if best is None or (prev["radarDate"], prev["top"]) > (best["radarDate"], best["top"]):
             best = prev
     return best
+
+
+def _amounts(x):
+    rows = x.get("reportedLosses")
+    if rows is None:
+        rows = x.get("lossEntries")
+    found = [float(e.get("amountUsd") or 0) for e in rows or () if isinstance(e, dict)]
+    if not found and x.get("losses"):
+        found = [float(a) for _, _, a in x["losses"]]
+    return [a for a in found if a > 0]
+
+
+def fallback_match(a, b):
+    """The name-free key of spec 4.3 for an incident whose name the public copy withheld and that shares no ref: the
+    same lane, compatible type families, dateUtc within 1 day, and a reported loss within 5% on both sides (from any
+    source). Used only when no ref matches and one side has no name."""
+    if not lanes_compatible(a.get("lane"), b.get("lane")) or not families_compatible(a.get("type"), b.get("type")):
+        return False
+    try:
+        da, db = dt.date.fromisoformat(a.get("dateUtc") or ""), dt.date.fromisoformat(b.get("dateUtc") or "")
+    except (TypeError, ValueError):
+        return False
+    if abs((da - db).days) > 1:
+        return False
+    return any(abs(x - y) <= 0.05 * max(x, y) for x in _amounts(a) for y in _amounts(b))
 
 
 def _withhold(entry, names, field="url"):
@@ -123,10 +272,15 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
     if not previous:
         return []
     now = {url_key(s) for s in incident["sources"]}
+    now_refs = {article_ref(s) for s in incident["sources"]} - {None}
     own = aliases_for(incident.get("protocol") or "")
+    if previous.get("public"):
+        return _public_carried(previous, incident, now_refs, own)
     out = []
     for s in previous.get("sources", []):
         key = url_key(s)
+        if s.get("ref") and ref_seen(s["ref"], now_refs):
+            continue  # the same article or record is in today's feeds
         if s.get("roundup") or ROUNDUP_RE.search(s.get("url") or "") or ROUNDUP_RE.search(s.get("title") or ""):
             continue  # a newsletter or a recap is never an incident's source, today or carried (2026-11-29)
         if key in now or (s.get("url") and not s.get("urlRef") and safety.url_ref(s["url"]) in now):
@@ -145,7 +299,8 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
         statement = statement_by(s.get("title") or "", s.get("excerpt") or "", publisher, people, known, own)
         losses = []
         for e in previous.get("lossEntries", []):
-            if url_key(e) != key:
+            if url_key(e) != key and not (s.get("ref") and e.get("by") == s.get("id")
+                                          and ref_identity(e.get("ref")) == ref_identity(s["ref"])):
                 continue
             if people is not None:
                 e = _withhold(dict(e, quote=safety.sanitize(e.get("quote") or "", known, people)[0]), set(people.tokens))
@@ -157,6 +312,45 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
     return out
 
 
+# a public file's source entry carries no text: its vote says how it counted (spec 4.2). A public carry never confirms
+# what the full carry would not: "relays-origin" and "none" are listed but never vote.
+def _public_carried(previous, incident, now_refs, own):
+    out = []
+    for s in previous.get("sources", []):
+        ref = s.get("ref")
+        vote = s.get("vote")
+        if not ref or ref_seen(ref, now_refs) or vote == "roundup" or s.get("roundup"):
+            continue
+        entry = dict(s)
+        entry["carried"] = True
+        entry["textMissing"] = True
+        entry.setdefault("carriedFrom", previous.get("radarDate"))
+        entry.setdefault("lane", previous.get("lane") or "crypto")
+        tier = s.get("tier")
+        hedge, tracker, listed, statement, novote = None, bool(s.get("tracker")), bool(s.get("listedReport")), None, False
+        if vote == "primary":
+            tier, tracker = "A", False
+        elif vote == "own-statement":
+            statement = sorted(own)[0] if own else None
+            novote = statement is None
+        elif vote == "own-reporting":
+            pass
+        elif vote == "tracker":
+            tracker = True
+        elif vote == "hedged":
+            hedge = "hedged"
+        elif vote == "listed":
+            listed = True
+        else:   # relays-origin, retraction, none, missing: listed, never a vote
+            novote = True
+        losses = [dict(e, quote=None, textMissing=True, carried=True) for e in previous.get("lossEntries", [])
+                  if e.get("by") == s.get("id") and ref_identity(e.get("ref")) == ref_identity(ref)]
+        out.append(Carried(sid=s.get("id"), url=ref, tier=tier, publisher=s.get("publisher") or s.get("id"),
+                           hedge=hedge, tracker=tracker, origin=None, retraction=False, roundup=False, entry=entry,
+                           losses=losses, listed=listed, statement=statement, novote=novote))
+    return out
+
+
 def corrections(incident, previous):
     """Changes since the previous radar run (candidates for a pinned correction). A status change counts only when it
     survives the carried-over sources (a feed rotating is not a change); a figure change only when the SAME source
@@ -164,27 +358,30 @@ def corrections(incident, previous):
     if not previous:
         return []
     changes = []
-    if previous["status"] != incident["status"]:
+    if previous["status"] != incident["status"] and not _public_relay_drop(incident, previous):
         changes.append(f"status {previous['status']} -> {incident['status']}")
     if previous["type"] != incident["type"]:
         changes.append(f"type {previous['type']} -> {incident['type']}")
-    before = {}
-    known = set()
-    for by, url, amount in previous["losses"]:
-        before.setdefault((by, url), set()).add(amount)
-        known.add(amount)
+    rows = previous.get("lossKeys")
+    if rows is None:
+        rows = [(by, frozenset({key}), amount) for by, key, amount in previous["losses"]]
+    known = {amount for _, _, amount in rows}
     now = {}
     for entry in incident["reportedLosses"]:
-        now.setdefault((entry["by"], url_key(entry)), set()).add(round(entry["amountUsd"]))
+        group = now.setdefault((entry["by"], loss_key(entry)), [set(), set()])
+        group[0].update(loss_keys(entry))
+        group[1].add(round(entry["amountUsd"]))
     for key in sorted(now, key=lambda k: (k[0] or "", k[1] or "")):
-        if key not in before:
+        keys, amounts = now[key]
+        before = {amount for by, prev_keys, amount in rows if by == key[0] and prev_keys & keys}
+        if not before:
             # a new article: only a figure nobody stated before is worth a look
-            fresh = sorted(a for a in now[key] if not any(abs(a - k) <= 0.05 * max(a, k) for k in known))
+            fresh = sorted(a for a in amounts if not any(abs(a - k) <= 0.05 * max(a, k) for k in known))
             if fresh:
                 changes.append(f"new figure from {key[0]}: {', '.join(f'{a:,}' for a in fresh)} USD")
             continue
-        added = sorted(now[key] - before[key])
+        added = sorted(amounts - before)
         if added:
-            old = ", ".join(f"{a:,}" for a in sorted(before[key]))
+            old = ", ".join(f"{a:,}" for a in sorted(before))
             changes.append(f"{key[0]} now states {', '.join(f'{a:,}' for a in added)} USD (previously {old} USD)")
     return changes

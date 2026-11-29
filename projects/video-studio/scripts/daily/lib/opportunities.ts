@@ -8,7 +8,7 @@ import type {RadarHistory, TrackerData, TrackerRow} from './history.ts';
 import {defillamaKey} from './history.ts';
 import type {BriefFact, BriefIncident, BriefSource, Opportunity, RadarIncident} from './types.ts';
 import {sameIncident} from './match.ts';
-import {incidentName, subjectKnown} from './radar.ts';
+import {citableLosses, incidentName, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
 import {addDays, daysBetween, shortDate, unique, usdExact} from './util.ts';
 
 export type OppResult = {opp: Opportunity; sources: BriefSource[]; facts: BriefFact[]; entities: string[]; incidents: BriefIncident[]};
@@ -156,7 +156,7 @@ export const trackerComparison = (inc: RadarIncident, tracker: TrackerData, win:
 		`Read the DefiLlama /hacks rows the radar cached at ${tracker.fetchedUtc} (source "${TRACKER_SOURCE_ID}" in brief.json, facts t1..t${rows.length}).`,
 		`Kept the ${inWindow.length} rows dated ${win.from} to ${win.to}${inside ? '' : `, plus this incident's own row (${self.date})`}.`,
 		self.amountUsd ? `Ranked the ${withLoss.length} rows with a stated loss by DefiLlama's own figure (one source, no averaging); this incident is number ${numbers.rankByDefiLlamaFigure}.` : 'This incident has no DefiLlama loss figure, so it is not ranked.',
-		self.classification ? `Counted rows whose classification is "${self.classification}": ${sameClass.length}.` : '',
+		self.classification ? `Counted rows whose DefiLlama classification is ${label(self.classification)}: ${sameClass.length}.` : '',
 		change && prevSameClass ? `Counted rows dated ${prevFrom} to ${prevTo} (the ${PREVIOUS_DAYS} days before) with the same classification: ${prevSameClass.length}.` : '',
 		technique && sameTech.length >= MIN_PATTERN ? `Counted rows whose technique is "${technique}": ${sameTech.length}.` : '',
 	]
@@ -177,8 +177,8 @@ export const trackerComparison = (inc: RadarIncident, tracker: TrackerData, win:
 			factIds,
 			numbers,
 			why: strong
-				? `DefiLlama lists ${pool.length} incident(s) in the window${inside ? ', this one included' : ', plus this one'}. Not obvious from the headline: ${notable.join('; ')}. It is still the daily template, so it never qualifies a Short on its own.`
-				: `DefiLlama lists ${pool.length} incident(s) in the window${inside ? ', this one included' : ', plus this one'}, but the comparison shows nothing a viewer would not expect (no technique shared by ${MIN_PATTERN} or more, no doubling against the ${PREVIOUS_DAYS} days before, no unstated top-3 rank). It can only support another analysis.`,
+				? `DefiLlama lists ${inWindow.length} incident(s) in the window${inside ? ', this one included' : ', plus this one'}. Not obvious from the headline: ${notable.join('; ')}. It is still the daily template, so it never qualifies a Short on its own.`
+				: `DefiLlama lists ${inWindow.length} incident(s) in the window${inside ? ', this one included' : ', plus this one'}, but the comparison shows nothing a viewer would not expect (no technique shared by ${MIN_PATTERN} or more, no doubling against the ${PREVIOUS_DAYS} days before, no unstated top-3 rank). It can only support another analysis.`,
 		},
 		sources: [source],
 		facts,
@@ -210,7 +210,9 @@ export const radarComparison = (inc: RadarIncident, hist: RadarHistory, minFiles
 	if (hist.files.length < minFiles)
 		return {opp: {...base, why: `The radar has ${hist.files.length} live daily file(s) from ${hist.from} to ${hist.to}; this comparison needs at least ${minFiles} (history builds up with every live run).`}, sources: [], facts: [], entities: [], incidents: []};
 	// the same story can carry another id on another day (match.ts): never count it, or a story twice
-	const ref = (x: RadarIncident) => ({id: x.id, protocol: x.protocol, date: x.dateUtc || null});
+	// review round 1: a withheld incident read from a public copy has no name; it is told apart by its name-free refs,
+	// lane, type and figures (as radarMatch does), or every day's neutral id would count once more
+	const ref = (x: RadarIncident) => ({id: x.id, protocol: subjectKnown(x) ? subjectOf(x) : null, date: x.dateUtc || x.firstSeenUtc || null, lane: x.lane ?? null, type: x.type ?? null, sourceKeys: sourceKeysOf(x), amounts: x.reportedLosses.map((l) => l.amountUsd)});
 	const same: RadarIncident[] = [];
 	for (const x of [...hist.incidents.values()].map((v) => v.incident))
 		if (x.type === inc.type && !sameIncident(ref(x), ref(inc)) && !same.some((y) => sameIncident(ref(x), ref(y)))) same.push(x);
@@ -234,19 +236,28 @@ export const radarComparison = (inc: RadarIncident, hist: RadarHistory, minFiles
 		cited.push(name);
 		if (subjectKnown(x)) allowed.push(name);
 	});
-	const n = cited.length + 1;
+	// spec "public copy" 5.2: every earlier incident of the type counts, also one read from a public copy (no text); only
+	// those with a stored fact (full files) are cited, and only vetted subjects are named
+	const uncited = Math.max(0, same.length - cited.length);
+	const n = same.length + 1;
+	// incidents read from public copies cannot always be told apart (no name, and no shared article or figure): the
+	// count is then an upper bound, and says so
+	const upTo = same.some((x) => x.textMissing === true) ? 'up to ' : '';
+	const byName = allowed.length + (subjectKnown(inc) ? 1 : 0);
 	const label = inc.type.replace(/-/g, ' ');
 	const detail =
 		n === 1
 			? `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, ${incidentName(inc)} is the only ${label} incident our radar logged.`
-			: `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${n} ${label} incidents: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > 4 ? ' and others' : ''}.`;
+			: uncited
+				? `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${upTo}${n} ${label} incidents (${byName} of them listed by name)${cited.length ? `: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > cited.length + 1 ? ' and others' : ''}` : ''}.`
+				: `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${n} ${label} incidents: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > 4 ? ' and others' : ''}.`;
 	return {
 		opp: {
 			...base,
 			strength: n >= 3 ? 'strong' : 'supporting',
 			available: true,
 			detail,
-			method: `Read the radar's live daily files for ${hist.from} to ${hist.to} (${hist.files.length} files), took the union of their shortlisted incidents (top and also-seen) and counted those the radar typed "${inc.type}" (${n}). Each counted incident is cited by its own classification fact (facts h1..h${facts.length}). The radar shortlists about 11 incidents a day, so this counts what the radar surfaced, not every incident.`,
+			method: `Read the radar's live daily files for ${hist.from} to ${hist.to} (${hist.files.length} files${hist.files.some((f) => f.public) ? `, ${hist.files.filter((f) => f.public).length} of them public copies with no source text` : ''}), took the union of their shortlisted incidents (top and also-seen) and counted those the radar typed "${inc.type}" (${n}). ${uncited ? `${cited.length} of them are cited by their own classification fact (facts h1..h${facts.length}); the other ${uncited} come from public copies, which keep the type, date and outlets but no text.` : `Each counted incident is cited by its own classification fact (facts h1..h${facts.length}).`} The radar shortlists about 11 incidents a day, so this counts what the radar surfaced, not every incident.`,
 			sourceIds: sources.map((s) => s.id),
 			factIds: facts.map((f) => f.id),
 			numbers: {incidents: n, radarFiles: hist.files.length},
@@ -266,7 +277,7 @@ export const figuresComparison = (inc: RadarIncident, sourceIdFor: (feed: string
 	const base: Opportunity = {id: 'figures', kind: 'comparison', basis: 'source', strength: 'supporting', template: true, available: false, title: 'Rekt Meter: what each source reports', detail: null, method: null, sourceIds: [], factIds: [], why: ''};
 	// publisher -> its figures (at most 2), each with the source id and the words its excerpt uses
 	const seen = new Map<string, Array<{id: string; quote: string; amount: number; tracker: boolean}>>();
-	for (const l of inc.reportedLosses.filter((x) => x.tier !== 'C')) {
+	for (const l of citableLosses(inc).filter((x) => x.tier !== 'C')) {
 		const id = sourceIdFor(l.by, l.url);
 		if (!id) continue;
 		const pub = publisherOf(id);
@@ -361,7 +372,8 @@ export const generalPattern = (inc: RadarIncident, hist: RadarHistory, minFiles 
 		facts.push({id: `h${i + 1}`, text: `${x.title} (${x.dateUtc}): ${src.publisher ?? src.id} reports "${fact.quote}"`, sourceIds: [id], excerpts: [{sourceId: id, text: stored}], incidentId: x.id, quote: fact.quote, kind: 'radar-fact'});
 		incidents.push({id: x.id, name: incidentName(x), status: x.status, date: x.dateUtc, role: 'comparison', ...(subjectKnown(x) ? {} : {nameKnown: false}), lane: 'general', category: x.general?.category, stage: x.general?.stage});
 	});
-	const n = facts.length + 1;
+	// spec "public copy" 5.2: a story read from a public copy (vetted actors, no text) is counted, never cited
+	const n = facts.length + 1 + same.filter((x) => x.textMissing === true).length;
 	const who = g.actors[0];
 	const strong = n >= 3;
 	return {

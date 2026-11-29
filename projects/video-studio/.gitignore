@@ -14,3 +14,16 @@ __pycache__/
 
 # Audio engine: local Python env (pedalboard, mido, numpy, scipy, soundfile)
 .venv-audio/
+
+# Zoodger News episode folders: notes, research and the full brief and approval carry source text (headlines,
+# excerpts, links) and stay on the machine that ran prepare/approve. Committed: storyboard.json, episode.json,
+# brief.public.json, approval.public.json (checked by `node scripts/daily/run.ts check-public --staged`).
+# The full radar file lives in .cache/radar/full (ignored above); only content/zoora-security/radar/<date>.json is public.
+content/zoora-security/*/brief.json
+content/zoora-security/*/WRITER.md
+content/zoora-security/*/research.md
+content/zoora-security/*/approval.json
+# a readable radar .md is a full file: never committed (check-public refuses one too); the README stays
+content/zoora-security/radar/*.md
+content/zoora-security/radar/weekly/*.md
+!content/zoora-security/radar/README.md

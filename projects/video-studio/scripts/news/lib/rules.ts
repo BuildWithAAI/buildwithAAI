@@ -7,6 +7,8 @@ import {accusationSupport, attackContext, causeSupport, chainedActions, datesIn,
 import {buildContext, hostIsUnreachable, nameInEvidence, onScreenStrings, resolveAttribution, type Ctx, type Evidence, type Unit} from './context.ts';
 import {figureRoles, hedgedSpans, roleNear, type HedgedSpan} from './evidence.ts';
 import {ruleNewsLane} from './lane-rules.ts';
+import {SOURCE_KEYS, storyboardFieldCheck, type FieldProblem, type StringLeaf} from './storyboard-fields.ts';
+import {allowlistIdOk, publicIdOk, sourceIdOk} from '../../daily/lib/public-brief.ts';
 import {COMMENT_MAX, COMMENT_SOFT_MAX, correctionsFor, pinnedCommentText, validateCorrections, type SourceRef} from './corrections.ts';
 import {
 	ACCUSATIONS,
@@ -45,7 +47,7 @@ import {clip, COMMON, contentStems, coverage, findAll, hasPhrase, narrowStems, n
 import type {BriefFact, ClaimRecord, CorrectionsFile, CorrectionStatus, Finding, RuleId, RuleSummary, Severity, Where} from './types.ts';
 
 export const GATE_VERSION = '1.2.0';
-export const RULE_ORDER: RuleId[] = ['INPUT', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'GEN'];
+export const RULE_ORDER: RuleId[] = ['INPUT', 'R1', 'R2', 'R3', 'R4', 'R4b', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'GEN'];
 
 export type RulesInput = {
 	storyboard: unknown;
@@ -55,6 +57,11 @@ export type RulesInput = {
 	slug: string;
 	/** with a radar daily file as the brief: which incident */
 	incidentId?: string;
+	/**
+	 * public: the committed form only (brief.public.json): R4 (names and source public form) and R4b run, nothing else
+	 * (spec "public copy" 6.4). full (default): every rule.
+	 */
+	mode?: 'full' | 'public';
 };
 
 export type RulesOutput = {
@@ -103,10 +110,27 @@ export const runRules = (input: RulesInput): RulesOutput => {
 		findings.push({rule, code: `${rule}.${code}`, severity, where, message, fix, ...(evidence ? {evidence: clip(evidence, 300)} : {})});
 	};
 
+	// spec "public copy" 6.4: the committed storyboard is default-deny (R4b) and its sources are in public form (R4)
+	// incident ids: the brief's own, in public form (neutral, hand, the slug of an allowlist entry or of the brief's
+	// vetted subject); the slug: the folder's
+	const subjects = ctx.brief.incidents.filter((i) => i.nameKnown !== false && i.name);
+	const fields = storyboardFieldCheck(input.storyboard, {
+		incidentIds: ctx.brief.incidents.map((i) => i.id),
+		idOk: (id) => publicIdOk(id, null) || allowlistIdOk(id) || subjects.some((i) => publicIdOk(id, i.name, i.category ?? null)),
+		slug: input.slug,
+		sourceIdOk: (id) => sourceIdOk(id),
+	});
+	ruleR4b(ctx, add, fields.problems);
+	const notes = noteUnits(ctx, fields.notes);
+	ruleSourcePublicForm(ctx, add, input.mode ?? 'full');
+	if (input.mode === 'public') {
+		ruleR4(ctx, add, notes, true);
+		return {findings, claims: [], developing: {incidents: [], label: null, labelVia: null, spokenIn: null}, analysis: [], corrections: {applicable: [], pinnedComments: []}, citedSourceIds: ctx.citedIds};
+	}
 	const claims = ruleR1(ctx, add);
 	const developing = ruleR2(ctx, add, claims);
 	ruleR3(ctx, add);
-	ruleR4(ctx, add);
+	ruleR4(ctx, add, notes);
 	ruleR5(ctx, add);
 	ruleR6(ctx, add);
 	const analysis = ruleR7(ctx, add);
@@ -218,7 +242,8 @@ const ruleR1 = (ctx: Ctx, add: Add): ClaimRecord[] => {
 		else if (bid !== id) add('R1', 'source-id-mismatch', 'warning', w, `Source "${id}" matches brief source "${bid}" by URL only.`, 'Use the brief\'s source id so the report and the approval page line up.');
 		else {
 			const bs = ctx.briefSources.get(bid);
-			if (bs?.url && s.url && bs.url !== s.url) add('R1', 'source-url-mismatch', 'error', w, `Source "${id}" points to ${s.url}, but the brief stored ${bs.url}.`, 'Use the URL the radar stored; the excerpt belongs to that page.');
+			// the public form (spec 6.3): the brief's registered public address stands for the article's link
+			if (bs?.url && s.url && bs.url !== s.url && s.url !== bs.urlPublic) add('R1', 'source-url-mismatch', 'error', w, `Source "${id}" points to ${s.url}, but the brief stored ${bs.url}.`, 'Use the URL the radar stored; the excerpt belongs to that page.');
 		}
 	}
 
@@ -663,16 +688,78 @@ const shortFigures = (ctx: Ctx, u: Unit, add: Add) => {
 };
 
 // =====================================================================================================================
+// R4b and R4 source-public-form (spec "public copy" 6.4): the committed storyboard is default-deny
+// =====================================================================================================================
+
+/** Briefs written before the public form: their sources have no citeAs/urlPublic. Refused, except these two folders in full mode. */
+export const LEGACY_SOURCE_FORM = ['2026-11-24-ship-cyberattacks', '2026-11-24-binance'];
+const LEGACY_BRIEF_SCHEMAS = ['zoora-security/daily-brief@1', 'zoora-security/weekly-brief@1'];
+
+const ruleR4b = (ctx: Ctx, add: Add, problems: FieldProblem[]) => {
+	for (const p of problems)
+		add('R4b', p.rule === 'unknown-field' ? 'unknown-field' : `field-${p.rule}`, 'error', {surface: p.path}, p.message, p.rule === 'unknown-field' ? 'Remove the field, or classify its path in scripts/news/lib/storyboard-fields.ts (unit, note, vocab, id, structural) after a review of what it can publish.' : 'Use the code, id or date the field takes; put free text in the narration or on screen, where the gate checks it.');
+};
+
+/** The free texts R4b found (analysis method and basis, waivers, diagram nodes ...) as note units for the person rules. */
+const noteUnits = (ctx: Ctx, leaves: StringLeaf[]): Unit[] =>
+	leaves
+		.filter((l) => l.value.trim())
+		.map((l) => {
+			const si = /^scenes\[(\d+)\]/.exec(l.concrete);
+			const scene = si ? ctx.scenes[Number(si[1])] : undefined;
+			return {kind: 'note' as const, surface: l.concrete, ...(scene ? {scene, sceneIndex: Number(si![1])} : {}), display: l.value, spoken: l.value, srcIds: [], claims: [], pairs: []};
+		});
+
+/**
+ * storyboard.sources is the video description's source list: every entry is in public form (spec 6.3), built from
+ * sources.json by the daily: id a brief source id, title the brief's citeAs ("<publisher> article, <date>"), url the
+ * brief's urlPublic (the outlet's registered address), publisher the citeAs's outlet, no quote and no other key. A brief
+ * source without citeAs or urlPublic fails (no fallback to the old heuristics). A brief written before the public form
+ * (@1) is refused, except the two legacy folders in full mode.
+ */
+const ruleSourcePublicForm = (ctx: Ctx, add: Add, mode: 'full' | 'public') => {
+	const schema = ctx.brief.schema;
+	if (schema && LEGACY_BRIEF_SCHEMAS.includes(schema)) {
+		if (mode === 'full' && LEGACY_SOURCE_FORM.includes(ctx.slug)) return;
+		add('INPUT', 'brief-legacy', 'error', {surface: 'brief'}, `The brief is ${schema}, written before the public form of sources (citeAs, urlPublic).`, 'Prepare the brief again (prepare --force), or migrate it: node scripts/daily/run.ts publish-brief <slug> --migrate.');
+		return;
+	}
+	for (const s of Array.isArray(ctx.sb.sources) ? ctx.sb.sources : []) {
+		if (!s || typeof s !== 'object') continue;
+		const rec = s as unknown as Record<string, unknown>;
+		const id = String(rec.id ?? '');
+		const where: Where = {surface: 'storyboard.sources', text: id};
+		for (const k of Object.keys(rec))
+			if (k === 'quote') add('R4', 'source-quote', 'error', where, `storyboard.sources "${id}" carries a quote: the source list is published, and a quote is the outlet's words.`, 'Remove the quote: a source is listed as its citeAs and its registered address only.');
+			else if (!(SOURCE_KEYS as readonly string[]).includes(k)) add('R4', 'source-field', 'error', where, `storyboard.sources "${id}" has the field "${k}", which the public form does not allow.`, `Keep only ${SOURCE_KEYS.join(', ')}.`);
+		const bs = ctx.briefSources.get(id);
+		if (!bs) {
+			add('R4', 'source-public-form', 'error', where, `storyboard.sources "${id}" is not a source of the brief.`, 'Copy the source from brief.json (its id, citeAs and urlPublic).');
+			continue;
+		}
+		if (!bs.citeAs || !bs.urlPublic) {
+			add('R4', 'source-missing-citeas', 'error', where, `The brief's source "${id}" has no ${!bs.citeAs ? 'citeAs' : 'urlPublic'}, so it cannot be listed in public form.`, 'Prepare the brief again (its sources get citeAs and urlPublic from sources.json), or do not cite this source.');
+			continue;
+		}
+		if (rec.title !== bs.citeAs) add('R4', 'source-public-form', 'error', where, `storyboard.sources "${id}" is not listed as "${bs.citeAs}": a headline can name a person, and this list is published.`, `Use the brief's citeAs as the title: "${bs.citeAs}".`);
+		if (rec.url !== bs.urlPublic) add('R4', 'source-public-form', 'error', {surface: 'storyboard.sources', text: id}, `storyboard.sources "${id}" links somewhere other than the outlet's registered address: an article's link can spell a person's name.`, `Use the brief's urlPublic: ${bs.urlPublic}.`);
+		const outlet = /^(.*) (?:article|record|report), (?:\d{4}-\d{2}-\d{2}|undated)$/.exec(bs.citeAs)?.[1];
+		if (rec.publisher !== undefined && rec.publisher !== outlet) add('R4', 'source-public-form', 'error', where, `storyboard.sources "${id}" names its publisher differently from the brief's citeAs.`, `Use "${outlet ?? bs.publisher}".`);
+	}
+};
+
+// =====================================================================================================================
 // R4: no personal names, except allowlisted officials named in a cited law-enforcement or regulator release
 // =====================================================================================================================
-const ruleR4 = (ctx: Ctx, add: Add) => {
+const ruleR4 = (ctx: Ctx, add: Add, notes: Unit[] = [], publicMode = false) => {
 	const officialOk = (name: string, sourceUrl: string): boolean =>
 		ctx.citedIds.some((id) => {
 			const bs = ctx.briefSources.get(ctx.resolveId.get(id) ?? id);
 			if (!bs || (bs.kind !== 'law-enforcement' && bs.kind !== 'regulator')) return false;
 			return bs.url === sourceUrl || hasPhrase(ctx.evidence([id]).excerptText, name);
 		});
-	for (const u of ctx.units) {
+	// note units (R4b): free text outside the claim surfaces, read with the strict narration rules
+	for (const u of [...ctx.units, ...notes]) {
 		const shown = new Set<string>();
 		for (const {t, spoken} of texts(u)) {
 			const scan = ctx.scan(t, u.kind === 'short');

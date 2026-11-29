@@ -13,9 +13,12 @@ export type Status = {
 export const statusOf = (root: string, dateSlug: string): Status => {
 	const ep = episodePaths(root, dateSlug);
 	const lines: string[] = [`${dateSlug}`];
-	const brief = readJson<DailyBrief>(ep.brief);
+	// brief.json is local; a fresh clone has only the committed brief.public.json (spec "public copy" 5.2)
+	const local = readJson<DailyBrief>(ep.brief);
+	const brief = local.ok ? local : readJson<DailyBrief>(ep.briefPublic);
+	const briefPath = local.ok ? ep.brief : ep.briefPublic;
 	if (!brief.ok) return {slug: dateSlug, stage: 'no-brief', lines: [...lines, `No brief: run prepare (expected ${rel(root, ep.brief)}).`]};
-	lines.push(`Brief: ${rel(root, ep.brief)} (${isRecord(brief.data) ? `${brief.data.status}, incident ${brief.data.incident?.id}` : 'unreadable'})`);
+	lines.push(`Brief: ${rel(root, briefPath)} (${isRecord(brief.data) ? `${brief.data.status}, incident ${brief.data.incident?.id}` : 'unreadable'})`);
 	if (!existsSync(ep.storyboard)) return {slug: dateSlug, stage: 'brief-ready', lines: [...lines, `No storyboard yet: write ${rel(root, ep.storyboard)} following ${rel(root, ep.writer)}.`]};
 	const sbSha = sha256File(ep.storyboard);
 	lines.push(`Storyboard: ${rel(root, ep.storyboard)} (${sbSha?.slice(0, 12)})`);
@@ -27,6 +30,11 @@ export const statusOf = (root: string, dateSlug: string): Status => {
 	for (const s of p.steps) lines.push(`  ${s.title}: ${s.status}${s.blocking ? ' (blocks)' : ''}`);
 	for (const b of p.blockers) lines.push(`  blocker: ${b}`);
 	const ap = readJson<ApprovalRecord>(ep.approvalJson);
+	const apPub = readJson<{decision?: string; approvedAt?: string; versionHash?: string}>(ep.approvalPublic);
+	if (!(ap.ok && isRecord(ap.data)) && apPub.ok && isRecord(apPub.data) && apPub.data.decision === 'approved') {
+		lines.push(`Approved at ${apPub.data.approvedAt} (version ${String(apPub.data.versionHash ?? '').slice(0, 12)}; public record only, approval.json is on the machine that approved)`);
+		return {slug: dateSlug, stage: 'approved', lines};
+	}
 	if (ap.ok && isRecord(ap.data) && ap.data.schema === 'zoora-security/approval@1') {
 		const a = ap.data;
 		lines.push(`Approved by ${a.approvedBy} at ${a.approvedAtLocal} (version ${a.versionHash.slice(0, 12)})${a.versionHash && stale ? ' — the storyboard changed after approval: re-approve' : ''}`);

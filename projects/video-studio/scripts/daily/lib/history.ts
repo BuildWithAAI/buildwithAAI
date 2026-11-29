@@ -3,14 +3,15 @@
  *   - tracker rows: DefiLlama /hacks records for the last 30 days, read from the radar's polite on-disk cache
  *     (.cache/radar/sources/defillama-hacks.json, format v1). Only the structured head of each stored excerpt is used
  *     (name · date · loss · classification · target · chains): no free text, so no names or mechanics leak in.
- *   - radar history: the radar's own daily files (content/zoora-security/radar/<date>.json) of the last 30 days.
+ *   - radar history: the radar's own daily files of the last 30 days: the full file (.cache/radar/full) where it is on this
+ *     machine, else its public copy (content/zoora-security/radar/<date>.json, no source text).
  *   - our previous episodes (content/zoora-security/<date>-<slug>/), so a story is not repeated.
  * Nothing here fetches. Missing or stale data makes an opportunity unavailable, with the reason.
  */
 import {existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {readGeneralBlock} from './radar.ts';
-import type {RadarIncident} from './types.ts';
+import {fullUnderContentError, isFullSchema, isPublicSchema, publicToRadarFile, readRadarFile} from './radar.ts';
+import type {RadarFile, RadarIncident} from './types.ts';
 import {addDays, daysBetween, isDate, isRecord, parseDateSlug, readJson, str} from './util.ts';
 
 export const WINDOW_DAYS = 30;
@@ -131,56 +132,89 @@ export const defillamaKey = (inc: RadarIncident): string | null => {
 // ---------------------------------------------------------------------------------------------------------------
 
 export type RadarHistory = {
-	files: Array<{date: string; path: string}>;
-	incidents: Map<string, {incident: RadarIncident; seenOn: string[]}>;
+	/** public: the day was read from its public copy (no source text), because its full file is not on this machine. */
+	files: Array<{date: string; path: string; public?: boolean}>;
+	incidents: Map<string, {incident: RadarIncident; seenOn: string[]; public?: boolean}>;
 	from: string;
 	to: string;
 	/** The crypto-news lane: each story's latest state, the days it was seen and the stage each day's file gave it. */
-	generalStories: Map<string, {story: RadarIncident; seenOn: string[]; stages: Array<{date: string; stage: string}>}>;
+	generalStories: Map<string, {story: RadarIncident; seenOn: string[]; stages: Array<{date: string; stage: string}>; public?: boolean}>;
 	/** The dates whose live file carries a crypto-news block (files written before the lane have none). */
 	generalFiles: string[];
+	/** Files left out (a full radar file under content/ is never read). */
+	problems: string[];
 };
 
-/** Live radar files with a run date from `from` to `to`. Offline (fixture) outputs never count as history. */
-export const loadRadarHistory = (radarDir: string, from: string, to: string): RadarHistory => {
+/**
+ * Live radar files with a run date from `from` to `to` (spec "public copy" 5.2): per date the FULL file when it is on
+ * this machine (fullDir), else the PUBLIC copy (publicDir) through publicToRadarFile, which has no source text. A fresh
+ * clone has only public copies: history still counts, it says less. Offline (fixture) outputs count only with
+ * `offline` (an offline prepare reads its own offline history). A full file found in the public folder is refused.
+ */
+export const loadRadarHistory = (fullDir: string | null, publicDir: string | null, from: string, to: string, o: {offline?: boolean} = {}): RadarHistory => {
 	const files: RadarHistory['files'] = [];
 	const incidents: RadarHistory['incidents'] = new Map();
 	const generalStories: RadarHistory['generalStories'] = new Map();
 	const generalFiles: string[] = [];
-	if (existsSync(radarDir))
-		for (const name of readdirSync(radarDir).sort()) {
-			const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
-			if (!m || !isDate(m[1]) || m[1] < from || m[1] > to) continue;
-			const r = readJson(join(radarDir, name));
-			if (!r.ok || !isRecord(r.data) || r.data.mode !== 'live' || r.data.runDate !== m[1]) continue;
-			files.push({date: m[1], path: join(radarDir, name)});
-			const block = readGeneralBlock(r.data.general);
-			if (block) {
-				generalFiles.push(m[1]);
-				for (const story of block.stories) {
-					const prev = generalStories.get(story.id);
-					const stage = {date: m[1], stage: story.general?.stage ?? ''};
-					if (prev) {
-						prev.seenOn.push(m[1]);
-						prev.stages.push(stage);
-						prev.story = story; // the latest file wins
-					} else generalStories.set(story.id, {story, seenOn: [m[1]], stages: [stage]});
-				}
+	const problems: string[] = [];
+	const modeOk = (mode: unknown) => mode === 'live' || (o.offline === true && mode === 'offline-fixtures');
+	const dates = new Set<string>();
+	for (const dir of [fullDir, publicDir])
+		if (dir && existsSync(dir))
+			for (const name of readdirSync(dir)) {
+				const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
+				if (m && isDate(m[1]) && m[1] >= from && m[1] <= to) dates.add(m[1]);
 			}
-			for (const key of ['top', 'alsoSeen'] as const) {
-				const arr = Array.isArray(r.data[key]) ? (r.data[key] as unknown[]) : [];
-				for (const x of arr) {
-					if (!isRecord(x) || typeof x.id !== 'string' || typeof x.type !== 'string' || !Array.isArray(x.sources) || !Array.isArray(x.facts)) continue;
-					const inc = x as unknown as RadarIncident;
-					const prev = incidents.get(inc.id);
-					if (prev) {
-						prev.seenOn.push(m[1]);
-						prev.incident = inc; // the latest file wins
-					} else incidents.set(inc.id, {incident: inc, seenOn: [m[1]]});
+	for (const date of [...dates].sort()) {
+		let file: RadarFile | null = null;
+		let path = '';
+		let isPublic = false;
+		if (fullDir) {
+			const p = join(fullDir, `${date}.json`);
+			const r = existsSync(p) ? readJson(p) : null;
+			if (r && r.ok && isRecord(r.data) && isFullSchema(r.data.schema) && modeOk(r.data.mode)) {
+				const read = readRadarFile(p, date, o.offline ? 'offline' : 'live');
+				if (read.ok) [file, path] = [read.file, p];
+				else problems.push(`${date}: ${read.error}`);
+			}
+		}
+		if (!file && publicDir) {
+			const p = join(publicDir, `${date}.json`);
+			const r = existsSync(p) ? readJson(p) : null;
+			if (r && r.ok && isRecord(r.data)) {
+				if (isFullSchema(r.data.schema)) problems.push(`${date}: ${fullUnderContentError(p)}`);
+				else if (isPublicSchema(r.data.schema) && modeOk(r.data.mode)) {
+					const pub = publicToRadarFile(r.data, date);
+					if (pub.ok) [file, path, isPublic] = [pub.file, p, true];
+					else problems.push(`${date}: ${pub.error}`);
 				}
 			}
 		}
-	return {files, incidents, from, to, generalStories, generalFiles};
+		if (!file) continue;
+		files.push({date, path, ...(isPublic ? {public: true} : {})});
+		if (file.general) {
+			generalFiles.push(date);
+			for (const story of file.general.stories) {
+				const prev = generalStories.get(story.id);
+				const stage = {date, stage: story.general?.stage ?? ''};
+				if (prev) {
+					prev.seenOn.push(date);
+					prev.stages.push(stage);
+					prev.story = story; // the latest file wins
+					prev.public = isPublic;
+				} else generalStories.set(story.id, {story, seenOn: [date], stages: [stage], public: isPublic});
+			}
+		}
+		for (const inc of [...file.top, ...file.alsoSeen]) {
+			const prev = incidents.get(inc.id);
+			if (prev) {
+				prev.seenOn.push(date);
+				prev.incident = inc; // the latest file wins
+				prev.public = isPublic;
+			} else incidents.set(inc.id, {incident: inc, seenOn: [date], public: isPublic});
+		}
+	}
+	return {files, incidents, from, to, generalStories, generalFiles, problems};
 };
 
 /**
@@ -202,22 +236,40 @@ export type PreviousEpisode = {
 	sourceKeys?: string[];
 	/** Other ids of the same story, or of its twin in another lane. */
 	relatedIds?: string[];
+	/** The reported losses of the brief (the name-free fallback match of match.ts). */
+	amounts?: number[];
 };
 
-/** Our own episodes from `from` to `to`, from their brief.json and approval.json. */
+/** Was the episode approved? approval.public.json (committed) or approval.json (local), with decision approved. */
+export const isApproved = (dir: string): boolean =>
+	['approval.public.json', 'approval.json'].some((f) => {
+		const r = readJson(join(dir, f));
+		return r.ok && isRecord(r.data) && r.data.decision === 'approved';
+	});
+
+const WEEKLY_SCHEMAS = ['zoora-security/weekly-brief@1', 'zoora-security/weekly-brief@2', 'zoora-security/weekly-brief-public@1'];
+
+/**
+ * Our own episodes from `from` to `to`: brief.public.json first (committed: the only one a fresh clone has), else
+ * brief.json (local), and approval.public.json or approval.json. A withheld subject has no protocol: it matches by its
+ * id and refs (match.ts), never by name.
+ */
 export const previousEpisodes = (contentRoot: string, from: string, to: string, exceptSlug?: string): PreviousEpisode[] => {
 	const out: PreviousEpisode[] = [];
 	if (!existsSync(contentRoot)) return out;
 	for (const name of readdirSync(contentRoot).sort()) {
 		const ds = parseDateSlug(name);
 		if (!ds || name === exceptSlug || ds.date < from || ds.date > to) continue;
-		const b = readJson(join(contentRoot, name, 'brief.json'));
-		// a weekly broadcast's folder (schema weekly-brief@1) is not a daily episode: it is skipped here until the weekly
-		// approve step exists and defines what an approved broadcast is (weekly.ts reads these folders itself)
-		if (b.ok && isRecord(b.data) && b.data.schema === 'zoora-security/weekly-brief@1') continue;
+		const dir = join(contentRoot, name);
+		const pub = readJson(join(dir, 'brief.public.json'));
+		const usePub = pub.ok && isRecord(pub.data);
+		const b = usePub ? pub : readJson(join(dir, 'brief.json'));
+		// a weekly broadcast's folder is not a daily episode: it is skipped here (weekly.ts reads these folders itself)
+		if (b.ok && isRecord(b.data) && WEEKLY_SCHEMAS.includes(String(b.data.schema))) continue;
 		const inc = b.ok && isRecord(b.data) && isRecord(b.data.incident) ? b.data.incident : null;
 		const incidentId = inc && typeof inc.id === 'string' ? inc.id : null;
-		const protocol = inc && typeof inc.protocol === 'string' && inc.protocol.trim() ? inc.protocol.trim() : null;
+		const rawName = usePub ? inc?.subject : inc?.protocol;
+		const protocol = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null;
 		const incidentDate = inc && isDate(inc.dateUtc) ? inc.dateUtc : null;
 		const lane = inc && typeof inc.lane === 'string' ? inc.lane : null;
 		const type = inc && typeof inc.type === 'string' ? inc.type : null;
@@ -225,7 +277,8 @@ export const previousEpisodes = (contentRoot: string, from: string, to: string, 
 		const sourceKeys = inc && Array.isArray(inc.sourceKeys) ? inc.sourceKeys.filter((k): k is string => typeof k === 'string') : [];
 		const g = inc && isRecord(inc.general) ? inc.general : null;
 		const relatedIds = g ? [...(Array.isArray(g.relatedIds) ? g.relatedIds : []), ...(Array.isArray(g.relatedIncidentIds) ? g.relatedIncidentIds : [])].filter((k): k is string => typeof k === 'string') : [];
-		out.push({slug: name, date: ds.date, incidentId, approved: existsSync(join(contentRoot, name, 'approval.json')), ...(protocol ? {protocol} : {}), ...(incidentDate ? {incidentDate} : {}), ...(lane ? {lane} : {}), ...(type ? {type} : {}), ...(docRef ? {docRef} : {}), ...(sourceKeys.length ? {sourceKeys} : {}), ...(relatedIds.length ? {relatedIds} : {})});
+		const amounts = b.ok && isRecord(b.data) && Array.isArray(b.data.reportedLosses) ? b.data.reportedLosses.filter(isRecord).map((l) => l.amountUsd).filter((a): a is number => typeof a === 'number') : [];
+		out.push({slug: name, date: ds.date, incidentId, approved: isApproved(dir), ...(protocol ? {protocol} : {}), ...(incidentDate ? {incidentDate} : {}), ...(lane ? {lane} : {}), ...(type ? {type} : {}), ...(docRef ? {docRef} : {}), ...(sourceKeys.length ? {sourceKeys} : {}), ...(relatedIds.length ? {relatedIds} : {}), ...(amounts.length ? {amounts} : {})});
 	}
 	return out;
 };

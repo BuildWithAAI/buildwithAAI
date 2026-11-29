@@ -12,7 +12,8 @@ import {personTokensIn, scanNames, STRONG_PERSON_REASONS, type NameScan} from '.
 import {COMMON, contentStems, coverage, hasPhrase, norm, unique} from './text.ts';
 import type {Brief, BriefFact, BriefSource, Finding, NewsAnalysis, NewsStoryboard, Source, StoryboardScene} from './types.ts';
 
-export type UnitKind = 'sentence' | 'short' | 'analysis';
+/** note: free storyboard text outside the claim surfaces (storyboard-fields.ts); only the person-name rules read it. */
+export type UnitKind = 'sentence' | 'short' | 'analysis' | 'note';
 
 export type Unit = {
 	kind: UnitKind;

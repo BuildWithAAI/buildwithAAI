@@ -84,7 +84,7 @@ describe('a subject that may be a person is never allowlisted and never names an
 	});
 
 	it('an AI subject the radar only read from a headline is named by its type in the selection (privacy-name-before-legal-verb)', () => {
-		const ai = incident({id: '2026-11-24-weiss', protocol: 'Weiss', lane: 'ai', type: 'ai-data-exposure', subjectKnown: false, sources: [{id: 'wire', url: 'https://news.example.com/a', title: 'Chatbot breach', publishedUtc: '2026-11-24T08:00:00Z', tier: 'B', publisher: 'Example Wire', kind: 'news'}]});
+		const ai = incident({id: '2026-11-24-weiss', protocol: 'Weiss', lane: 'ai', type: 'ai-data-exposure', subjectKnown: false, subjectVetted: false, sources: [{id: 'wire', url: 'https://news.example.com/a', title: 'Chatbot breach', publishedUtc: '2026-11-24T08:00:00Z', tier: 'B', publisher: 'Example Wire', kind: 'news'}]});
 		const sel = selectCandidates([ai], {date: DATE, previous: [], strongAnalysis: () => ({available: [], why: []})});
 		const row = sel.considered[0]!;
 		assert.doesNotMatch(`${row.title} ${row.protocol} ${row.dateSlug}`, /weiss/i);
@@ -142,9 +142,10 @@ describe('titles and links that name someone the radar missed (privacy-news-gate
 		const {root, cleanup} = tempRoot();
 		try {
 			const other = incident({id: '2026-11-24-kruw', protocol: 'Kruw', lane: 'crypto', type: 'drainer', personRisk: true, sources: [{id: 'decrypt', url: 'https://decrypt.co/1/trader-kruw-wallet-drained', title: 'Wallet drained', publishedUtc: '2026-11-24T08:00:00Z', tier: 'B', publisher: 'Decrypt', kind: 'news'}]});
-			mkdirSync(join(root, 'content', 'zoora-security', 'radar'), {recursive: true});
-			writeFileSync(join(root, 'content', 'zoora-security', 'radar', `${DATE}.json`), JSON.stringify(radarFile([fixtureSwap(), other])));
-			const brief = {incident: {id: '2026-11-23-fixtureswap'}, radar: {path: `content/zoora-security/radar/${DATE}.json`}} as unknown as DailyBrief;
+			// spec "public copy" 5.1: the brief's radar file is the full one, in .cache/radar/full
+			mkdirSync(join(root, '.cache', 'radar', 'full'), {recursive: true});
+			writeFileSync(join(root, '.cache', 'radar', 'full', `${DATE}.json`), JSON.stringify(radarFile([fixtureSwap(), other])));
+			const brief = {incident: {id: '2026-11-23-fixtureswap'}, radar: {path: `.cache/radar/full/${DATE}.json`, runDate: DATE, mode: 'live'}} as unknown as DailyBrief;
 			const mentions = radarMentions(root, brief);
 			assert.equal(mentions.length, 1, JSON.stringify(mentions));
 			assert.doesNotMatch(JSON.stringify(mentions), /kruw/i);

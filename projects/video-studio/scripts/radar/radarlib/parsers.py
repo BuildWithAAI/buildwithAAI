@@ -78,6 +78,66 @@ def scrub_names(text, names):
     return re.sub(r"(?:\[named person\]\s*){2,}", PERSON_TEXT + " ", text)
 
 
+TRACKER_LABELS = {"defillama_hacks": ("defillama", "DefiLlama hacks"), "slowmist_hacked": ("slowmist", "SlowMist Hacked")}
+
+
+def record_person_names(item, parser):
+    """Section 9 of the public-copy spec (finding 2): a tracker record whose name is a person's although it has no
+    "(@handle)": a bare full name ("Quorrin Vexley": classify.subject_person_risk) or a given name alone. The names
+    to withhold, else (). A DefiLlama record of a listed
+    protocol (a protocol id and a protocol-like target type) is the protocol's own record and keeps its name here (the
+    public copy vets it separately)."""
+    if parser not in TRACKER_LABELS or item.get("kind") != "structured" or item.get("withheldNames"):
+        return ()
+    record = item.get("record") or {}
+    name = record.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return ()
+    if parser == "defillama_hacks" and (record.get("defillamaId") or record.get("parentProtocolId")) and \
+            record.get("targetType") in LISTED_PROTOCOL_TYPES:
+        return ()
+    from . import classify   # the shared person tests (rule 2 (d) of the vetting uses the same)
+    # a one-word name is a person's only when it is a given name (a pronoun in the record's text may be about someone
+    # else: "Acmepen disclosed ... a trader had his wallet compromised"); the public copy withholds any record whose
+    # text speaks of a person anyway (vet rule 2 (e))
+    if not (classify.subject_person_risk(name, "news")
+            or (len(name.split()) == 1 and classify.subject_is_person(name, "news", ""))):
+        return ()
+    return (name.strip(),)
+
+
+# the target types of a DefiLlama record that a listed protocol can have (vet.POSITIVE_TARGET_TYPES)
+LISTED_PROTOCOL_TYPES = ("DeFi Protocol", "CEX", "Chain", "Liquidity Pool", "NFTfi", "Prediction Market",
+                         "Gambling Platform")
+
+
+def as_person_record(item, names, parser, seen):
+    """A parsed tracker record rewritten as the parser writes a person's record: the name out of the title, key, link
+    fragment, excerpt, lead, qualifier and record, the cited link dropped, the names in withheldNames (in memory only).
+    seen: the per-source counter of _person_ident."""
+    prefix, label = TRACKER_LABELS[parser]
+    out = dict(item)
+    day = item.get("eventDate") or ""
+    record = dict(item.get("record") or {})
+    ident = _person_ident(day, record.get("amount"), seen)
+    # the record's own text loses the name and each of its words (four letters or more); the run learns the full name
+    # only (safety.person_tokens adds the surname itself, never a common or organisation word)
+    from .safety import ORG_WORDS
+    scrub = list(names) + [w for n in names for w in re.findall(r"[A-Za-z][A-Za-z'’-]{3,}", n)
+                           if w.lower() not in ORG_WORDS]
+    for field in ("excerpt", "lead", "qualifier"):
+        if isinstance(out.get(field), str):
+            out[field] = scrub_names(out[field], scrub)
+    url = item.get("url") or ""
+    out.update(withheldNames=list(names), key=f"{prefix}:{ident}", title=f"{label}: {PERSON_TEXT} ({day})",
+               url=url.split("#", 1)[0] + "#" + urllib.parse.quote(ident), referenceUrl=None)
+    if out.get("categories"):
+        out["categories"] = [scrub_names(c, scrub) for c in out["categories"]]
+    record["name"] = None
+    out["record"] = record
+    return out
+
+
 def _person_ident(day_iso, amount, seen):
     """A stable identity for a person's record with nothing of the name in it: the date, the reported loss and, for a
     second such record on one day, its order."""

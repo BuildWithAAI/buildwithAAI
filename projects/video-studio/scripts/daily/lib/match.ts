@@ -75,7 +75,31 @@ export const namesMatch = (a: Set<string>, b: Set<string>): boolean => {
 	return false;
 };
 
-export type IncidentRef = {id?: string | null; protocol?: string | null; date?: string | null; lane?: string | null; type?: string | null; docRef?: string | null; sourceKeys?: readonly string[] | null};
+export type IncidentRef = {id?: string | null; protocol?: string | null; date?: string | null; lane?: string | null; type?: string | null; docRef?: string | null; sourceKeys?: readonly string[] | null; amounts?: readonly number[] | null};
+
+const RECORD_REF = /^([a-z0-9][a-z0-9-]{1,40}@\d{4}-\d{2}-\d{2})\$(\d{1,15}|na)$/;
+/**
+ * Two keys name the same article or record, for IDENTITY (radar cluster.refs_equal): equal strings, and never a record
+ * ref that states no amount ("$na"). Two different records of one tracker on one date without an amount share the same
+ * "$na" ref, and a migrated "$na" ref stood for any record of that source and date, so such a ref never makes two
+ * incidents one (public-copy review, round 1); the name-free fallback key still can.
+ */
+export const refsEqual = (a?: string | null, b?: string | null): boolean => {
+	if (!a || !b) return false;
+	const na = (x: string) => RECORD_REF.exec(x)?.[2] === 'na';
+	return !na(a) && !na(b) && a === b;
+};
+export const shareRef = (a?: readonly string[] | null, b?: readonly string[] | null): boolean => (a ?? []).some((x) => (b ?? []).some((y) => refsEqual(x, y)));
+
+/**
+ * The name-free fallback key (radar history.fallback_match, spec 4.3) for an incident whose name is withheld and that
+ * shares no ref: compatible lanes and type families, dates within 1 day, and a reported loss within 5% on both sides.
+ */
+export const fallbackMatch = (a: IncidentRef, b: IncidentRef): boolean => {
+	if (!lanesCompatible(a.lane, b.lane) || !familiesCompatible(a.type, b.type)) return false;
+	if (!isDate(a.date) || !isDate(b.date) || Math.abs(daysBetween(a.date, b.date)) > 1) return false;
+	return (a.amounts ?? []).some((x) => (b.amounts ?? []).some((y) => x > 0 && y > 0 && Math.abs(x - y) <= 0.05 * Math.max(x, y)));
+};
 
 /** A crypto-only and an AI-only incident are never one incident; "both" may be either; no lane (older files) is crypto. */
 export const lanesCompatible = (a?: string | null, b?: string | null): boolean => {
@@ -111,13 +135,16 @@ export const sameIncident = (a: IncidentRef, b: IncidentRef, o: {days?: number; 
 	if (a.lane === 'general' || b.lane === 'general') {
 		if (a.lane !== b.lane) return false;
 		if (a.docRef && b.docRef && a.docRef === b.docRef) return true;
-		const keys = new Set(a.sourceKeys ?? []);
-		return (b.sourceKeys ?? []).some((k) => keys.has(k));
+		return shareRef(a.sourceKeys, b.sourceKeys);
 	}
 	// a crypto story and an AI story that share a name ("Cyber Bridge" and the "National Cyber Security Centre",
 	// "Gemini" the exchange and "Google Gemini") are two incidents
 	if (!lanesCompatible(a.lane, b.lane) || !familiesCompatible(a.type, b.type)) return false;
-	if (!a.protocol || !b.protocol || !namesMatch(aliasesFor(a.protocol), aliasesFor(b.protocol))) return false;
+	// spec "public copy" 5.2: every lane matches on a shared article or record (name-free refs), whatever the names say
+	if (shareRef(a.sourceKeys, b.sourceKeys)) return true;
+	// a withheld subject has no name to compare: only the name-free fallback key
+	if (!a.protocol || !b.protocol) return fallbackMatch(a, b);
+	if (!namesMatch(aliasesFor(a.protocol), aliasesFor(b.protocol))) return false;
 	if (!isDate(a.date) || !isDate(b.date)) return (o.unknownDate ?? 'match') === 'match';
 	return Math.abs(daysBetween(a.date, b.date)) <= (o.days ?? 3);
 };

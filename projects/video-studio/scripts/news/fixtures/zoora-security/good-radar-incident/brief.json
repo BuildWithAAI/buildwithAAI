@@ -2,6 +2,9 @@
   "id": "2026-11-23-fixtureswap",
   "title": "FixtureSwap: reported key compromise (developing)",
   "protocol": "FixtureSwap",
+  "subjectVetted": true,
+  "subjectCanonical": "FixtureSwap",
+  "subjectBasis": "record",
   "chains": [
     "Ethereum"
   ],
@@ -97,5 +100,6 @@
       "quote": "$4.2M",
       "field": "excerpt"
     }
-  ]
+  ],
+  "schema": "zoora-security/daily-brief@2"
 }

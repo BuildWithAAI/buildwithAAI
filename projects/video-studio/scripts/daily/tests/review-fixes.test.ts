@@ -62,17 +62,36 @@ describe('real analysis (owner rule: no daily video without it)', () => {
 			cleanup();
 		}
 	});
+	it('gives the same count in the why text and the method when the incident is outside the window (repair round 2)', () => {
+		const {root, cleanup} = tempRoot();
+		try {
+			const cache = defillamaCache('2026-11-29T10:00:00Z');
+			const row = (name: string, date: string) => ({...cache.items[0], eventDate: date, key: `defillama:${name}@${date}`, url: `https://api.llama.fi/hacks#${name}%40${date}`, title: `DefiLlama hacks: ${name} (${date})`, record: {...cache.items[0].record, name}, excerpt: cache.items[0].excerpt.replace('FixtureSwap · 2026-11-23', `${name} · ${date}`)});
+			cache.items.push(row('RowA', '2026-11-25'), row('RowB', '2026-11-26'), row('RowC', '2026-11-27'), row('RowD', '2026-11-28'), row('RowE', '2026-11-28'));
+			writeJsonFile(join(root, 'c.json'), cache);
+			const r = trackerComparison(fixtureSwap(), loadTrackerRows(join(root, 'c.json'), '2026-09-26', '2026-11-29'), {from: '2026-11-24', to: '2026-11-29'});
+			assert.ok(r.opp.available, r.opp.why);
+			const kept = Number(/Kept the (\d+) rows/.exec(r.opp.method ?? '')?.[1]);
+			const listed = Number(/DefiLlama lists (\d+) incident\(s\) in the window, plus this one/.exec(r.opp.why)?.[1]);
+			assert.match(r.opp.method ?? '', /plus this incident's own row/);
+			assert.equal(listed, kept, `${r.opp.why} / ${r.opp.method}`);
+		} finally {
+			cleanup();
+		}
+	});
 	it('rates the radar pattern strong only with 3 or more same-type incidents, and never counts one story twice', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const dir = join(root, 'content', 'zoora-security', 'radar');
+			// spec "public copy" 5.1: full files in .cache/radar/full
+			const dir = join(root, '.cache', 'radar', 'full');
 			// 7 earlier days that all show ONE other key-compromise story (its id changes once), plus today
 			for (let i = 1; i <= 7; i++) {
 				const d = `2026-11-${String(24 - i).padStart(2, '0')}`;
-				const other = {...fixtureBridge(), id: i > 3 ? '2026-11-15-otherkey' : '2026-11-14-otherkey', protocol: 'OtherKey', type: 'key-compromise', dateUtc: '2026-11-14', facts: fixtureSwap().facts.slice(0, 1), sources: fixtureSwap().sources.slice(0, 1)};
+				// its own record (spec "public copy" 5.2: two incidents that share a record ref are one incident)
+				const other = {...fixtureBridge(), id: i > 3 ? '2026-11-15-otherkey' : '2026-11-14-otherkey', protocol: 'OtherKey', subjectCanonical: 'OtherKey', type: 'key-compromise', dateUtc: '2026-11-14'};
 				writeJsonFile(join(dir, `${d}.json`), radarFile([other], d));
 			}
-			const r = radarComparison(fixtureSwap(), loadRadarHistory(dir, '2026-10-26', DATE));
+			const r = radarComparison(fixtureSwap(), loadRadarHistory(dir, null, '2026-10-26', DATE));
 			assert.ok(r.opp.available);
 			assert.equal(r.opp.numbers?.incidents, 2, 'the renamed story counts once');
 			assert.equal(r.opp.strength, 'supporting');
@@ -191,7 +210,7 @@ describe('corrections to pin (owner rule: pin corrections)', () => {
 			assert.equal(c.length, 1);
 			assert.equal(c[0].severity, 'correction');
 			assert.equal(c[0].slug, s.old);
-			assert.match(c[0].command, /^node scripts\/news\/corrections\.ts add '--slug' '2026-11-22-fixtureswap' '--id' 'cc-2026-11-22-fixtureswap-[0-9a-f]{8}'/);
+			assert.match(c[0].command ?? '', /^node scripts\/news\/corrections\.ts add '--slug' '2026-11-22-fixtureswap' '--id' 'cc-2026-11-22-fixtureswap-[0-9a-f]{8}'/);
 			assert.match(c[0].draft, /developing story again: Example Wire now hedges it \("suspected"\)/);
 			assert.equal(correctionLines(c).blockers.length, 1);
 			writeJsonFile(join(s.root, 'content', 'zoora-security', 'corrections.json'), {version: 1, corrections: [{id: c[0].key, slug: s.old, date: DATE, correct: c[0].draft, sourceIds: ['examplewire'], status: 'pending'}]});
@@ -218,7 +237,7 @@ describe('corrections to pin (owner rule: pin corrections)', () => {
 			assert.match(fig?.change ?? '', /now states \$4\.8 million/);
 			const upd = c.find((x) => x.sourceId === 'otherwire');
 			assert.equal(upd?.severity, 'update');
-			assert.ok(upd?.command.includes(`'--publisher' 'O'\\''Brien Wire'`), 'feed text is quoted for the shell');
+			assert.ok(upd?.command?.includes(`'--publisher' 'O'\\''Brien Wire'`), 'feed text is quoted for the shell');
 			assert.equal(shellQuote("$(rm -rf ~) it's"), `'$(rm -rf ~) it'\\''s'`);
 		} finally {
 			s.cleanup();

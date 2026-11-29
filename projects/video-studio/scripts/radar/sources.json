@@ -29,6 +29,7 @@
       "publisher": "DefiLlama",
       "kind": "json-api",
       "url": "https://api.llama.fi/hacks",
+      "publicUrl": "https://defillama.com/hacks",
       "parser": "defillama_hacks",
       "tier": "A",
       "lane": "crypto",

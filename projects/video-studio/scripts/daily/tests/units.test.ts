@@ -8,7 +8,7 @@ import {localSplit} from '../lib/narration.ts';
 import {figuresComparison, fundFlowOpportunity, label, radarComparison, trackerComparison} from '../lib/opportunities.ts';
 import {indexSources} from '../lib/brief.ts';
 import {addDays, daysBetween, isDate, localTime, parseDateSlug, slugify, todayIn, usdExact} from '../lib/util.ts';
-import {DATE, defillamaCache, fixtureBridge, fixturePhish, fixtureSwap, radarFile, tempRoot, writeJsonFile} from './helpers.ts';
+import {DATE, defillamaCache, fixtureBridge, fixturePhish, fixtureSwap, radarFile, tempRoot, writeJsonFile, historyIncident} from './helpers.ts';
 
 describe('util', () => {
 	it('works on the owner calendar (America/Chicago)', () => {
@@ -160,16 +160,18 @@ describe('analysis opportunities', () => {
 	it('needs a week of radar history for the pattern', () => {
 		const {root, cleanup} = tempRoot();
 		try {
-			const dir = join(root, 'content', 'zoora-security', 'radar');
+			// spec "public copy" 5.1: full files in .cache/radar/full
+			const dir = join(root, '.cache', 'radar', 'full');
 			writeJsonFile(join(dir, `${DATE}.json`), radarFile([fixtureSwap(), fixtureBridge()]));
-			assert.equal(radarComparison(fixtureSwap(), loadRadarHistory(dir, win.from, win.to)).opp.available, false);
+			assert.equal(radarComparison(fixtureSwap(), loadRadarHistory(dir, null, win.from, win.to)).opp.available, false);
 			for (let i = 1; i <= 7; i++) {
 				const d = `2026-11-${String(24 - i).padStart(2, '0')}`;
-				const other = {...fixtureBridge(), id: `2026-11-${String(24 - i).padStart(2, '0')}-other${i}`, protocol: `Other${i}`, type: 'key-compromise', facts: fixtureSwap().facts.slice(0, 1), sources: fixtureSwap().sources.slice(0, 1)};
+				// each with its own record (spec "public copy" 5.2: incidents that share a record ref are one incident)
+				const other = historyIncident(d, `Other${i}`, 'key-compromise', 'Key Compromise', 'Private Key Compromised');
 				writeJsonFile(join(dir, `${d}.json`), radarFile([other], d));
 			}
 			writeJsonFile(join(dir, '2026-11-10.json'), radarFile([fixtureBridge()], '2026-11-10', 'offline'));
-			const h = loadRadarHistory(dir, win.from, win.to);
+			const h = loadRadarHistory(dir, null, win.from, win.to);
 			assert.equal(h.files.length, 8); // the offline file never counts
 			const r = radarComparison(fixtureSwap(), h);
 			assert.ok(r.opp.available);
@@ -201,10 +203,18 @@ describe('previous episodes', () => {
 		try {
 			const c = join(root, 'content', 'zoora-security');
 			writeJsonFile(join(c, '2026-11-20-fixtureswap', 'brief.json'), {incident: {id: '2026-11-19-fixtureswap'}});
-			writeJsonFile(join(c, '2026-11-20-fixtureswap', 'approval.json'), {});
+			// spec "public copy" 5.2: approved means an approval record (approval.public.json or approval.json) that says so
+			writeJsonFile(join(c, '2026-11-20-fixtureswap', 'approval.json'), {decision: 'approved'});
 			writeJsonFile(join(c, '2026-11-01-old', 'brief.json'), {incident: {id: 'old'}});
 			const p = previousEpisodes(c, '2026-11-10', DATE);
 			assert.deepEqual(p, [{slug: '2026-11-20-fixtureswap', date: '2026-11-20', incidentId: '2026-11-19-fixtureswap', approved: true}]);
+			writeJsonFile(join(c, '2026-11-20-fixtureswap', 'approval.json'), {});
+			assert.equal(previousEpisodes(c, '2026-11-10', DATE)[0]?.approved, false, 'an empty record approves nothing');
+			// a fresh clone: only the committed public files
+			writeJsonFile(join(c, '2026-11-21-zentrix', 'brief.public.json'), {schema: 'zoora-security/daily-brief-public@1', incident: {id: '2026-11-21-zentrix', subject: 'Zentrix', lane: 'crypto', type: 'exploit', dateUtc: '2026-11-21', sourceKeys: ['examplewire@2026-11-21T08:00:00Z']}, reportedLosses: [{sourceId: 'examplewire', amountUsd: 5000000, tier: 'B'}]});
+			writeJsonFile(join(c, '2026-11-21-zentrix', 'approval.public.json'), {decision: 'approved'});
+			const pub = previousEpisodes(c, '2026-11-10', DATE).find((x) => x.slug === '2026-11-21-zentrix');
+			assert.deepEqual(pub, {slug: '2026-11-21-zentrix', date: '2026-11-21', incidentId: '2026-11-21-zentrix', approved: true, protocol: 'Zentrix', incidentDate: '2026-11-21', lane: 'crypto', type: 'exploit', sourceKeys: ['examplewire@2026-11-21T08:00:00Z'], amounts: [5000000]});
 		} finally {
 			cleanup();
 		}

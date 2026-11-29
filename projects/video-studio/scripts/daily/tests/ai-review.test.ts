@@ -148,10 +148,14 @@ describe('listings, subjects, links and hidden characters', () => {
 		assert.ok(facts.every((f) => !f.sourceIds.includes('aiid')), JSON.stringify(facts.map((f) => f.sourceIds)));
 		assert.ok(facts.some((f) => f.sourceIds.includes('examplewire')));
 	});
-	it('subjectKnown: older crypto files yes, AI subjects only when the radar says so', () => {
-		assert.equal(subjectKnown(fixtureSwap()), true);
-		assert.equal(subjectKnown(listed()), false);
-		assert.equal(subjectKnown({...listed(), subjectKnown: true}), true);
+	// spec "public copy" 5.2: only a VETTED subject is known, in every lane (the crypto default and the radar's
+	// subjectKnown alone no longer name anything)
+	it('subjectKnown: only when the radar vetted the subject, in every lane', () => {
+		assert.equal(subjectKnown(fixtureSwap()), true, 'a vetted crypto subject');
+		assert.equal(subjectKnown({...fixtureSwap(), subjectVetted: undefined}), false, 'an older crypto file (no vetting) names nothing');
+		assert.equal(subjectKnown({...listed(), subjectVetted: false}), false);
+		assert.equal(subjectKnown({...listed(), subjectVetted: false, subjectKnown: true}), false, "the radar's subjectKnown alone is not enough");
+		assert.equal(subjectKnown({...listed(), subjectVetted: true, subjectCanonical: 'ExampleAgent'}), true);
 	});
 	it('a withheld link and the redaction placeholder are cited in words', () => {
 		const out = kitSources([{id: 'a', title: 'Crypto trader [named person] says his wallet was hacked', url: 'https://www.coindesk.com/'}]);

@@ -22,10 +22,12 @@ import {displayOf, loadSplitter} from './narration.ts';
 import {readGate} from './packet.ts';
 import {CHANNEL, channelPaths, episodePaths, weekPaths} from './paths.ts';
 import {RADAR_SCRIPT, readRadarFile, type RadarMode} from './radar.ts';
+import {publicWeeklyBrief, useStudioRoot, validatePublicBrief} from './public-brief.ts';
 import type {RadarFile} from './types.ts';
 import {clip, isRecord, readJson, rel, scrubEnv, todayIn, writeAtomic, writeJson} from './util.ts';
 import {coverageOf, heldCounts, heldOf, judge, pickTip, planRundown, radarCorrectionsOf, unionWeek, weekOf, weekRangeOf, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, type Rundown, type WeekEntry, type WeekFile} from './weekly.ts';
-import {buildWeeklyBrief, entryName, renderWeeklyResearchMd, renderWeeklyWriterMd, WEEKLY_SCHEMA, type OneFix, type RecordedCorrection, type WeeklyBrief} from './weekly-writer.ts';
+import {NO_COMMAND} from './prepare.ts';
+import {buildWeeklyBrief, entryName, renderWeeklyResearchMd, renderWeeklyWriterMd, WEEKLY_SCHEMA, WEEKLY_SCHEMAS, type OneFix, type RecordedCorrection, type WeeklyBrief} from './weekly-writer.ts';
 import {cell, isRealAnalysis} from './writer.ts';
 
 export type WeeklyPrepareOptions = {root: string; week?: string; radar: RadarMode; lead?: string; include?: string[]; exclude?: string[]; allowThin?: boolean; force?: boolean; exec: Exec; now?: () => Date; env?: NodeJS.ProcessEnv; log?: (line: string) => void};
@@ -39,8 +41,8 @@ const rundownMd = (o: {week: string; line: string; decision: string; entries: We
 	if (open.length) {
 		out.push(`## Corrections to pin first (${open.length})`, '');
 		for (const c of open) {
-			const ticks = '`'.repeat(Math.max(3, ...(c.command.match(/`+/g) ?? []).map((t) => t.length + 1)));
-			out.push(`- **${c.severity === 'correction' ? 'PIN A CORRECTION' : 'Update worth pinning'}** on \`${c.slug}\`: ${cell(c.change)}`, '', `  ${ticks}sh`, `  ${c.command}`, `  ${ticks}`, '');
+			const ticks = '`'.repeat(Math.max(3, ...((c.command ?? '').match(/`+/g) ?? []).map((t) => t.length + 1)));
+			out.push(`- **${c.severity === 'correction' ? 'PIN A CORRECTION' : 'Update worth pinning'}** on \`${c.slug}\`: ${cell(c.change)}`, '', ...(c.command ? [`  ${ticks}sh`, `  ${c.command}`, `  ${ticks}`] : [`  ${NO_COMMAND}`]), '');
 		}
 	}
 	out.push(`**${o.decision}**`, '', `Sweep: ${cell(o.sweepNote)}`, '');
@@ -75,6 +77,7 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 		return {exitCode: 1, week, slug: null, brief: null, rundown: null, files: [], messages};
 	};
 	const cp = channelPaths(o.root);
+	useStudioRoot(o.root);
 	let channel: ChannelConfig;
 	try {
 		channel = loadChannel(cp.channelJson);
@@ -90,12 +93,15 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 	// the sweep runs for the week's Sunday, or for today (UTC) while the week is not over
 	const sweepDate = todayUtc < range.to ? todayUtc : range.to;
 	const offline = o.radar === 'offline';
-	const sweepDir = offline ? wp.sweepOfflineDir : wp.sweepDir;
-	const radarDir = offline ? cp.radarOfflineDir : cp.radarDir;
+	// the sweep's FULL file stays local (.cache/radar/full/weekly), its public copy is committed (content/.../radar/weekly)
+	const sweepDir = offline ? wp.sweepOfflineDir : wp.sweepFullDir;
+	const sweepPublicDir = offline ? wp.sweepOfflinePublicDir : wp.sweepDir;
+	const radarDir = offline ? cp.radarOfflineDir : cp.radarFullDir;
+	const radarPublicDir = offline ? cp.radarOfflinePublicDir : cp.radarPublicDir;
 	let sweepNote = 'Reused the sweep file already written (no fetches).';
 	if (o.radar !== 'reuse') {
 		if (!existsSync(join(o.root, RADAR_SCRIPT))) return fail(`The radar is missing (${RADAR_SCRIPT}).`, range.week);
-		const args = [RADAR_SCRIPT, 'collect', '--date', sweepDate, '--window-days', '7', '--out-dir', sweepDir, '--history-dir', radarDir, '--quiet', ...(offline ? ['--offline-fixtures'] : [])];
+		const args = [RADAR_SCRIPT, 'collect', '--date', sweepDate, '--window-days', '7', '--out-dir', sweepDir, '--public-dir', sweepPublicDir, '--history-dir', radarDir, '--history-dir', radarPublicDir, '--quiet', ...(offline ? ['--offline-fixtures'] : [])];
 		const r = o.exec({cmd: 'python3', args, cwd: o.root, env, timeoutMs: minutes(20)});
 		const ok = r.status === 0 && !r.error;
 		sweepNote = ok ? `The radar ran a 7-day sweep for ${sweepDate} (${o.radar}).` : `The 7-day sweep failed (exit ${r.status ?? 'none'}${r.error ? `: ${r.error}` : ''}).`;
@@ -105,12 +111,14 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 			say(`warning: ${sweepNote}`);
 		}
 	}
-	// the week's files: the daily radar files in the checkout (live ones only), then the sweep
+	// the week's files: per day the full radar file where it is on this machine, else its public copy (live ones only),
+	// then the sweep (its full file: the brief needs its text)
 	const files: WeekFile[] = [];
 	for (const date of range.dates) {
-		const path = join(radarDir, `${date}.json`);
+		const full = join(radarDir, `${date}.json`);
+		const path = existsSync(full) ? full : join(radarPublicDir, `${date}.json`);
 		if (!existsSync(path)) continue;
-		const r = readRadarFile(path, date, o.radar);
+		const r = readRadarFile(path, date, o.radar, {allowPublic: path !== full});
 		if (!r.ok || (!offline && r.file.mode !== 'live')) {
 			say(`warning: ${rel(o.root, path)} was left out (${r.ok ? `mode "${r.file.mode}"` : r.error}).`);
 			continue;
@@ -177,7 +185,9 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 		const recent: string[] = [];
 		if (existsSync(cp.contentRoot))
 			for (const name of readdirSync(cp.contentRoot).filter((n) => /-weekly$/.test(n) && n !== slug).sort().slice(-4)) {
-				const b = readJson(join(cp.contentRoot, name, 'brief.json'));
+				// the local brief, else the committed public one (a fresh clone has only that)
+				const b0 = readJson(join(cp.contentRoot, name, 'brief.json'));
+				const b = b0.ok ? b0 : readJson(join(cp.contentRoot, name, 'brief.public.json'));
 				if (b.ok && isRecord(b.data) && isRecord(b.data.oneFix) && typeof b.data.oneFix.tipId === 'string') recent.push(b.data.oneFix.tipId);
 			}
 		const tip = pickTip(channel.opsecTips, range.iso, recent);
@@ -198,10 +208,15 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 		oneFix,
 		notes: [sweepNote, ...(coverage.thin ? ['Prepared on a thin week with --allow-thin: the rundown may miss stories and walk-backs from the missing days. Publishing it is the owner\'s decision.'] : []), ...(o.include?.length ? [`Included by the owner: ${o.include.join(', ')}.`] : []), ...(o.exclude?.length ? [`Excluded by the owner: ${o.exclude.join(', ')}.`] : [])],
 	});
+	// the committed public brief of the weekly (rundown ids, the One Fix, cited sources in public form): validated first
+	const pub = publicWeeklyBrief({...brief, oneFix: brief.oneFix ? {...brief.oneFix} : null});
+	const pubProblems = validatePublicBrief(pub);
+	if (pubProblems.length) return fail(`The weekly public brief failed its check (${pubProblems.slice(0, 5).join('; ')}): nothing was written for ${slug}.`, range.week);
 	writeJson(ep.brief, brief);
 	writeAtomic(ep.writer, renderWeeklyWriterMd(brief, channel));
 	writeAtomic(ep.research, renderWeeklyResearchMd(brief));
-	const written = [rel(o.root, ep.brief), rel(o.root, ep.writer), rel(o.root, ep.research), ...reportFiles];
+	writeJson(ep.briefPublic, pub);
+	const written = [rel(o.root, ep.brief), rel(o.root, ep.writer), rel(o.root, ep.research), rel(o.root, ep.briefPublic), ...reportFiles];
 	const decision = `Weekly brief ready: ${slug} (${rundown.slots.length} stories${rundown.scam ? ', a Scam of the Week' : ''}; planned ${rundown.planned.words[0]}–${rundown.planned.words[1]} words). Lead: ${entryName(rundown.slots[0].entry)}.`;
 	report(decision, written);
 	say(decision);
@@ -226,6 +241,7 @@ export const runWeeklyCheck = async (o: {root: string; slug: string; exec: Exec;
 		messages.push(m);
 		(o.log ?? (() => {}))(m);
 	};
+	useStudioRoot(o.root);
 	const blockers: string[] = [];
 	const warnings: string[] = [];
 	const done = (gate: WeeklyCheckResult['gate'], words = 0, estimatedSec = 0): WeeklyCheckResult => {
@@ -236,7 +252,7 @@ export const runWeeklyCheck = async (o: {root: string; slug: string; exec: Exec;
 	};
 	const ep = episodePaths(o.root, o.slug);
 	const br = readJson<WeeklyBrief>(ep.brief);
-	if (!br.ok || !isRecord(br.data) || br.data.schema !== WEEKLY_SCHEMA) {
+	if (!br.ok || !isRecord(br.data) || !WEEKLY_SCHEMAS.includes(String(br.data.schema))) {
 		blockers.push(br.ok ? `${rel(o.root, ep.brief)} is not a weekly brief (schema ${WEEKLY_SCHEMA}): run "weekly prepare" first.` : `No weekly brief: ${br.error}`);
 		return done(null);
 	}

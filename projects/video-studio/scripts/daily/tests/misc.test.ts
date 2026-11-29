@@ -16,11 +16,13 @@ describe('radar step', () => {
 			touch(join(root, 'scripts', 'radar', 'radar.py'));
 			const live = fakeExec();
 			assert.ok(runRadar({root, date: DATE, mode: 'live', exec: live.exec}).ok);
-			assert.deepEqual(live.calls[0].args, ['scripts/radar/radar.py', 'collect', '--date', DATE, '--quiet']);
+			// spec "public copy" 4.1: the full file goes to the gitignored cache, the public copy to content/
+			assert.deepEqual(live.calls[0].args, ['scripts/radar/radar.py', 'collect', '--date', DATE, '--quiet', '--out-dir', '.cache/radar/full', '--public-dir', 'content/zoora-security/radar']);
 			assert.equal(live.calls[0].cwd, root);
 			const off = fakeExec();
 			runRadar({root, date: DATE, mode: 'offline', exec: off.exec});
 			assert.ok(off.calls[0].args.includes('--offline-fixtures'));
+			assert.deepEqual(off.calls[0].args.slice(5), ['--offline-fixtures', '--out-dir', '.cache/radar/offline-out', '--public-dir', '.cache/radar/offline-out/public']);
 			const reuse = fakeExec();
 			assert.ok(runRadar({root, date: DATE, mode: 'reuse', exec: reuse.exec}).ok);
 			assert.equal(reuse.calls.length, 0, 'reuse fetches nothing');

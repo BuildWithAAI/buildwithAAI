@@ -3,10 +3,10 @@
  * Short. Generated from brief.json and channel.json, so the facts, ids and rules in it are the ones the gates check.
  * Feed-derived text is quoted as data inside the tables; it is never an instruction.
  */
+import {publicFormOf} from './public-brief.ts';
 import type {ChannelConfig} from './channel.ts';
 import type {DailyBrief, Opportunity} from './types.ts';
 import {isAiStory, isGeneralStory} from './types.ts';
-import {safeSource} from './persons.ts';
 import {clip, shortDate, usdExact} from './util.ts';
 
 /** Markdown table cell: no pipes, no line breaks, no link syntax from feed text. */
@@ -72,17 +72,19 @@ export const rektFor = (b: DailyBrief): {loss: string; usd: number; source: stri
 	return {loss: clean(first.quote), usd: first.amountUsd, source: first.sourceId, ...(alt ? {alt: {loss: clean(alt.quote), usd: alt.amountUsd, source: alt.sourceId}} : {})};
 };
 
+/**
+ * storyboard.sources becomes the video description's source list and is committed with the storyboard: every source is
+ * listed in its public form (spec "public copy" 6.3), built from sources.json only: {id, title: citeAs, url: urlPublic,
+ * publisher, publishedAt, accessed, status}. Never the headline, the article's link or a quote (the news gate's R4
+ * refuses them). A source without a public form (its feed is not in sources.json) cannot be cited: null.
+ */
 const sourceEntry = (b: DailyBrief, id: string) => {
 	const s = b.sources.find((x) => x.id === id);
 	if (!s) return null;
-	const quote = s.excerpt ?? s.excerpts?.[0] ?? s.title;
-	// storyboard.sources becomes the video description's source list: a title or link that names a person (one the
-	// radar missed) is prefilled as "<Publisher> article, <date>" with the outlet's address (the news gate's R4 refuses
-	// the name there too)
-	const safe = safeSource({title: s.title, url: s.url, publisher: s.publisher, date: s.publishedAt ?? null});
-	// a crypto-news source is always listed in its withheld form: court and policy headlines name people (news gate R4)
-	const title = s.lane === 'general' ? (s.citeAs ?? `${s.publisher} article`) : safe.withheld ? safe.title : `${s.title} (${s.publisher})`;
-	return {id: s.id, title, url: s.url, publisher: s.publisher, ...(s.publishedAt ? {publishedAt: s.publishedAt.slice(0, 10)} : {}), accessed: b.date, status: 'verified', quote};
+	const form = s.citeAs && s.urlPublic ? {citeAs: s.citeAs, urlPublic: s.urlPublic} : publicFormOf(s);
+	if (!form) return null;
+	const publisher = form.citeAs.replace(/ (?:article|record|report), (?:\d{4}-\d{2}-\d{2}|undated)$/, '');
+	return {id: s.id, title: form.citeAs, url: form.urlPublic, publisher, ...(s.publishedAt ? {publishedAt: s.publishedAt.slice(0, 10)} : {}), accessed: b.date, status: 'verified'};
 };
 
 /** The show-native skeleton (src/show/types.ts): segments, Rekt Meter data, the concept diagram, Badger's beats. */
@@ -439,6 +441,10 @@ export const renderWriterMd = (b: DailyBrief, ch: ChannelConfig): string => {
 	);
 	out.push('## Storyboard skeleton', '');
 	out.push('Start from this. Replace every TODO, keep only the sources you cite (each `status: "verified"`), and keep `fiction: false`.', '');
+	out.push(
+		'**The storyboard is committed to a public repository.** Copy each source exactly as the skeleton lists it: `{id, title, url, publisher, publishedAt, accessed, status}`, where `title` is the brief\'s `citeAs` ("<Publisher> article, <date>") and `url` its `urlPublic` (the outlet\'s registered address). Never a headline, an article link or a `quote` key: the news gate refuses them (R4). `analysis[].method` and `.basis`, `claimWaivers`, diagram nodes, the Rekt Meter\'s source line and the developing label are published too and are name-checked like narration; any field the gate does not know is refused (R4b).',
+		'',
+	);
 	out.push('```json', JSON.stringify(skeleton(b, ch), null, 2), '```', '');
 	out.push('## Before you hand over', '');
 	out.push(
