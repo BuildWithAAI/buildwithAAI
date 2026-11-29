@@ -76,6 +76,10 @@ def main(argv=None):
     print(f"radar {doc['runDate']} ({doc['mode']}): {counts['sourcesOk']}/{counts['sourcesTotal']} sources ok, "
           f"{counts['items']} items, {counts['securityRelevant']} security-relevant, "
           f"{counts['candidates']} candidate incidents")
+    lane = (doc.get("general") or {}).get("counts")
+    if lane:
+        print(f"general: {lane['candidates']} stories, {lane['confirmed']} confirmed, {lane['held']} held, "
+              f"{sum(lane['excluded'].values())} items excluded")
     for row in doc["sources"]:
         print(f"  {row['id']:<18} {row['tier']} {str(row['status']):<13} items={row['items']:<4} "
               f"relevant={row['relevant']:<3} {('; '.join(row['warnings'][:1]))[:90]}")

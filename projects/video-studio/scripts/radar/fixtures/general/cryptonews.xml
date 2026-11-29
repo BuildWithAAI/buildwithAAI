@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (cryptonews), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>crypto.news</title>
+  <link>https://crypto.news/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[South Korea unveils crypto bill to lift ICO ban and regulate stablecoins]]></title>
+    <link>https://crypto.news/south-korea-crypto-bill-ico-ban-stablecoin-rules/</link>
+    <pubDate>Tue, 24 Nov 2026 09:30:10 +0000</pubDate>
+    <category><![CDATA[News]]></category>
+    <category><![CDATA[ICO]]></category>
+    <category><![CDATA[Regulation]]></category>
+    <category><![CDATA[South Korea]]></category>
+    <category><![CDATA[Stablecoin]]></category>
+    <description><![CDATA[South Korea unveils a digital asset bill to lift its nine-year ICO ban and introduce bank-led stablecoins while limiting ownership of crypto exchanges.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[UniCredit opens €1,000 Bitcoin certificate to Italian retail]]></title>
+    <link>https://crypto.news/unicredit-retail-bitcoin-certificate-italy/</link>
+    <pubDate>Tue, 24 Nov 2026 17:01:16 +0000</pubDate>
+    <category><![CDATA[News]]></category>
+    <category><![CDATA[Bitcoin]]></category>
+    <category><![CDATA[Italy]]></category>
+    <description><![CDATA[UniCredit opened subscriptions on Nov. 24 for a six-year Bitcoin-linked certificate for eligible retail clients in Italy, with full capital protection at scheduled maturity and a 65% cap on gains. The euro-denominated certificate tracks the performance of BlackRock’s iShares…]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Seven traders, two hours, one Aston Martin: how the GMGN Global Championship final was won]]></title>
+    <link>https://crypto.news/seven-traders-two-hours-one-aston-martin-how-the-gmgn-global-championship-final-was-won/</link>
+    <pubDate>Tue, 24 Nov 2026 11:32:13 +0000</pubDate>
+    <category><![CDATA[Sponsored]]></category>
+    <category><![CDATA[Crypto traders]]></category>
+    <description><![CDATA[]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Ethereum price falls below $1,700 as rebound stalls at $1,845]]></title>
+    <link>https://crypto.news/ethereum-price-below-1700-etf-outflows/</link>
+    <pubDate>Tue, 24 Nov 2026 18:09:02 +0000</pubDate>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[Ethereum]]></category>
+    <category><![CDATA[ethereum ETF]]></category>
+    <category><![CDATA[Price Analysis]]></category>
+    <description><![CDATA[Ethereum has fallen roughly 7.4% from its Nov. 17 opening price to about $1,685 on Nov. 24, after a rebound toward $1,845 faded and U.S. spot Ether ETFs posted another day of withdrawals. Ethereum gives back its rebound as ETF…]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Where can Bitcoin count toward a US exchange’s operating reserves?]]></title>
+    <link>https://crypto.news/where-can-bitcoin-count-toward-a-us-exchanges-operating-reserves/</link>
+    <pubDate>Tue, 24 Nov 2026 10:34:39 +0000</pubDate>
+    <category><![CDATA[Feature]]></category>
+    <category><![CDATA[Bitcoin]]></category>
+    <category><![CDATA[United States]]></category>
+    <description><![CDATA[CFTC staff gave derivatives venues a way to count some crypto toward the cost of staying open. A Bitcoin position can help meet the annual requirement while contributing nothing to the minimum pool of cash or highly liquid securities. A…]]></description>
+  </item>
+</channel>
+</rss>

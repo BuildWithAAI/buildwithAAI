@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC test data for the crypto news lane: an invented outlet (Example Wire), invented companies (FixtureSwap,
+     FixturePay, FixtureBank, FixtureChain) and invented people (Jane Example, Vexley, Quorrin, Halvek, Dunmarsh).
+     Nothing here is a real report. Real organisations appear only as the party a made-up headline needs (Kraken,
+     the SEC), so the lane's known-organisation rules can be tested. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <title>Example Wire</title>
+  <link>https://wire.example.invalid/</link>
+  <description>Synthetic fixture</description>
+  <item>
+    <title>FixtureSwap acquires FixturePay in $40 million deal</title>
+    <link>https://wire.example.invalid/business/fixtureswap-acquires-fixturepay</link>
+    <pubDate>Tue, 24 Nov 2026 08:00:00 +0000</pubDate>
+    <dc:creator>Jane Reporter</dc:creator>
+    <description>Crypto exchange FixtureSwap said in a statement on Tuesday that it had acquired payments firm FixturePay for $40 million.</description>
+  </item>
+  <item>
+    <title>Example Finance founder Jane Example sues FixtureSwap over token sale</title>
+    <link>https://wire.example.invalid/policy/jane-example-sues-fixtureswap</link>
+    <pubDate>Tue, 24 Nov 2026 09:00:00 +0000</pubDate>
+    <description>Jane Example, 41, filed the lawsuit in a federal court, according to the complaint.</description>
+  </item>
+  <item>
+    <title>Quorrin Introduces Stablecoin Licensing Bill</title>
+    <link>https://wire.example.invalid/policy/stablecoin-licensing-bill</link>
+    <pubDate>Tue, 24 Nov 2026 10:00:00 +0000</pubDate>
+    <description>The bill would require issuers to hold a licence, according to the draft.</description>
+  </item>
+  <item>
+    <title>Halvek: Kraken to open custody arm for banks</title>
+    <link>https://wire.example.invalid/business/kraken-custody-arm</link>
+    <pubDate>Tue, 24 Nov 2026 11:00:00 +0000</pubDate>
+    <description>The exchange announced the plan in a statement. Customers will get access next year.</description>
+  </item>
+  <item>
+    <title>SEC sues Kraken over staking program</title>
+    <link>https://wire.example.invalid/policy/sec-sues-kraken-staking</link>
+    <pubDate>Tue, 24 Nov 2026 12:00:00 +0000</pubDate>
+    <description>The regulator is seeking a $30 million penalty, according to the complaint filed on Tuesday. Kraken denies the claims and says customers were told of the risks.</description>
+  </item>
+  <item>
+    <title>FixtureChain launches world's fastest network</title>
+    <link>https://wire.example.invalid/business/fixturechain-fastest-network</link>
+    <pubDate>Tue, 24 Nov 2026 13:00:00 +0000</pubDate>
+    <description>FixtureChain today announced the launch of the world's fastest blockchain, which the team says will change payments.</description>
+  </item>
+  <item>
+    <title>Bitcoin Holds Steady Ahead of Federal Reserve Decision</title>
+    <link>https://wire.example.invalid/markets/bitcoin-holds-steady</link>
+    <pubDate>Tue, 24 Nov 2026 14:00:00 +0000</pubDate>
+    <description>Traders are waiting for the central bank.</description>
+  </item>
+  <item>
+    <title>Court fines Coinbase $5 million over disclosure failures</title>
+    <link>https://wire.example.invalid/policy/court-fines-coinbase</link>
+    <pubDate>Tue, 24 Nov 2026 15:00:00 +0000</pubDate>
+    <description>The judge ruled that the exchange must pay within 30 days, court records show.</description>
+  </item>
+</channel>
+</rss>

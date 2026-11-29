@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (coindesk), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>CoinDesk</title>
+  <link>https://www.coindesk.com/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[South Korea proposes ending 2017 ICO ban to boost jobs and onshore crypto investment]]></title>
+    <link>https://www.coindesk.com/policy/2026/11/24/south-korea-proposes-ending-2017-ico-ban-to-boost-jobs-and-onshore-crypto-investment</link>
+    <pubDate>Tue, 24 Nov 2026 14:40:53 +0000</pubDate>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[South Korea]]></category>
+    <category><![CDATA[IPOs]]></category>
+    <category><![CDATA[Cryptocurrency]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Token issuers would have to disclose how they plan to spend investors' money and could face criminal charges for misleading buyers.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[South Korea regulator backs bank-controlled stablecoins after months of dispute]]></title>
+    <link>https://www.coindesk.com/policy/2026/11/24/south-korea-regulator-backs-bank-controlled-stablecoins-after-months-of-dispute</link>
+    <pubDate>Tue, 24 Nov 2026 10:29:14 +0000</pubDate>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[South Korea]]></category>
+    <category><![CDATA[Regulation]]></category>
+    <category><![CDATA[Stablecoins]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Fintech firms could lead stablecoin ventures, but banks would need to own more than half of any issuer.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Anchorage Digital to unveil new asset-management subsidiary]]></title>
+    <link>https://www.coindesk.com/business/2026/11/24/anchorage-digital-to-unveil-new-asset-management-subsidiary</link>
+    <pubDate>Tue, 24 Nov 2026 15:06:32 +0000</pubDate>
+    <category><![CDATA[Finance]]></category>
+    <category><![CDATA[Exclusive]]></category>
+    <category><![CDATA[Custody]]></category>
+    <category><![CDATA[Anchorage Digital]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[The crypto custody technology firm said it will unveil a separate subsidiary called 61st Parallel Asset Management.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[JPMorgan, HSBC and StoneX complete first digital gold trades in London]]></title>
+    <link>https://www.coindesk.com/business/2026/11/24/jpmorgan-hsbc-and-stonex-complete-first-digital-gold-trades-in-london</link>
+    <pubDate>Tue, 24 Nov 2026 12:04:39 +0000</pubDate>
+    <category><![CDATA[Finance]]></category>
+    <category><![CDATA[Tokenization]]></category>
+    <category><![CDATA[UK]]></category>
+    <category><![CDATA[JPMorgan]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[The banks tested a new way to trade fractions of physical gold bars and use the metal as collateral without moving it from vaults for the first time.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[U.S. seeks $1.1 billion seized in Binance hack as North Korean funds keep moving]]></title>
+    <link>https://www.coindesk.com/policy/2026/11/24/u-s-seeks-usd1-1-billion-seized-in-binance-hack-as-north-korean-funds-keep-moving</link>
+    <pubDate>Tue, 24 Nov 2026 10:58:51 +0000</pubDate>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[Stablecoins]]></category>
+    <category><![CDATA[Binance]]></category>
+    <category><![CDATA[hacking]]></category>
+    <category><![CDATA[Crime]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[U.S. seeks to recover $1.1 billion in frozen USDC as billions more from the Binance hack remain unaccounted for.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Bitcoin hands back Monday's Nvidia-driven gains, liquidations triple]]></title>
+    <link>https://www.coindesk.com/markets/2026/11/24/bitcoin-hands-back-monday-s-nvidia-driven-gains-liquidations-triple</link>
+    <pubDate>Tue, 24 Nov 2026 11:31:56 +0000</pubDate>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[Crypto Markets Today]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Bitcoin (BTC) has dropped 2.2% since midnight UTC to around $59,900, giving back Monday's jump and lagging the stock market's rebound from last week's selloff.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Bitcoin's 5-year return is nearly zero, great narratives are fading and what's left is the Fed]]></title>
+    <link>https://www.coindesk.com/opinion/2026/11/23/bitcoin-s-5-year-return-is-nearly-zero-great-narratives-are-fading-and-what-s-left-is-the-fed</link>
+    <pubDate>Mon, 23 Nov 2026 14:43:18 +0000</pubDate>
+    <category><![CDATA[Opinion]]></category>
+    <description><![CDATA[]]></description>
+  </item>
+  <item>
+    <title><![CDATA[BTCS sells more than half its ether to repay $43.8 million in Aave debt]]></title>
+    <link>https://www.coindesk.com/business/2026/11/24/btcs-sells-more-than-half-its-ether-to-repay-usd43-8-million-in-aave-debt</link>
+    <pubDate>Tue, 24 Nov 2026 10:55:30 +0000</pubDate>
+    <category><![CDATA[Finance]]></category>
+    <category><![CDATA[Ethereum News]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[The firm's DeFi business, Imperium, temporarily pulled out of liquidity pools after generating $3.5 million in Q3 revenue.]]></description>
+  </item>
+</channel>
+</rss>

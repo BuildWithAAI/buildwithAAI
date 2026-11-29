@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (thedefiant), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>The Defiant</title>
+  <link>https://thedefiant.io/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[Stellar's Bell Upgrade Goes Live With Smart-Account Tools]]></title>
+    <link>https://thedefiant.io/news/blockchains/stellar-s-bell-upgrade-goes-live-with-smart-account-tools</link>
+    <pubDate>Mon, 23 Nov 2026 21:00:24 +0000</pubDate>
+    <description><![CDATA[Bell adds customer-tagged contract addresses and optional post-quantum signature verification. It does not, by itself, make ledgers close faster.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[BlackRock Opens Hong Kong Fund to Stablecoin Payments]]></title>
+    <link>https://thedefiant.io/converge/tradfi-and-fintech/blackrock-opens-hong-kong-fund-to-stablecoin-payments</link>
+    <pubDate>Tue, 24 Nov 2026 06:32:21 +0000</pubDate>
+    <description><![CDATA[The HKD Digital Liquidity Fund offers tokenized units from HK$10, but its stablecoin payment route is for professional investors.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[ECB Approves Wider Tokenized Collateral Access for 2027]]></title>
+    <link>https://thedefiant.io/converge/regulation/ecb-approves-wider-tokenized-collateral-access-for-2027</link>
+    <pubDate>Tue, 24 Nov 2026 03:46:22 +0000</pubDate>
+    <description><![CDATA[Implementation is planned for June 2027. Securities issued on platforms licensed under the EU’s DLT Pilot Regime must meet standard collateral criteria and connect to existing settlement infrastructure.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[SEC Staff Give Molecule No-Action Relief for Token Sales]]></title>
+    <link>https://thedefiant.io/news/regulation/sec-staff-give-molecule-no-action-relief-for-token-sales</link>
+    <pubDate>Tue, 24 Nov 2026 18:42:19 +0000</pubDate>
+    <description><![CDATA[The research-funding model separates advisory-vote tokens from company equity, with no token-holder priority in a future share offering.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Hong Kong Gazettes Bill to Expand Crypto Licensing]]></title>
+    <link>https://thedefiant.io/converge/regulation/hong-kong-gazettes-bill-to-expand-crypto-licensing</link>
+    <pubDate>Tue, 24 Nov 2026 03:16:10 +0000</pubDate>
+    <description><![CDATA[Dealers, advisers, managers and custodians would need SFC approval. The bill is scheduled for its first Legislative Council reading on Dec. 2.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Solana Testnet to Require SBPFv3 for App Upgrades]]></title>
+    <link>https://thedefiant.io/news/blockchains/solana-testnet-to-require-sbpfv3-for-app-upgrades</link>
+    <pubDate>Mon, 23 Nov 2026 18:33:41 +0000</pubDate>
+    <description><![CDATA[Anza set the testnet switch for epoch 1097 on Nov. 23. Existing apps keep running; standard app deployments and upgrades must use SBPFv3.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Fidelity Crypto Adds AAVE, LINK and UNI to Its Lineup]]></title>
+    <link>https://thedefiant.io/converge/tradfi-and-fintech/fidelity-crypto-adds-aave-link-and-uni-to-its-lineup</link>
+    <pubDate>Tue, 24 Nov 2026 15:31:45 +0000</pubDate>
+    <description><![CDATA[Eligible customers can trade the tokens in individual, joint and crypto IRA accounts, with Oregon excluded and a 1% fee on buys and sells.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[USDC Supply Falls 84% in Morpho’s USDe Market on Base]]></title>
+    <link>https://thedefiant.io/news/defi/usdc-supply-falls-84-in-morpho-s-usde-market-on-base</link>
+    <pubDate>Tue, 24 Nov 2026 00:26:17 +0000</pubDate>
+    <description><![CDATA[Loans fell to 50.8 million USDC, while the share of supplied funds on loan ended lower despite temporary tightness during the contraction.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[CFTC Finalizes Reporting Rules for Event Contracts]]></title>
+    <link>https://thedefiant.io/converge/regulation/cftc-finalizes-reporting-rules-for-event-contracts</link>
+    <pubDate>Tue, 24 Nov 2026 04:43:30 +0000</pubDate>
+    <description><![CDATA[The rule gives qualifying contracts a futures-style reporting framework, while requiring exchanges to collect trader identities and publish trade data.]]></description>
+  </item>
+</channel>
+</rss>

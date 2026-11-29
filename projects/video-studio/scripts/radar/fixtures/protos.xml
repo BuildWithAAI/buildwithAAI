@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (protos), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>Protos</title>
+  <link>https://protos.com/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[Bitcoin falls below $60,000 after Nvidia chips found in China]]></title>
+    <link>https://protos.com/bitcoin-falls-below-60000-after-nvidia-chips-found-in-china/</link>
+    <pubDate>Fri, 27 Nov 2026 18:36:09 +0000</pubDate>
+    <description><![CDATA[]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Ukrainian parliament gives green flag to legalized crypto trading]]></title>
+    <link>https://protos.com/ukrainian-parliament-gives-green-flag-to-legalized-crypto-trading/</link>
+    <pubDate>Wed, 25 Nov 2026 16:39:52 +0000</pubDate>
+    <description><![CDATA[Ukrainian lawmakers have passed a bill that would legalise crypto trading and raise $330M in annual taxes. The post Ukrainian parliament gives green flag to legalized crypto trading appeared first on Protos.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Ripple was worth both $90.10 and $300 per share on September 30]]></title>
+    <link>https://protos.com/ripple-was-worth-both-90-10-and-300-per-share-on-september-30/</link>
+    <pubDate>Wed, 25 Nov 2026 14:07:11 +0000</pubDate>
+    <description><![CDATA[Depending on who you ask, shares of privately-held XRP company Ripple were worth either $90.10 or $300 on September 30. The post Ripple was worth both $90.10 and $300 per share on September 30 appeared first on Protos.]]></description>
+  </item>
+</channel>
+</rss>

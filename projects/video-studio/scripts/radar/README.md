@@ -2,23 +2,26 @@
 
 Step 1 of the channel-2 pipeline in `projects/video-studio/CLAUDE.md`: watch incident
 trackers, security-firm research, post-mortems and news, then write a sourced daily brief.
-It has two lanes, **crypto security** and **AI security** (the owner's scope in
+It has two security lanes, **crypto security** and **AI security** (the owner's scope in
 `content/zoora-security/channel.json`), and every incident and item says which lane it is in.
-The claim gate (step 2) and the owner's review (step 3) come after it, so the radar
-drafts research and never a script. Python 3 standard library only.
+Since 2026-11-28 it also has a third lane, **crypto news** (`general`: regulation, enforcement,
+launches and company events that are not security incidents), written to its own block of the same
+file; see "Crypto news lane" below. The claim gate (step 2) and the owner's review (step 3) come
+after it, so the radar drafts research and never a script. Python 3 standard library only.
 
 ```bash
 cd projects/video-studio
 python3 scripts/radar/radar.py collect --date 2026-11-24                     # live
 python3 scripts/radar/radar.py collect --date 2026-11-24 --offline-fixtures  # recorded fixtures
-python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # 234 tests, about 7 s
+python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # 362 tests, about 11 s
 ```
 
 | Output | Where |
 | --- | --- |
 | Machine brief | `content/zoora-security/radar/<date>.json` (live runs): `top`, `alsoSeen`, `laneTop` (each lane's best 5 ids), `counts.candidatesByLane`, `ownerReview` (items held back for the owner, words withheld; `counts.ownerReview`, `heldForOwner` per source row), and a `lane` on every incident, source entry, unclustered item and source row |
-| Human brief | `content/zoora-security/radar/<date>.md`: top 5 with sources, status, lane and score reasons, the AI security lane's best 5, "also seen", items held back for the owner (outlet, date and reason only), unclustered items, source health |
-| Polite cache | `.cache/radar/` (gitignored): parsed items (titles, links, dates, excerpts of 280 characters or fewer), ETag/Last-Modified, robots.txt |
+| Crypto news lane | The same file's `general` block (schema `zoora-security/radar-general@1`): `top`, `stories`, `singles`, `held`, `corrections`, `counts`. Nothing of it is in `top`, `alsoSeen`, `laneTop`, `unclustered`, `listedOnly` or `ownerReview` |
+| Human brief | `content/zoora-security/radar/<date>.md`: top 5 with sources, status, lane and score reasons, the AI security lane's best 5, the crypto news lane's best 8, "also seen", items held back for the owner (outlet, date and reason only), unclustered items, source health |
+| Polite cache | `.cache/radar/` (gitignored): parsed items (titles, links, dates, excerpts of 280 characters or fewer), ETag/Last-Modified, robots.txt; `general-private/<date>.json` (the crypto news lane's held headlines and links and the wording it withheld: for the owner only, never committed) |
 | Offline runs | `.cache/radar/offline-out/` unless `--out-dir` is given, so fixture output never replaces a real brief |
 
 Other options: `--window-days 3` (fresh window ending on `--date`), `--lookback-days 14`
@@ -115,9 +118,10 @@ speculation. The end-to-end tests run it on every title and fact.
 | `chainalysis-blog` | rss | A | Research. Product announcements are excluded. |
 | `certik-blog`, `trm-blog` | html (cards) | A | Research and incident analyses. Promotional posts are excluded. |
 | `coindesk`, `decrypt`, `cointelegraph`, `theblock`, `thedefiant`, `dlnews` | rss | B | Established outlets. The Defiant's `/frontier/` (AI) section is excluded. |
-| `blockworks` | rss | B | **Unverified.** blockworks.co was refused by this session's network proxy, so it reports "skipped". |
+| `blockworks` | rss | B | **Unverified, never read.** On 2026-11-24 blockworks.co was refused by the session's network proxy. On 2026-11-28 the radar's own rule skipped it: robots.txt on blockworks.co redirects to blockworks.com, a host that is not in `sources.json`, and a redirect to an unlisted host is refused. Reading it needs the owner's OK for the host blockworks.com first. |
 | `web3isgoinggreat` | atom | C | Aggregator, CC BY-SA 3.0. Its entry times can be catch-up times. |
 | `cryptonews`, `coinedition` | rss | C | Mixed original, sponsored and price content. |
+| `protos` | rss | C | Added 2026-11-28 for the crypto news lane only (`"securityLanes": false`: its items never reach the security lanes' mentions, incidents or names). Tier C: discovery, never a vote. Categories are dropped (`dropCategories`). |
 
 AI-security lane (added 2026-11-24; `"lane"` is `ai` or `both`, every crypto source above is `crypto`):
 
@@ -143,6 +147,10 @@ AI-security lane (added 2026-11-24; `"lane"` is `ai` or `both`, every crypto sou
 - Per-source rules in `sources.json`: `excludeUrlPatterns`, `excludeCategories`, `excludeTitlePatterns` (regex),
   `excludeSponsored`, `bylineRequired`, `stripFeedFooter` (WordPress "The post ... appeared first on" lines),
   `dropCategories`. The parser reads author lines only for these flags and never stores a name.
+- A `general` block on a source (`enabled`, `native`, and the pattern lists described under "Crypto news lane")
+  switches the crypto news lane on for it: ten sources have one (the six tier-B outlets, Blockworks, CryptoNews,
+  Coin Edition and Protos). A source without the block is never read by that lane. `"securityLanes": false`
+  (Protos) keeps a source out of the two security lanes.
 
 - **Tier A:** primary or official incident data, security-firm research and post-mortems.
   **Tier B:** established outlets. **Tier C:** aggregators. Tier C never counts toward confirmation.
@@ -400,6 +408,99 @@ owner on the approval page.
   is listed under `corrections` and "Correction candidates (pin if already published)". A new
   source repeating a known figure is not a correction.
 
+## Crypto news lane (`general`, built 2026-11-28)
+
+The owner widened the channel on 2026-11-28 to all crypto news plus OPSEC. This lane is the radar's part of that:
+crypto news that is **not** a security incident. Code: `radarlib/general.py` (the two security lanes' modules are
+not edited by it). Its name is unrelated to the general claim gate (`scripts/claims`, called from
+`scripts/news/lib/general-gate.ts`): that gate checks a script, this lane collects news.
+
+**What does not change.** With every source's `general` block removed, an offline run on the recorded fixtures
+gives a document that, apart from its empty `general` block, is byte-identical to the radar's before the lane
+(`tests/test_lane_snapshots.py` pins the sha256). With the blocks in, every other top-level key (`top`, `alsoSeen`,
+`laneTop`, `unclustered`, `listedOnly`, `ownerReview`, `corrections`, `seenRecordKeys`, `warnings`, `history` ...)
+is equal; only the source list (one more row, Protos) and three counts (`sourcesTotal`, `sourcesOk`, `items`)
+differ. A security incident stays in the security lanes: a launch or company item that the security classifier
+keeps as an incident is excluded here (`security-incident`), and a general story that shares an article with one of
+the day's incidents only points at it (`relatedIncidentIds`).
+
+**Categories and stages.** A story has one category and one stage; the stage is in every title and says how done
+the thing is.
+
+| Category | Stages (provisional first) | Notes |
+| --- | --- | --- |
+| `regulation` (rule or law change) | `proposed`, `advanced` (one step of several: a committee, one chamber, a signature still due), `passed`, `in-force`, `withdrawn` | A regulator's remark, a petition or a company asking for a rule is not a rule (`no-action`). |
+| `enforcement` (legal action) | `alleged`, `settled`, `decided` | Carries `outcome`: `pending`, `against`, `for`, `settled` or `unknown`. A settlement is never a finding; a dismissal or acquittal is `for`. |
+| `launch` (launch or upgrade) | `announced`, `postponed`, `live` | A token sale, airdrop, presale or listing is promotion and excluded. |
+| `company` (company event) | `reported`, `announced`, `completed` | `reported` (a deal known only from unnamed sources) never confirms. |
+
+The stage is read from the headline's main clause, then the whole headline. An excerpt may only add a
+**provisional** stage, and a final stage in the headline is downgraded when the excerpt says the act is still
+pending (a vote, a signature, a court's approval). When the outlets of one story disagree, the story takes the
+least final stage, says so in `stageNote`, and cannot be confirmed.
+
+**What is excluded** (counted per reason in `general.counts.excluded`; none of it is exported): `source-rule`,
+`sponsored`, `opinion`, `roundup`, `explainer`, `off-topic`, `out-of-scope`, `retrospective`, `price` (price moves,
+flows, market reaction, forecasts, the markets sections), `holdings` (treasury buys, wallet moves), `financial-results`,
+`question` (a headline that asks), `no-action` (nobody did anything the lane has a stage for), `security-incident`,
+`promotion`, and `undated`. Prediction-market stories are out of scope (`PREDICTION_MARKETS_IN_SCOPE = False`).
+Section and tag patterns live in each source's `general` block in `sources.json` (`priceUrlPatterns`, `priceTags`,
+`sponsoredTags`, `opinionUrlPatterns`, `opinionTags`, `roundupUrlPatterns`, `explainerUrlPatterns`, `explainerTags`,
+`offTopicTags`, `legalTags`, `sectionCategory`); an unknown key there is a configuration error.
+
+**Names: fail closed.** No individual's name leaves the lane. The existing redaction runs first, unchanged. Then
+the lane reads every headline for capitalised words in the places a headline puts a name (its opening, before or
+after a colon, before a legal or speech word, after a legal verb or "against", and any mid-headline capital in a
+sentence-case headline). A word that no list knows (the news allowlist, the lane's own lists of authorities, places,
+organisations and ordinary words) and that the run gives no organisation evidence for is treated as a person's
+name: it is redacted everywhere in the lane, and the outlets' wording of that whole story is withheld
+(`personRisk`, `textWithheld`, a generated title instead of a headline). So are the story's article links
+(`urlWithheld`, `urlRef`, the outlet's address only): a slug repeats its headline, and the link check cannot match a
+name made of two-letter words. The first live run exported one such link before this rule. The owner finds the
+links in the gitignored `withheld-links/<date>.json`. The cost is over-redaction: an unknown company reads as
+"[named person]" until a list knows it.
+
+**Held for the owner.** A held story is not a candidate and is exported as an id, a category, a stage, a reason,
+the outlets, a date and the tiers: no headline, no excerpt, no link. Reasons: `tier-c-only` (only tier-C outlets
+report it), `person-target` (a legal action against a person), `no-known-organisation` (a legal action whose party
+is not a known organisation), `person-subject` (the story is about someone the radar cannot place), `rumour-only`.
+The owner reads the held headlines and links in the gitignored `.cache/radar/general-private/<date>.json`.
+
+**One story from several outlets.** Two reports merge when they cite the same document or measure, or share an
+organisation that is not an authority plus two topic words (or two organisations plus one, or the same dollar
+figure). Reports that share only an authority or a country need two topic words and a distinctive token (a number
+or an organisation), and every pair in such a group must match. A country alone never merges two reports. Reports
+the radar would not merge but that share an authority or organisation are cross-referenced in `relatedIds` with a
+note ("possibly the same act").
+
+**Status.** `confirmed` needs a primary document, or two groups of tier-A/B outlets that do not credit each other,
+do not hedge and name the same party; no stage disagreement; a stage other than `reported`; and, for a company or
+enforcement story, one outlet that cites the acting side's own statement, a filing or a court record. A rumour
+("sources say", "reportedly", "in talks", a headline ending ": FT") never votes, and an outlet that credits another
+outlet joins that outlet's group. Tier C never votes. Everything else that is not held is `developing`, with the
+reason in `statusReason`.
+
+**Score** (0 to 100, reasons on every factor): importance 30 (category and stage, weighted by who acts), outlets 25
+(independent groups, tier A 1.0, tier B 0.6), recency 20, reach 15 (who the sources say it touches), novelty 10
+(against the last 14 days of radar files). Money never changes the score: a figure is listed in `figures[]` with
+its role (fine, settlement, raise ...), its `qualifier` (how firm: sought, proposed, agreed, ordered), its `bound`
+(how exact: up to, at least, more than, nearly, less than, about), the outlet and the quoted words. Nothing is a
+loss or an average, and "nearly $100 million" is never turned into "at least".
+`shortReady` says whether a story passes the Short bar (confirmed, two independent outlets or a primary document,
+no stage disagreement, a known organisation as actor, a source that says who it affects) and what is missing.
+
+**The block.** `general.top` holds the ids of the best 8 candidates; `general.stories` the candidates in full
+(every story with two or more outlets and the 30 best single-outlet ones); `general.singles` one line each for the
+single-outlet candidates past those 30; `general.held` the held stories; `general.corrections` stage, status and
+figure changes against earlier radar files, with `correctionCandidate` set when an earlier stage or outcome turned
+out wrong. A story whose coverage is all older than the fresh window is only counted (`counts.outsideWindow`).
+Each source entry says whether it `votes` and how to cite it (`citeAs`).
+
+**Sources.** The lane reads the ten sources with a `general` block. Protos (tier C, added for this lane) is read
+by the same fetcher under the same robots.txt and spacing rules. No regulator, court or company page is read yet,
+so the "primary document" route to `confirmed` is coded and tested but has no source: the hosts the owner would
+have to approve are listed, unfetched, in the build spec's proposal list.
+
 ## Fixtures and tests
 
 - `fixtures/` holds trimmed recordings of every source from 2026-11-24 (2 to 8 items each,
@@ -431,6 +532,20 @@ owner on the approval page.
   own statement, quoted handles and attacking handles are never subjects, same-issue AI reports merge again,
   entity names after legal verbs and AI products in link slugs are not people, sensitive stories are held for
   the owner as a count and a reason).
+- Crypto news lane: `fixtures/general/<source>.xml` and `fixtures/protos.xml` are RECORDED items (the outlets' own
+  titles, links, dates, tags and excerpts from the 2026-11-24 cache and the 2026-11-28 Protos read), picked by
+  `tools/build_general_fixtures.py` from the gitignored cache. The builder redacts every excerpt with the radar's
+  own rules, prints each redaction, refuses a headline that has a redacted or unplaced name, and leaves out two
+  excerpts that are about people. `fixtures/general/synthetic-*.xml` and `synthetic-sources.json` are INVENTED
+  (marked as such in each file; reserved example domains, made-up outlets, companies and people) for the cases the
+  recorded day does not have: two outlets on one story, credits, rumours, stage disagreement, a person as the party.
+  The news gate's name scanner (`scripts/news/lib/names.ts`) was run once over all 101 recorded titles and
+  excerpts on 2026-11-29: 91 hits, none of them a person (protocol and company names, headline words).
+- `tests/test_lane_snapshots.py` (6 tests) pins the two security lanes: the byte identity above, every security key
+  with the real `sources.json`, all 11 incidents of the recorded day, and no general id in any security list.
+- `tests/test_general_lane.py` (94 tests) covers the lane rule by rule: configuration, each exclusion, the misses of
+  the first live run, category and stage, rumours, names, parties, clustering, status, figures and facts, the
+  score, the offline run, the invented multi-outlet run, and history and corrections.
 
 ## Known limits
 
@@ -467,3 +582,17 @@ owner on the approval page.
 - **Held stories.** Items held back for the owner are counted and listed without their words; the owner opens
   them from the gitignored withheld-links cache (or the database record number). A crypto-lane story is never
   held: the hold is an AI-lane rule.
+- **Crypto news lane: rules, not understanding.** Its word lists were tuned on two days of feeds (2026-11-24 and
+  2026-11-28); a third day will show new misses. Known ones:
+  - *One act, several rows.* Because a country alone never merges two reports, one decree told by four outlets
+    with different words stays four single-outlet rows, each `developing`, sometimes with different stages (the
+    live run of 2026-11-28 had one Spanish measure four times). They are cross-referenced in `relatedIds`, not
+    merged, so the lane under-confirms. On that day nothing was confirmed.
+  - *A final stage on one headline.* "Passed or issued" can rest on a single outlet's headline; the status says
+    `developing`, and a person has to read the source before anything is said on air.
+  - *Over-redaction.* The ordinary-word list is static. A company or product no list knows is treated as a
+    person's name, its story's wording is withheld, and a story about it can be held as `person-subject`.
+  - *No primary sources*, so nothing is confirmed by a document; *US dollars only* in `figures[]`; a held story
+    carries no `relatedIncidentIds`.
+  - *Weak rows.* A protocol pausing a feature or a headline with no named actor can still be a candidate, low in
+    the ranking; the Short bar keeps them out of a Short, not out of the list.

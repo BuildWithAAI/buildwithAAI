@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC test data for the crypto news lane: an invented tier-C outlet (Fixture Post). Nothing here is a real
+     report; see synthetic-wire.xml. -->
+<rss version="2.0">
+<channel>
+  <title>Fixture Post</title>
+  <link>https://post.example.invalid/</link>
+  <description>Synthetic fixture</description>
+  <item>
+    <title>Kraken launches card for European customers</title>
+    <link>https://post.example.invalid/kraken-launches-card</link>
+    <pubDate>Tue, 24 Nov 2026 07:00:00 +0000</pubDate>
+    <description>The card is available to customers in 12 countries.</description>
+  </item>
+  <item>
+    <title>SEC Sues Token Issuer Over Unregistered Securities Offering</title>
+    <link>https://post.example.invalid/sec-sues-token-issuer</link>
+    <pubDate>Tue, 24 Nov 2026 16:10:00 +0000</pubDate>
+    <description>The complaint was filed in federal court.</description>
+  </item>
+</channel>
+</rss>

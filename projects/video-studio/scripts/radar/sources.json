@@ -18,7 +18,8 @@
     "lanes": {
       "crypto": "Crypto security: an item needs crypto context and an incident term or a security topic (README, How a brief is built).",
       "ai": "AI security: an item needs AI context (an LLM, a chatbot, an AI agent or coding agent, an MCP server, model weights, a deepfake or cloned voice, a named AI product) AND an AI-security incident or topic (prompt injection, a jailbreak, data or secrets exposed through an AI tool, a malicious or poisoned model, package, extension or MCP server, an AI-assisted intrusion, deepfake or voice-clone fraud, AI-generated phishing, AI-washing charges). Vendor marketing, product launches, deals, funding, webinars and opinion never count.",
-      "both": "A source in both lanes keeps an item that passes either rule. An item or incident that passes both rules is in lane \"both\"."
+      "both": "A source in both lanes keeps an item that passes either rule. An item or incident that passes both rules is in lane \"both\".",
+      "general": "Crypto news that is not a security incident: regulation and policy, enforcement and courts, launches and upgrades, company and industry events. Price and market stories, trading and investment talk, token promotion, sponsored posts, press releases, opinion, round-ups, explainers, retrospectives and rumours never count. General stories are written to the radar file's \"general\" block, never to top or alsoSeen. A source takes part when it has a \"general\" object with \"enabled\": true; \"securityLanes\": false keeps a source out of the two security lanes."
     }
   },
   "sources": [
@@ -134,6 +135,33 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "coindesk.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/coindesk.xml",
+        "priceUrlPatterns": [
+          "/markets/",
+          "/daybook-us/",
+          "/price/"
+        ],
+        "priceTags": [
+          "Markets",
+          "Crypto Markets Today",
+          "Crypto Daybook Americas",
+          "Live News"
+        ],
+        "opinionUrlPatterns": [
+          "/opinion/"
+        ],
+        "opinionTags": [
+          "Opinion"
+        ],
+        "sectionCategory": {
+          "/policy/": "legal",
+          "/business/": "business",
+          "/tech/": "business"
+        }
+      },
       "terms": "Public RSS. robots.txt allows * on this path; it disallows named AI crawlers (ClaudeBot, anthropic-ai, Claude-Web, GPTBot and others) everywhere except /price/, but sets no rule for Claude-User. The radar reads only this feed, never article pages, and keeps headline, link and the feed description (at most 280 characters) with attribution. Feed copyright: CoinDesk."
     },
     {
@@ -149,6 +177,28 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "decrypt.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/decrypt.xml",
+        "priceTags": [
+          "Markets"
+        ],
+        "opinionTags": [
+          "Opinion"
+        ],
+        "explainerUrlPatterns": [
+          "/resources/"
+        ],
+        "offTopicTags": [
+          "Artificial Intelligence",
+          "Gaming",
+          "Technology"
+        ],
+        "legalTags": [
+          "Law and Order"
+        ]
+      },
       "terms": "Public RSS. robots.txt: no disallow rules for *. Headline, link and description (at most 280 characters), attributed."
     },
     {
@@ -164,6 +214,29 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "cointelegraph.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/cointelegraph.xml",
+        "priceUrlPatterns": [
+          "/markets/"
+        ],
+        "priceTags": [
+          "Markets"
+        ],
+        "opinionUrlPatterns": [
+          "/interview/",
+          "/opinion/",
+          "/magazine/"
+        ],
+        "opinionTags": [
+          "Interview",
+          "Opinion"
+        ],
+        "roundupUrlPatterns": [
+          "what-happened-in-crypto-today"
+        ]
+      },
       "terms": "Public RSS. robots.txt disallows URLs with tracking parameters; the radar strips utm_* from stored links and never fetches article pages. Headline, link and description (at most 280 characters), attributed."
     },
     {
@@ -179,6 +252,31 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "theblock.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/theblock.xml",
+        "priceUrlPatterns": [
+          "/news/markets/",
+          "/data/"
+        ],
+        "roundupUrlPatterns": [
+          "/newsletters/"
+        ],
+        "explainerUrlPatterns": [
+          "/learn/"
+        ],
+        "explainerTags": [
+          "101",
+          "campus"
+        ],
+        "sectionCategory": {
+          "/news/regulation/": "legal",
+          "/news/business/": "business",
+          "/news/deals/": "business",
+          "/news/ecosystems/": "business"
+        }
+      },
       "terms": "Public RSS. robots.txt: /rss.xml not disallowed; Content-Signal search=yes, ai-input=yes. Headline, link and description (at most 280 characters), attributed. Copyright The Block."
     },
     {
@@ -196,6 +294,24 @@
       "fixture": "thedefiant.xml",
       "excludeUrlPatterns": ["/frontier/"],
       "securityUrlPatterns": ["/news/hacks/", "/news/security/"],
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/thedefiant.xml",
+        "priceUrlPatterns": [
+          "/news/markets/"
+        ],
+        "sectionCategory": {
+          "/news/regulation/": "legal",
+          "/converge/regulation/": "legal",
+          "/converge/tradfi-and-fintech/": "business",
+          "/news/blockchains/": "business",
+          "/news/cefi/": "business",
+          "/converge/cefi/": "business",
+          "/news/defi/": "business",
+          "/news/infrastructure/": "business"
+        }
+      },
       "terms": "Public RSS (100 items). robots.txt allows / for * (disallows python-requests, which the radar does not use). The /frontier/ section is AI and tech news and is excluded. Headline, link and description (at most 280 characters), attributed."
     },
     {
@@ -211,6 +327,21 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "dlnews.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/dlnews.xml",
+        "priceUrlPatterns": [
+          "/articles/markets/"
+        ],
+        "opinionUrlPatterns": [
+          "/articles/opinion/"
+        ],
+        "sectionCategory": {
+          "/articles/regulation/": "legal",
+          "/articles/deals/": "business"
+        }
+      },
       "terms": "Public RSS (Arc). robots.txt: Allow / for *. The feed mixes new and months-old items; dates decide what counts. The feed's analytics <script> element is ignored, never run. Headline, link and description (at most 280 characters), attributed."
     },
     {
@@ -226,6 +357,10 @@
       "enabled": true,
       "verified": false,
       "minRefetchMinutes": 30,
+      "general": {
+        "enabled": true,
+        "native": true
+      },
       "terms": "UNVERIFIED: blockworks.co was refused by this session's network proxy on 2026-11-24, so neither the feed path nor robots.txt could be checked. The run reports it as skipped until the host is reachable; then verify the path."
     },
     {
@@ -256,6 +391,25 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "cryptonews.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/cryptonews.xml",
+        "priceTags": [
+          "Markets",
+          "Price Analysis",
+          "Price Prediction",
+          "Bitcoin ETF",
+          "ethereum ETF"
+        ],
+        "sponsoredTags": [
+          "Sponsored"
+        ],
+        "opinionTags": [
+          "Interviews",
+          "Opinion"
+        ]
+      },
       "terms": "Public RSS. robots.txt disallows ?utm_ and similar parameters (not used). Mixes original reporting with sponsored and price content, so it is tier C. Headline, link and description (at most 280 characters), attributed."
     },
     {
@@ -271,7 +425,41 @@
       "enabled": true,
       "minRefetchMinutes": 30,
       "fixture": "coinedition.xml",
+      "general": {
+        "enabled": true,
+        "native": true,
+        "fixture": "general/coinedition.xml",
+        "priceTags": [
+          "Price Analysis",
+          "Price Prediction"
+        ],
+        "sponsoredTags": [
+          "Press Release",
+          "Sponsored"
+        ]
+      },
       "terms": "Public RSS (10 items). robots.txt (Yoast) blocks admin and search paths only. Smaller outlet with market and sponsored content: tier C. Headline, link and description (at most 280 characters), attributed."
+    },
+    {
+      "id": "protos",
+      "name": "Protos",
+      "publisher": "Protos",
+      "kind": "rss",
+      "url": "https://protos.com/feed/",
+      "parser": "rss",
+      "tier": "C",
+      "lane": "crypto",
+      "role": "news",
+      "enabled": true,
+      "minRefetchMinutes": 60,
+      "fixture": "protos.xml",
+      "dropCategories": true,
+      "securityLanes": false,
+      "general": {
+        "enabled": true,
+        "native": true
+      },
+      "terms": "Public RSS (10 newest items, about two days). robots.txt read 2026-11-28 through the radar: for * it disallows only search, tag and category query strings; no Crawl-delay; no group for Claude-User. Its tags name people, so no categories are kept. General-lane source only (\"securityLanes\": false: its items never reach the two security lanes). Tier C until the owner promotes it: discovery only, never confirms. Headline, link and description (at most 280 characters), attributed to Protos."
     },
     {
       "id": "unit42-blog",

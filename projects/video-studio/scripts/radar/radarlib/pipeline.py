@@ -5,7 +5,7 @@ import json
 import os
 import urllib.parse
 
-from . import SCHEMA, VERSION, classify, cluster, fetch, history as history_mod, score as score_mod, safety
+from . import SCHEMA, VERSION, classify, cluster, fetch, general, history as history_mod, score as score_mod, safety
 from .parsers import PARSER_VERSION, PARSERS, ParseError
 from .render import render_markdown
 from .textutil import day_start, iso_z
@@ -38,6 +38,8 @@ def load_sources(path=DEFAULT_SOURCES):
             raise ValueError(f"source {source['id']!r} has invalid kind {source['kind']!r}")
         if source.get("lane", "crypto") not in ("crypto", "ai", "both"):
             raise ValueError(f"source {source['id']!r} has invalid lane {source.get('lane')!r} (crypto, ai or both)")
+        # the crypto news lane: an optional "general" block, and "securityLanes": false for a general-only source
+        general.check_config(source)
         seen.add(source["id"])
     return config
 
@@ -73,6 +75,21 @@ def gather(config, run_date, offline, fixtures_dir, cache_dir, now, user_agent, 
                 result["warnings"].append(f"parse failed: {why}")
                 log(f"[radar] {source['id']}: parse failed: {why}")
             results[source["id"]] = result
+        # the crypto news lane's own recorded items (general.fixture): read by that lane only, so the security
+        # lanes see exactly the fixture items they always saw. A live run has no such key: both paths read "items".
+        for source in sources:
+            extra = (source.get("general") or {}).get("fixture") if general.enabled(source) else None
+            path = os.path.join(fixtures_dir, extra) if extra else None
+            if not path or not os.path.exists(path) or source["id"] not in results:
+                continue
+            with open(path, "rb") as fh:
+                body = fh.read()
+            try:
+                items, _warnings = _parse_with(source, ctx)(body, source)
+                results[source["id"]]["generalOnlyItems"] = items
+            except Exception as err:
+                why = str(err) if isinstance(err, ParseError) else f"{type(err).__name__}: {err}"
+                log(f"[radar] {source['id']}: general fixture parse failed: {why}")
         return results, 0
 
     store = fetch.JsonStore(cache_dir) if cache_dir else None
@@ -116,7 +133,10 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         log(f"[radar] WARNING: {warnings[-1]}")
     held = []
     run_names = {}
-    mentions, counts = cluster.build_mentions(results, sources_by_id, run_date, hist["seenKeys"], has_history,
+    # a general-only source ("securityLanes": false) teaches the security lanes no names, forms no mention and
+    # joins no incident: the two security lanes read exactly the sources they read before the crypto news lane
+    security_results = {sid: r for sid, r in results.items() if (sources_by_id.get(sid) or {}).get("securityLanes", True)}
+    mentions, counts = cluster.build_mentions(security_results, sources_by_id, run_date, hist["seenKeys"], has_history,
                                               max_age_days=max_age_days, held=held, run=run_names)
     clusters, unclustered = cluster.cluster_mentions(mentions)
     # sources that never confirm an incident alone (a single researcher's blog): one outlet's vote
@@ -295,6 +315,12 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         "corrections": corrections,
         "seenRecordKeys": seen_keys,
     }
+    # the crypto news lane: a second path beside the security lanes, written to its own block; it reads the final
+    # incidents only to cross-reference them and changes nothing above
+    general_block, general_links, general_private = general.collect(
+        results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=history_dir, run_names=run_names,
+        incidents=candidates, lookback_days=lookback_days, max_age_days=max_age_days)
+    doc["general"] = general_block
     json_path = md_path = None
     if write:
         os.makedirs(out_dir, exist_ok=True)
@@ -304,6 +330,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         _atomic_write(md_path, render_markdown(doc))
         withheld = {m.url_ref: m.url for m in mentions if m.url_ref}
         withheld.update(held_urls)
+        withheld.update(general_links)
         if withheld and cache_dir:
             # the full links the brief withholds (they spell a person's name): kept in the gitignored cache only, for
             # the owner
@@ -311,6 +338,13 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             os.makedirs(links_dir, exist_ok=True)
             _atomic_write(os.path.join(links_dir, f"{run_date.isoformat()}.json"),
                           json.dumps(dict(sorted(withheld.items())), indent=2) + "\n")
+        if cache_dir and (general_private["held"] or general_private["wordingWithheld"]):
+            # what the crypto news lane keeps out of the committed file: the headlines and links of the stories it
+            # holds for the owner, and the outlets' wording it withholds. Gitignored cache only.
+            private_dir = os.path.join(cache_dir, "general-private")
+            os.makedirs(private_dir, exist_ok=True)
+            _atomic_write(os.path.join(private_dir, f"{run_date.isoformat()}.json"),
+                          json.dumps(general_private, ensure_ascii=False, indent=2) + "\n")
     return doc, json_path, md_path
 
 

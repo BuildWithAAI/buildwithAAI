@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC test data for the crypto news lane: an invented outlet (Sample Ledger). Nothing here is a real report;
+     see synthetic-wire.xml. -->
+<rss version="2.0">
+<channel>
+  <title>Sample Ledger</title>
+  <link>https://ledger.example.invalid/</link>
+  <description>Synthetic fixture</description>
+  <item>
+    <title>FixtureSwap buys FixturePay for $40 million</title>
+    <link>https://ledger.example.invalid/business/fixtureswap-buys-fixturepay</link>
+    <pubDate>Tue, 24 Nov 2026 08:30:00 +0000</pubDate>
+    <description>Crypto exchange FixtureSwap has bought payments firm FixturePay for $40 million, according to Example Wire.</description>
+  </item>
+  <item>
+    <title>FixtureBank in talks to buy stake in Kraken, sources say</title>
+    <link>https://ledger.example.invalid/business/fixturebank-in-talks</link>
+    <pubDate>Tue, 24 Nov 2026 09:30:00 +0000</pubDate>
+    <description>The bank FixtureBank is exploring a deal, people familiar with the matter said.</description>
+  </item>
+  <item>
+    <title>Vexley Sues Kraken Over Wealth Disclosure</title>
+    <link>https://ledger.example.invalid/policy/vexley-sues-kraken</link>
+    <pubDate>Tue, 24 Nov 2026 10:30:00 +0000</pubDate>
+    <description>The lawsuit was filed on Monday.</description>
+  </item>
+  <item>
+    <title>SEC Sues Kraken Over Staking Program, Seeks $30 Million</title>
+    <link>https://ledger.example.invalid/policy/sec-sues-kraken</link>
+    <pubDate>Tue, 24 Nov 2026 12:30:00 +0000</pubDate>
+    <description>The Securities and Exchange Commission alleges Kraken misled customers about staking risks, according to the complaint.</description>
+  </item>
+  <item>
+    <title>Kraken plans custody arm for banks</title>
+    <link>https://ledger.example.invalid/business/kraken-plans-custody-arm</link>
+    <pubDate>Tue, 24 Nov 2026 11:30:00 +0000</pubDate>
+    <description>The exchange said in a statement that bank customers will be first.</description>
+  </item>
+  <item>
+    <title>Coinbase fined $5 million by court over disclosure failures</title>
+    <link>https://ledger.example.invalid/policy/coinbase-fined</link>
+    <pubDate>Tue, 24 Nov 2026 15:30:00 +0000</pubDate>
+    <description>Coinbase was ordered to pay $5 million, according to the ruling.</description>
+  </item>
+  <item>
+    <title>SEC Sues Crypto Lender Over Unregistered Securities Offering</title>
+    <link>https://ledger.example.invalid/policy/sec-sues-crypto-lender</link>
+    <pubDate>Tue, 24 Nov 2026 16:00:00 +0000</pubDate>
+    <description>The regulator filed the complaint on Tuesday.</description>
+  </item>
+  <item>
+    <title>One Year After MiCA Took Effect, EU Exchanges Count the Cost</title>
+    <link>https://ledger.example.invalid/policy/one-year-after-mica</link>
+    <pubDate>Tue, 24 Nov 2026 16:30:00 +0000</pubDate>
+    <description>A look at the first year of the rules.</description>
+  </item>
+</channel>
+</rss>

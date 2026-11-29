@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (theblock), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>The Block</title>
+  <link>https://www.theblock.co/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[California court terminates lawsuit against Coinbase over TerraUSD purchases]]></title>
+    <link>https://www.theblock.co/news/markets/2026-11-23-california-court-terminates-lawsuit-coinbase-terrausd-445448</link>
+    <pubDate>Tue, 24 Nov 2026 03:05:45 +0000</pubDate>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Plaintiff [named person] purchased TerraUSD on Coinbase shortly before the token collapsed and accused Coinbase of misrepresentation.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[BlackRock opens tokenized money market fund with $100 million in assets to Hong Kong investors]]></title>
+    <link>https://www.theblock.co/news/business/2026-11-24-blackrock-opens-tokenized-money-market-fund-with-100-million-in-assets-to-hong-kong-investors-445524</link>
+    <pubDate>Tue, 24 Nov 2026 13:17:35 +0000</pubDate>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Crypto Ecosystems]]></category>
+    <category><![CDATA[Finance firms]]></category>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[Public Equities]]></category>
+    <category><![CDATA[Web3]]></category>
+    <category><![CDATA[BlackRock]]></category>
+    <category><![CDATA[Tokenization]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[BlackRock has launched and opened its HKD Digital Liquidity Fund to retail and institutional investors in Hong Kong.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Ethereum Foundation doubles protocol security team, calls AI a ‘more urgent risk’ than quantum]]></title>
+    <link>https://www.theblock.co/news/ecosystems/2026-11-24-ethereum-foundation-doubles-protocol-security-team-calls-ai-a-more-urgent-risk-than-quantum-445497</link>
+    <pubDate>Tue, 24 Nov 2026 11:53:31 +0000</pubDate>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Crypto Ecosystems]]></category>
+    <category><![CDATA[Deals]]></category>
+    <category><![CDATA[Layer 1s]]></category>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[Metaverse & NFT]]></category>
+    <category><![CDATA[People]]></category>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[Token Projects]]></category>
+    <category><![CDATA[Web3]]></category>
+    <category><![CDATA[AI]]></category>
+    <category><![CDATA[Ethereum]]></category>
+    <description><![CDATA[The Ethereum Foundation is expanding its security resources as advances in AI raise new concerns about cryptography and software security.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Robinhood co-leads $5 million seed round for onchain trading platform Rialto]]></title>
+    <link>https://www.theblock.co/news/deals/2026-11-24-robinhood-onchain-trading-platform-rialto-funding-446030</link>
+    <pubDate>Tue, 24 Nov 2026 17:00:02 +0000</pubDate>
+    <category><![CDATA[Asia]]></category>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Crypto Ecosystems]]></category>
+    <category><![CDATA[Deals]]></category>
+    <category><![CDATA[DeFi]]></category>
+    <category><![CDATA[Exchanges]]></category>
+    <category><![CDATA[Governance]]></category>
+    <category><![CDATA[Lobbying]]></category>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[Public Equities]]></category>
+    <category><![CDATA[Token Projects]]></category>
+    <description><![CDATA[Rialto has processed more than $600 million in spot trading volume across its app and Swap API since launching publicly in July, [named person] said.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Kraken’s Krak plans early 2027 launch of US credit cards with bitcoin cashback, including one secured by USDC]]></title>
+    <link>https://www.theblock.co/news/business/2026-11-24-kraken-krak-early-2027-launch-us-credit-cards-bitcoin-cashback-usdc-collateral-445498</link>
+    <pubDate>Tue, 24 Nov 2026 18:35:02 +0000</pubDate>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Crypto Ecosystems]]></category>
+    <category><![CDATA[Exchanges]]></category>
+    <category><![CDATA[Layer 1s]]></category>
+    <category><![CDATA[Markets]]></category>
+    <category><![CDATA[People]]></category>
+    <category><![CDATA[Stablecoins]]></category>
+    <category><![CDATA[Token Projects]]></category>
+    <category><![CDATA[Bitcoin]]></category>
+    <category><![CDATA[exclusive]]></category>
+    <category><![CDATA[Kraken]]></category>
+    <category><![CDATA[USDC]]></category>
+    <description><![CDATA[Krak has opened a waitlist for two U.S. credit card products, including a secured card that uses USDC as collateral.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[South Korea’s draft crypto bill sets path for domestic ICOs while capping exchange shareholder stakes at 20%]]></title>
+    <link>https://www.theblock.co/news/regulation/2026-11-24-south-korea-new-crypto-bill-445494</link>
+    <pubDate>Tue, 24 Nov 2026 11:25:24 +0000</pubDate>
+    <category><![CDATA[Asia]]></category>
+    <category><![CDATA[Companies]]></category>
+    <category><![CDATA[Policy]]></category>
+    <category><![CDATA[Regulation]]></category>
+    <category><![CDATA[Asian Regulation]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[The draft will now head to the legislature, where lawmakers will debate it and potentially merge it with competing proposals.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[We’ve Entered Peak FEAR; SKY Falls]]></title>
+    <link>https://www.theblock.co/newsletters/data-and-insights/2026-11-24-weve-entered-peak-fear-sky-falls-445476</link>
+    <pubDate>Tue, 24 Nov 2026 17:42:29 +0000</pubDate>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Fear no Greed Last week was another down week, with Bitcoin now retracing its entire summer move. The Fear and Greed Index continued its downward trend, nearly dropping to single digits. Bitcoin’s price hit a local high of $87k after rising from its summer lows and has returned…]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Crypto Market Structure Basics]]></title>
+    <link>https://www.theblock.co/learn/campus/crypto-market-structure-basics-442986</link>
+    <pubDate>Tue, 24 Nov 2026 14:40:12 +0000</pubDate>
+    <category><![CDATA[101]]></category>
+    <category><![CDATA[campus]]></category>
+    <category><![CDATA[market-structure]]></category>
+    <category><![CDATA[News]]></category>
+    <description><![CDATA[Crypto Market Structure 101 explains how crypto markets work for beginners. It covers centralized and decentralized exchanges, trading pairs and settlement, order types, leverage and perpetual futures, market makers, key market players, and crypto fundraising.]]></description>
+  </item>
+</channel>
+</rss>

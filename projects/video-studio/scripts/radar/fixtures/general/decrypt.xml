@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (decrypt), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>Decrypt</title>
+  <link>https://decrypt.co/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[South Korea Moves to Lift Its ICO Ban After Nearly a Decade]]></title>
+    <link>https://decrypt.co/383905/south-korea-moves-lift-ico-ban-after-nearly-decade</link>
+    <pubDate>Tue, 24 Nov 2026 18:36:03 +0000</pubDate>
+    <category><![CDATA[Business]]></category>
+    <description><![CDATA[The Financial Services Commission’s draft Digital Asset Act would let domestic projects sell tokens again under IPO-style disclosure rules, reversing a 2017 ban that mostly pushed Korean issuers offshore.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Europol Traces $28M in Crypto Behind Europe's Illegal Streaming Industry]]></title>
+    <link>https://decrypt.co/383877/europol-traces-28m-in-crypto-behind-europes-illegal-streaming-industry</link>
+    <pubDate>Tue, 24 Nov 2026 16:00:44 +0000</pubDate>
+    <category><![CDATA[Law and Order]]></category>
+    <description><![CDATA[Police from 11 countries worked with Binance, Coinbase and Chainalysis to follow crypto payments made to pirate TV services.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Czech Authorities Charge 15 Over $12M Unlicensed Crypto Casino]]></title>
+    <link>https://decrypt.co/383775/czech-authorities-charge-15-over-12m-unlicensed-crypto-casino</link>
+    <pubDate>Mon, 23 Nov 2026 13:08:23 +0000</pubDate>
+    <category><![CDATA[polygon]]></category>
+    <category><![CDATA[Law and Order]]></category>
+    <description><![CDATA[Investigators say "decentralized" casino BETFIN was run centrally, inflated its player numbers with bots and made $12 million illegally.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Justice Department Moves to Forfeit $1.1B in USDC From North Korea's Binance Hack]]></title>
+    <link>https://decrypt.co/383874/justice-department-moves-to-forfeit-1-1b-in-usdc-from-north-koreas-binance-hack</link>
+    <pubDate>Tue, 24 Nov 2026 14:13:03 +0000</pubDate>
+    <category><![CDATA[Law and Order]]></category>
+    <description><![CDATA[U.S. authorities say they've now helped freeze, seize or return more than $2.9 billion of the crypto stolen from Binance in October.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Signal Calls OS-Level AI an 'Existential Threat' and Blocks Screenshots to Fight It]]></title>
+    <link>https://decrypt.co/383750/signal-os-level-ai-existential-threat-blocks-screenshots</link>
+    <pubDate>Sat, 21 Nov 2026 16:01:02 +0000</pubDate>
+    <category><![CDATA[Artificial Intelligence]]></category>
+    <description><![CDATA[The encrypted-messaging app will restrict screenshots on iOS 27 and auto-enable screen security on Android when it detects an AI assistant reading a chat.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Perps and Swaps: How to Trade the News on Decrypt]]></title>
+    <link>https://decrypt.co/resources/perps-and-swaps-how-to-trade-the-news-on-decrypt</link>
+    <pubDate>Mon, 23 Nov 2026 18:15:45 +0000</pubDate>
+    <category><![CDATA[The Projects]]></category>
+    <description><![CDATA[Decrypt readers can now swap tokens and trade perpetual futures from a single Money Account. Here's how The Information Exchange works.]]></description>
+  </item>
+</channel>
+</rss>

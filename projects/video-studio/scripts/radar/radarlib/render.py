@@ -110,6 +110,105 @@ def _ai_lane_section(doc, names):
     return out
 
 
+def _general_section(doc, names):
+    """The crypto news lane (doc["general"]): its best stories in full, the rest one line each, and the stories held
+    for the owner by reason only (their headlines and links stay in the gitignored cache)."""
+    block = doc.get("general")
+    if not isinstance(block, dict):
+        return []
+    counts = block.get("counts") or {}
+    out = ["## Crypto news lane (general: not security incidents)", ""]
+    excluded = ", ".join(f"{reason} {n}" for reason, n in (counts.get("excluded") or {}).items() if n)
+    out.append(f"{counts.get('candidates', 0)} candidate stories from {counts.get('kept', 0)} kept items of "
+               f"{counts.get('items', 0)}; {counts.get('confirmed', 0)} confirmed, {counts.get('developing', 0)} developing, "
+               f"{counts.get('held', 0)} held for the owner; the outlets' wording is withheld for "
+               f"{counts.get('wordingWithheld', 0)} (a name the radar cannot place)."
+               + (f" Excluded: {excluded}." if excluded else ""))
+    out.append("")
+    out.append("> Every title carries the story's stage; a proposal is never done, an allegation is never a verdict, and a "
+               "settlement is not a finding of wrongdoing. Money is a figure with a role, never a loss. No price, market "
+               "or investment talk. A company's own claims are said as its claims.")
+    out.append("")
+    stories = block.get("stories") or []
+    top = set(block.get("top") or [])
+    if not stories:
+        out += ["No general story in the fresh window.", ""]
+    rank = 0
+    for story in stories:
+        if story.get("id") not in top:
+            continue
+        rank += 1
+        out.append(f"### {rank}. {md(story['title'])} · score {story['score']['total']} · {story['status'].upper()}")
+        out.append("")
+        note = f"; {md(story['stageNote'])}" if story.get("stageNote") else ""
+        out.append(f"- **Category and stage:** {md(story['categoryLabel'])}, {md(story['stageLabel'])}{note} | "
+                   f"**First coverage (UTC):** {story['dateUtc']} | **Id:** `{story['id']}`")
+        outlets = []
+        for src in story["sources"]:
+            extra = f"; credits {md(src['credits'])}" if src.get("credits") else ""
+            extra += "; carried" if src.get("carried") else ""
+            outlets.append(f"{md(src.get('publisher') or src['id'])} ({src['tier']}{extra})")
+        out.append("- **Outlets:** " + ", ".join(dict.fromkeys(outlets)))
+        out.append(f"- **Status:** {md(story['statusReason'])}")
+        headline = story.get("headline") or {}
+        if headline.get("generated"):
+            out.append("- **Headline:** withheld (a name the radar cannot place); the text is in the gitignored cache")
+        else:
+            out.append(f"- **Headline:** \"{md(headline.get('text'))}\" ({md(headline.get('publisher'))})")
+            for src in story["sources"]:
+                if not src.get("textWithheld"):
+                    out.append(f"  - {source_link(src, names=names)} ({md(src.get('publisher') or src['id'])}, {_when(src)} UTC)")
+        if story.get("figures"):
+            figures = "; ".join(
+                f"{md(fig['role'])}{' (' + md(fig['qualifier']) + ')' if fig.get('qualifier') else ''} "
+                f"{md(fig['bound']) + ' ' if fig.get('bound') else ''}"
+                f"{format_usd_exact(fig['amount'])}, reported by {md(names.get(fig['by'], fig['by']))}"
+                for fig in story["figures"])
+            out.append(f"- **Figures (never a loss, never merged):** {figures}")
+        reasons = "; ".join(f"{name} {factor['points']}/{factor['weight']} ({md(factor['reason'])})"
+                            for name, factor in story["score"]["factors"].items())
+        out.append(f"- **Why this score:** {reasons}")
+        ready = story["shortReady"]
+        out.append("- **Short bar:** " + ("ready" if ready["ready"] else "missing: " + "; ".join(md(m) for m in ready["missing"])))
+        for text in story.get("notes") or []:
+            out.append(f"- Note: {md(text)}")
+        out.append("")
+    rest = [s for s in stories if s.get("id") not in top]
+    lines = block.get("singles") or []
+    if rest or lines:
+        out.append("### Other general stories")
+        out.append("")
+        out.append("| Score | Story | Status | Outlets |")
+        out.append("| --- | --- | --- | --- |")
+        for story in rest:
+            outlets = ", ".join(sorted({s.get("publisher") or s["id"] for s in story["sources"]}))
+            out.append(f"| {story['score']['total']} | {md(story['title'])} | {story['status']} | {md(outlets)} |")
+        for line in lines:
+            out.append(f"| {line.get('score')} | {md(line.get('title'))} | {line.get('status')} | {md(line.get('publisher'))} |")
+        out.append("")
+    held = block.get("held") or []
+    if held:
+        out.append(f"### Held for the owner ({len(held)})")
+        out.append("")
+        out.append("Not candidates: a legal story about a person or without a known organisation as its party, a story "
+                   "whose only subject is a person, a rumour, or a story only a tier-C outlet carries. Their headlines "
+                   "and links are not in this file; they are in the gitignored cache (general-private).")
+        out.append("")
+        for entry in held:
+            out.append(f"- {md(entry['reason'])}: {md(entry['category'])}, {md(entry['stage'])}, "
+                       f"{md(', '.join(entry.get('publishers') or []))}, {entry.get('dateUtc')} (`{entry['id']}`)")
+        out.append("")
+    if block.get("corrections"):
+        out.append("### Changes since earlier radar runs")
+        out.append("")
+        for change in block["corrections"]:
+            flag = " **(correction candidate: pin an update if this aired)**" if change.get("correctionCandidate") else ""
+            out.append(f"- `{change['storyId']}` (radar {change['previousRadarDate']}): "
+                       + "; ".join(md(c) for c in change["changes"]) + flag)
+        out.append("")
+    return out
+
+
 def _incident_block(inc, heading, names):
     out = []
     status = inc["status"].upper()
@@ -238,6 +337,7 @@ def render_markdown(doc):
         for lane, rank, inc in leaders:
             out.extend(_incident_block(inc, f"{'AI' if lane == 'ai' else 'crypto'} lane #{rank}", names))
     out.extend(_ai_lane_section(doc, names))
+    out.extend(_general_section(doc, names))
     out.append("## Also seen")
     out.append("")
     if doc["alsoSeen"]:
@@ -316,4 +416,16 @@ def render_markdown(doc):
                  "AI context and an AI-security incident or topic (vendor marketing never counts); its incidents are "
                  "scored on concrete harm when no dollar figure is stated. See scripts/radar/README.md.")
     out.append("")
+    if isinstance(doc.get("general"), dict):
+        out.append("Crypto news lane: a second path beside the security lanes, never in the lists above. An item needs "
+                   "an action (a rule, a legal step, a launch, a company event) and is dropped when it is sponsored, a "
+                   "press release, opinion, a round-up, an explainer, a retrospective, a price or market story, a "
+                   "treasury trade, financial results or token promotion. Stories: the same document, or a shared "
+                   "organisation plus two topic words; a regulator or a country alone never merges two reports. "
+                   "Confirmed = two unhedged tier-A/B outlets that do not credit each other (a company or legal story "
+                   "also needs one that cites the acting side's own statement, a filing or a court record); a rumour "
+                   "never votes. A capitalised word the radar cannot place is treated as a person's name: it is "
+                   "redacted, and the outlets' wording of that story is withheld. Score = importance x 30 + outlets x "
+                   "25 + recency x 20 + reach x 15 + novelty x 10; no loss or dollar factor.")
+        out.append("")
     return "\n".join(out)

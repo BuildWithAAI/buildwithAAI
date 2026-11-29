@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (dlnews), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>DL News</title>
+  <link>https://www.dlnews.com/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[CFTC approves Backpack to run derivatives exchange and clearinghouse]]></title>
+    <link>https://www.dlnews.com/articles/regulation/cftc-approves-backpack-to-run-derivatives-exchange-and-clearinghouse/</link>
+    <pubDate>Tue, 24 Nov 2026 17:14:09 +0000</pubDate>
+    <description><![CDATA[The CFTC approved Backpack’s US exchange and clearinghouse, paving the way for leveraged crypto perpetual futures and global liquidity.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Binance obtains $6.5 billion freezing order for stolen crypto]]></title>
+    <link>https://www.dlnews.com/articles/regulation/binance-obtains-usd65-billion-freezing-order-for-stolen-crypto/</link>
+    <pubDate>Mon, 23 Nov 2026 22:08:13 +0000</pubDate>
+    <description><![CDATA[Binance says it secured a $6.5 billion worldwide freezing order from Abu Dhabi courts to recover crypto stolen in the October 29 hack.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Bank of Russia clears 17 crypto exchangers as Sberbank and VTB ready retail trading]]></title>
+    <link>https://www.dlnews.com/articles/regulation/bank-of-russia-clears-crypto-exchangers-sberbank-and-vtb/</link>
+    <pubDate>Thu, 22 Oct 2026 23:20:00 +0000</pubDate>
+    <description><![CDATA[Russia's central bank has cleared 17 crypto exchangers, including Sberbank and VTB, as both banks ready retail crypto trading by 1 December.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[DeFi lender Sky hits $124m revenue record. Yet token holders aren’t impressed]]></title>
+    <link>https://www.dlnews.com/articles/defi/defi-lender-sky-hits-protocol-revenue-record/</link>
+    <pubDate>Wed, 29 Apr 2026 16:20:54 +0000</pubDate>
+    <description><![CDATA[Sky is the most profitable it has ever been — and it might have institutions to thank for that. On Wednesday, the Sky Frontier Foundation released the Q1 2026 financial results for the $13 billion lender, revealing it made nearly $124 million in gross revenue, and almost $61…]]></description>
+  </item>
+</channel>
+</rss>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (coinedition), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>Coin Edition</title>
+  <link>https://coinedition.com/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[Binance Blockchain Week 2026: Main Stage Agenda]]></title>
+    <link>https://coinedition.com/binance-blockchain-week-2026-main-stage-agenda/</link>
+    <pubDate>Tue, 24 Nov 2026 13:12:58 +0000</pubDate>
+    <category><![CDATA[Press Release]]></category>
+    <description><![CDATA[BANGKOK, Thailand, Binance Blockchain Week 2026 will bring together institutional investors, government officials, and technology leaders for two days of discussions on how capital markets, payments infrastructure, and financial services are evolving alongside blockchain…]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Terra Classic (LUNC) Price Prediction & Forecast 2026, 2027, 2028, 2029, 2030]]></title>
+    <link>https://coinedition.com/terra-luna-classic-lunc-price-prediction/</link>
+    <pubDate>Tue, 24 Nov 2026 12:00:00 +0000</pubDate>
+    <category><![CDATA[Market]]></category>
+    <category><![CDATA[News]]></category>
+    <category><![CDATA[Price Analysis]]></category>
+    <category><![CDATA[Price Prediction]]></category>
+    <category><![CDATA[Terra Luna Classic (LUNC)]]></category>
+    <description><![CDATA[Terra Classic price prediction for 2026 to 2030 turns bullish above $0.0000472, the 100-day EMA just above the falling trendline that has capped LUNC since the June high. Terra Classic Price Analysis: Can LUNC Break Its June Trendline? LUNC is testing the falling trendline from…]]></description>
+  </item>
+</channel>
+</rss>

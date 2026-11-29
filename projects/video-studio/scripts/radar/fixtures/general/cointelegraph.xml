@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RECORDED feed items (cointelegraph), built by scripts/radar/tools/build_general_fixtures.py from the radar's cache:
+     title, link, date, excerpt (at most 280 characters) and tags as parsed. No author fields. Selected so that
+     no item names a person. Used by the crypto news lane's tests only (general.fixture). -->
+<rss version="2.0">
+<channel>
+  <title>Cointelegraph</title>
+  <link>https://cointelegraph.com/</link>
+  <description>Trimmed fixture for the crypto news lane: selected recorded items.</description>
+  <item>
+    <title><![CDATA[BlackRock launches tokenized money market fund accepting stablecoins in Hong Kong]]></title>
+    <link>https://cointelegraph.com/news/blackrock-launches-tokenized-money-market-fund-stablecoins-hong-kong</link>
+    <pubDate>Tue, 24 Nov 2026 18:07:22 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[The tokenized fund launched with approximately $100 million in assets, with Standard Chartered and Ant International participating as seed investors.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Swiss central bank, UBS and SIX study ledger for tokenized settlement]]></title>
+    <link>https://cointelegraph.com/news/swiss-central-bank-ubs-six-explore-ledger-tokenized-settlement</link>
+    <pubDate>Tue, 24 Nov 2026 13:57:56 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[The study will assess whether a shared ledger can bring central bank money, commercial bank money and securities onto the same platform.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Ethereum Foundation doubles protocol security team ahead of overhaul]]></title>
+    <link>https://cointelegraph.com/news/ethereum-foundation-doubles-protocol-security-team-amid-ai-quantum-overhaul</link>
+    <pubDate>Tue, 24 Nov 2026 00:36:26 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[The foundation said its next upgrade will be harder than the Merge, and the required pace of development will make it easier to ship bugs.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Here’s what happened in crypto today]]></title>
+    <link>https://cointelegraph.com/news/what-happened-in-crypto-today</link>
+    <pubDate>Tue, 24 Nov 2026 06:00:00 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Bitcoin dips back under $60K as gold seals worst 60-day loss since 1980s]]></title>
+    <link>https://cointelegraph.com/markets/bitcoin-dips-60k-gold-worst-60-day-loss-1980s</link>
+    <pubDate>Tue, 24 Nov 2026 09:25:45 +0000</pubDate>
+    <category><![CDATA[Markets]]></category>
+    <description><![CDATA[Bitcoin continued to threaten the loss of $60,000 support as gold attempted to bounce from a 60-day losing streak during which it fell nearly 25%.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[CFTC sets new prediction market rules as more firms seek US entry]]></title>
+    <link>https://cointelegraph.com/news/cftc-new-prediction-market-rules-firms-seek-us-entry</link>
+    <pubDate>Tue, 24 Nov 2026 18:31:42 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[The US regulator has approved permanent reporting rules for certain event contracts as more companies look to launch prediction markets.]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Strategy buys 457 Bitcoin, spends $212M on preferred share buybacks]]></title>
+    <link>https://cointelegraph.com/news/strategy-buy-457-bitcoin-btc-treasury-losses</link>
+    <pubDate>Mon, 23 Nov 2026 13:31:01 +0000</pubDate>
+    <category><![CDATA[Latest News]]></category>
+    <description><![CDATA[Strategy raised its preferred stock buyback limit to $4 billion and authorized the transfer of up to $1 billion from its dollar reserve.]]></description>
+  </item>
+</channel>
+</rss>
