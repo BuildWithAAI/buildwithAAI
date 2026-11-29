@@ -17,7 +17,7 @@ import {runPrepare} from '../lib/prepare.ts';
 import {publicApproval, validatePublicApproval} from '../lib/public-brief.ts';
 import {publicToRadarFile, readRadarFile, subjectKnown} from '../lib/radar.ts';
 import {runGate} from '../../news/lib/run.ts';
-import {DATE, fakeExec, fixtureSwap, goodStoryboard, NOW, publicRadarFile, publicRadarPath, radarFile, seedFull, seedPublic, seedRadarDay, tempRoot, writeJsonFile} from './helpers.ts';
+import {DATE, fakeExec, fixtureSwap, stagedRepo, goodStoryboard, NOW, publicRadarFile, publicRadarPath, radarFile, seedFull, seedPublic, seedRadarDay, tempRoot, writeJsonFile} from './helpers.ts';
 
 const REF_A = 'example-wire@2026-11-23T08:00:00Z';
 const REF_B = 'fixture-news@2026-11-23T09:30:00Z';
@@ -234,10 +234,12 @@ describe('publish-brief and check-public', () => {
 		const {t, slug} = prepared();
 		try {
 			writeJsonFile(join(t.root, 'content', 'zoora-security', slug, 'approval.json'), {slug, decision: 'approved', reply: 'APPROVE'});
-			const bad = await runCheckPublic({root: t.root, mode: 'staged', exec: fakeExec().exec, paths: [`content/zoora-security/${slug}/brief.json`, `content/zoora-security/${slug}/approval.json`]});
+			stagedRepo(t.root, [`content/zoora-security/${slug}/brief.json`, `content/zoora-security/${slug}/approval.json`]);
+			const bad = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(bad.exitCode, 1);
 			assert.equal(bad.problems.length, 2, bad.problems.join('\n'));
-			const good = await runCheckPublic({root: t.root, mode: 'staged', exec: fakeExec().exec, paths: [`content/zoora-security/${slug}/brief.public.json`]});
+			stagedRepo(t.root, [`content/zoora-security/${slug}/brief.public.json`]);
+			const good = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(good.exitCode, 0, good.problems.join('\n'));
 		} finally {
 			t.cleanup();

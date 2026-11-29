@@ -10,7 +10,7 @@
   "incident": {
     "id": "2026-10-29-binance",
     "subject": "Binance",
-    "subjectBasis": "allowlist",
+    "subjectBasis": "structuredRecord",
     "subjectWithheld": false,
     "type": "social-engineering",
     "lane": "crypto",

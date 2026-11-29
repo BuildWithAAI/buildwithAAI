@@ -6,12 +6,21 @@ slugged into an id; the raw subject a headline or a tracker record gave never is
 Rule 0 (shape gate): the raw name holds none of ( ) [ ] { } @ / \\ # | : and equals its own canonical form under
 textutil.norm_name (case and spacing only). core_name is never used here: it strips parentheticals, so
 "Zentrix (Quorrin Vexley)" would vet as "zentrix" and publish the raw string.
-Rule 1 (allowlist), the ONLY rule (repair round 3, P2): the news gate's allowlist keys organisations, protocols,
+Rule 1 (allowlist), necessary but not enough since D6 below (repair round 3, P2): the news gate's allowlist keys organisations, protocols,
 securityFirms and chains, plus members of an aliases group that holds one of those. "A and B" / "A, B and C" vet only
 when every part vets. A missing or unreadable allowlist vets nothing (fail closed). A name on a never-vet list
 (blocked, officials, show, terms, ambiguousNames) never vets. Personal risk always wins: a personRisk row never vets.
 There is no rule that vets a name from a tracker record's shape: three review rounds each found another record-name
-shape such a rule let through. A name becomes public only by a person adding it to the allowlist in a reviewed edit.
+shape such a rule let through. A name becomes public only by a person adding it to the allowlist in a reviewed edit,
+and then only for a row that a structured organisation record of that entry backs (D6).
+
+Decision D6 (names only from a structured organisation record): being on the allowlist is necessary, not enough. A row
+gets its canonical name (and a named id) only when (a) a member is a record of a tracker on ORGANISATION_TRACKERS whose
+OWN record name vets (record_entry) to that same entry and whose OWN target category is on that tracker's closed list,
+and (b) the D1 tie (tied_person_signal) fires on no member. Free text (titles, excerpts, facts, notes, carried texts)
+never names a row, however it is phrased. record_vetted() is (a), public_subject() is (a) and (b); vet_incident, the
+publish re-projection, the news lane (vet_actors) and the person-row path all go through them. A row without (a) takes
+the path of an unvetted subject: any person signal omits it, else it is published by type with a neutral id.
 
 Person rows (P4): a person signal never decides a name, it decides OMISSION. person_row() says when a row of the full
 file is about a person; the public copy then leaves it out, counts it and keeps its refs out of seenRecordRefs.
@@ -35,7 +44,28 @@ _OWNS = r"['’]s\s+(?:(?:crypto|hot|cold|personal|ledger|metamask|phantom|tradi
 ORG_WORDS = ("protocol", "finance", "exchange", "network", "labs", "lab", "bridge", "dao", "swap", "dex", "defi",
              "perps", "lend", "lending", "chain", "capital", "markets", "market", "fund", "vault", "vaults", "pool",
              "pools", "v1", "v2", "v3", "v4")
-BASES = ("allowlist",)
+# decision D6: the only basis of a published name, a structured organisation record (closed value)
+BASES = ("structuredRecord",)
+BASIS = BASES[0]
+
+# D6(a), as data. The trackers whose records can back a name, by sources.json id, each with the closed list of its own
+# target-category values that are organisations (taken from the tracker's real values, verified on the cached feed of
+# 2026-11-28: DefiLlama hacks "targetType"). Left out on purpose: "Wallet" (an individual's wallet as often as a wallet
+# company), "Token" (a token can be one person's), an empty or unknown value (default-deny). SlowMist Hacked is not on
+# the list: its records carry a name and an attack method, no organisation category, and they can list an individual.
+ORGANISATION_TRACKERS = {
+    "defillama-hacks": ("DeFi Protocol", "CEX", "Chain", "Liquidity Pool", "NFTfi", "Prediction Market",
+                        "Gambling Platform", "Crypto Card", "Web Infrastructure", "Foundation", "Mining Infrastructure"),
+}
+# a tracker record names a product with a trailing type word ("Binance CEX", "Chainflip AMM", "Biswap V3"): the record's
+# own name vets to an entry when it IS the entry, or the entry followed by these words only (closed list)
+RECORD_NAME_SUFFIXES = ("cex", "dex", "amm", "perps", "perp", "protocol", "exchange", "finance", "network", "labs", "dao",
+                        "swap", "bridge", "lend", "lending", "markets", "market", "chain", "v1", "v2", "v3", "v4")
+# the parsers' title of a tracker record ("DefiLlama hacks: <record name> (<date>)", parsers.py), and the target type in
+# the head of its excerpt ("... · target: <type> · ...") for a full file written before sources carried recordCategory
+RECORD_TITLE = re.compile(r"^(?:DefiLlama hacks|SlowMist Hacked): (.*) \(\d{4}-\d{2}-\d{2}\)$")
+TARGET_IN_EXCERPT = re.compile(r"(?:^|·)\s*target: ([^·]+)")
+CHAINS_IN_EXCERPT = re.compile(r"(?:^|·)\s*chains: ([^·]+?)\s*(?:·|$)")
 
 _INDEX = {}
 _SAID = re.compile(r"\b(?:said|says|told|tells|wrote|tweeted|posted)\b")
@@ -119,6 +149,135 @@ def vet_name(raw, allowlist=None):
             return None
         found.append(canonical[norm_name(part)])
     return _join(found)
+
+
+# ---------------------------------------------------------------- decision D6: the structured organisation record
+
+def record_entry(name, allowlist=None):
+    """The allowlist entry a tracker record's OWN name vets to: the name itself, or the name without trailing
+    RECORD_NAME_SUFFIXES words ("Chainflip AMM" -> "Chainflip"); vet_name applies rule 0 to each. None otherwise."""
+    if not isinstance(name, str):
+        return None
+    words = name.split()
+    while words:
+        found = vet_name(" ".join(words), allowlist)
+        if found:
+            return found
+        if len(words) < 2 or words[-1].lower() not in RECORD_NAME_SUFFIXES:
+            return None
+        words.pop()
+    return None
+
+
+def record_of(x):
+    """{tracker, name, category, chains} of a tracker record, read the same way from a run's member (kind
+    "structured": its source id, its record's own name, targetType and chain list) and from a stored source entry of a
+    full file (its id, the name in its parser title, its recordCategory and recordChains; a file written before those
+    fields: the "target:" and "chains:" fields of its excerpt's head, which the parser builds from the same record
+    fields). None for anything that is not a structured record. Only the tracker's own fields are read, never an
+    article."""
+    if isinstance(x, dict):
+        if x.get("kind") != "structured":
+            return None
+        tracker, title = x.get("id"), x.get("title")
+        excerpt = str(x.get("excerpt") or "")
+        if "recordCategory" in x:
+            category = x.get("recordCategory")
+        else:
+            match = TARGET_IN_EXCERPT.search(excerpt)
+            category = match.group(1).strip() if match else None
+        if "recordChains" in x:
+            chains = x.get("recordChains")
+        else:
+            match = CHAINS_IN_EXCERPT.search(excerpt)
+            chains = match.group(1).split(", ") if match else []
+    else:
+        if getattr(x, "kind", None) != "structured":
+            return None
+        record = getattr(x, "record", None) or {}
+        tracker, title, category = getattr(x, "sid", None), getattr(x, "title", None), record.get("targetType")
+        chains = record.get("chains")
+        if isinstance(record.get("name"), str):
+            return {"tracker": tracker, "name": record["name"].strip() or None,
+                    "category": category.strip() if isinstance(category, str) else None, "chains": _chains(chains)}
+    match = RECORD_TITLE.match(str(title or ""))
+    return {"tracker": tracker, "name": match.group(1).strip() if match else None,
+            "category": category.strip() if isinstance(category, str) else None, "chains": _chains(chains)}
+
+
+def _chains(value):
+    return [classify.normalize_chain(c.strip()) for c in value if isinstance(c, str) and c.strip()] \
+        if isinstance(value, list) else []
+
+
+def record_chains(recs):
+    """The chains the row's records of a tracker on ORGANISATION_TRACKERS list in their OWN chain field (the public
+    row's chains, P1: a chain an article names is never published). The record's category is not needed here: a
+    chain field names a network, never a victim."""
+    out = []
+    for r in recs or ():
+        if r.get("tracker") in ORGANISATION_TRACKERS:
+            out += [c for c in r.get("chains") or () if c not in out]
+    return out
+
+
+def records(row=None, members=()):
+    """The tracker records of a row: its stored source entries and, in a run, its members."""
+    found = [record_of(s) for s in ((row or {}).get("sources") or ()) if isinstance(s, dict)]
+    found += [record_of(m) for m in members or ()]
+    return [r for r in found if r]
+
+
+def organisation_entries(recs, allowlist=None):
+    """The allowlist entries that D6(a) backs: each record of a tracker on ORGANISATION_TRACKERS whose own category is
+    on that tracker's closed list, by the entry its own name vets to (default-deny: an empty or unknown category, an
+    unlisted tracker, a name that does not vet give nothing)."""
+    out = set()
+    for r in recs or ():
+        categories = ORGANISATION_TRACKERS.get(r.get("tracker"))
+        if not categories or r.get("category") not in categories:
+            continue
+        entry = record_entry(r.get("name"), allowlist)
+        if entry:
+            out.add(entry)
+    return out
+
+
+def record_vetted(raw, recs, allowlist=None):
+    """Decision D6(a): the canonical allowlist spelling of raw when a structured organisation record backs it (for
+    "A and B", every part), else None. The name published is the entry the record vets to; a name the text gives
+    (a headline's "B" beside a record of "A") is never backed by A's record."""
+    canonical = vet_name(raw, allowlist)
+    if not canonical:
+        return None
+    backed = organisation_entries(recs, allowlist)
+    if canonical in backed or all(p in backed for p in _parts(canonical)):
+        return canonical
+    return None
+
+
+def stored_texts(row):
+    """Every stored text of a row's source entries, one by one (member_texts read from a full file)."""
+    return [s.get(k) for s in (row or {}).get("sources") or () if isinstance(s, dict)
+            for k in ("title", "excerpt", "lead", "quote", "qualifier") if isinstance(s.get(k), str)]
+
+
+def public_subject(row, members=(), allowlist=None):
+    """Decision D6, the ONE rule for a row's public name: (a) record_vetted, and (b) the D1 tie on no member (the
+    members' texts in a run, the stored texts of a full file). The canonical string, or None. Person risk names
+    nothing."""
+    if row.get("personRisk"):
+        return None
+    raw = row.get("protocol")
+    if not raw or raw == "Unknown subject":
+        return None
+    canonical = record_vetted(raw, records(row, members), allowlist)
+    if not canonical:
+        return None
+    texts = stored_texts(row) + [t for m in members or () for t in member_texts(m)]
+    if tied_person_signal(texts, raw, allowlist):
+        return None
+    return canonical
 
 
 def is_allowlist_string(subject, allowlist=None):
@@ -345,10 +504,10 @@ def member_texts(m):
 
 
 def subject_may_be_person(incident, members=(), allowlist=None):
-    """The row's subject itself may be a person: it does not vet by the allowlist, or a member ties a person signal to
-    it (D1). Such a row loses every ref from seenRecordRefs, not only its person's records."""
+    """The row's subject itself may be a person: no structured organisation record backs it (D6(a)), or a member ties
+    a person signal to it (D1). Such a row loses every ref from seenRecordRefs, not only its person's records."""
     raw = incident.get("protocol")
-    if not (raw and vet_name(raw, allowlist)):
+    if not (raw and record_vetted(raw, records(incident, members), allowlist)):
         return True
     return any(tied_person_signal(member_texts(m), raw, allowlist) for m in members)
 
@@ -363,9 +522,10 @@ def member_speaks_of_person(m, subject):
 
 def person_row(incident, members=(), allowlist=None):
     """Why the public copy must leave a row of the full file out (P4), or None: "personRisk" for the radar's person
-    risk; "personRecord" when a member is a person's tracker record (person_row_member, any subject), or when the
-    row's subject does not vet by the allowlist and a member speaks of a person (his, her, wife, trader ...: the
-    signals that used to refuse record vetting). A missed signal then costs a name-free ref, never a name."""
+    risk; "personRecord" when a member is a person's tracker record (person_row_member, any subject), when a member
+    ties a person signal to an allowlisted subject (D1), or when no structured organisation record backs the subject
+    (D6(a): an allowlisted name without one is an unvetted subject here) and a member speaks of a person (his, her,
+    wife, trader ...). A missed signal then costs a name-free ref, never a name."""
     if incident.get("personRisk"):
         return "personRisk"
     members = list(members)
@@ -373,52 +533,56 @@ def person_row(incident, members=(), allowlist=None):
         return "personRecord"
     raw = incident.get("protocol")
     if raw and vet_name(raw, allowlist):
-        # an allowlisted subject: generic person words in its coverage do not count, a signal tied to it does (D1)
-        return "personRecord" if any(tied_person_signal(member_texts(m), raw, allowlist) for m in members) else None
+        if any(tied_person_signal(member_texts(m), raw, allowlist) for m in members):
+            return "personRecord"                                  # D1, kept as the second layer of D6
+        if record_vetted(raw, records(incident, members), allowlist):
+            # a record-backed organisation: generic person words in its coverage do not count
+            return None
     subject = raw if raw and raw != "Unknown subject" else ""
     if any(member_speaks_of_person(m, subject) for m in members):
         return "personRecord"
     return None
 
 
-def vet_incident(incident, allowlist=None):
-    """{subjectVetted, subjectCanonical, subjectBasis} for an incident or a listed lead of the full file: rule 1 only."""
+def vet_incident(incident, allowlist=None, members=()):
+    """{subjectVetted, subjectCanonical, subjectBasis} for an incident or a listed lead of the full file: decision
+    D6(a) (record_vetted on its stored source entries and, in a run, its members). The run's ids and the full file's
+    vetting use it; the public copy recomputes it from the stored row (public_subject), never trusting a stored value."""
     withheld = {"subjectVetted": False, "subjectCanonical": None, "subjectBasis": None}
     if incident.get("personRisk"):
         return withheld
     raw = incident.get("protocol")
     if not raw or raw == "Unknown subject":
         return withheld
-    canonical = vet_name(raw, allowlist)
+    canonical = record_vetted(raw, records(incident, members), allowlist)
     if canonical:
-        return {"subjectVetted": True, "subjectCanonical": canonical, "subjectBasis": "allowlist"}
+        return {"subjectVetted": True, "subjectCanonical": canonical, "subjectBasis": BASIS}
     return withheld
 
 
-def legacy_vet(incident, allowlist=None):
-    """A full file's stored vetting, or rule 1 on a file written before vetting (no subjectVetted). A stored
-    "record" basis (rule 2, removed in repair round 3) never counts: it is vetted again by rule 1."""
-    if "subjectVetted" in incident and incident.get("subjectBasis") in (None, "allowlist"):
-        return {k: incident.get(k) for k in ("subjectVetted", "subjectCanonical", "subjectBasis")}
-    return vet_incident(incident, allowlist)
-
-
-def vet_actors(actors, person_risk=False, allowlist=None):
-    """(every actor vets, their canonical strings). Published only when every actor vets."""
+def vet_actors(actors, person_risk=False, allowlist=None, recs=()):
+    """(every actor is backed, their canonical strings): each actor needs a structured organisation record (D6(a),
+    record_vetted on recs). Published only when every actor is backed. The news lane's stories carry no tracker
+    record, so their actors are never public."""
     if person_risk or not actors:
         return False, []
     out = []
     for actor in actors:
-        canonical = vet_name(actor, allowlist)
+        canonical = record_vetted(actor, recs, allowlist)
         if not canonical:
             return False, []
         out.append(canonical)
     return True, out
 
 
+def allowlisted_actors(actors, allowlist=None):
+    """Every actor is an allowlist entry (rule 1 alone): the D1 tie's test of a news story (never a public name)."""
+    return bool(actors) and all(vet_name(a, allowlist) for a in actors)
+
+
 def subject_ok(subject, basis, allowlist=None):
-    """The validator's check of a published subject: an exact allowlist string, basis "allowlist"."""
-    return basis == "allowlist" and is_allowlist_string(subject, allowlist)
+    """The validator's check of a published subject: an exact allowlist string, basis "structuredRecord" (D6)."""
+    return basis == BASIS and is_allowlist_string(subject, allowlist)
 
 
 # a neutral incident id of an earlier run that pipeline.public_incident_id keeps (no "-<n>" suffix: the run numbers them)

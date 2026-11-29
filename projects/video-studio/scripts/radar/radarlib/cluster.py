@@ -1695,6 +1695,16 @@ def _source_entry(m):
     if m.roundup:
         entry["roundup"] = True
     entry["lane"] = m.lane or "crypto"
+    if m.kind == "structured":
+        # the tracker's own category field (DefiLlama "targetType"), the evidence of decision D6 (vet.record_of); local
+        # full file only, never published
+        category = (m.record or {}).get("targetType")
+        entry["recordCategory"] = category if isinstance(category, str) and category.strip() else None
+        # the tracker's own chain field (DefiLlama "chain"): the only source of the public row's chains (P1: a chain
+        # named in an article's text never reaches the public copy); local full file only, never published as is
+        chains = (m.record or {}).get("chains")
+        entry["recordChains"] = [classify.normalize_chain(c) for c in chains if isinstance(c, str) and c.strip()] \
+            if isinstance(chains, list) else []
     if m.listed:
         # the title, excerpt and link are another outlet's report, listed by an incident database: discovery only
         entry["listedReport"] = True

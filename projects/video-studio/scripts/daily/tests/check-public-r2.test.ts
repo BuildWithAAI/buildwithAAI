@@ -12,7 +12,7 @@ import {describe, it} from 'node:test';
 import {runCheckPublic} from '../lib/check-public.ts';
 import {realExec} from '../lib/exec.ts';
 import {runPrepare} from '../lib/prepare.ts';
-import {fakeExec, NOW, seedRadarDay, tempRoot} from './helpers.ts';
+import {fakeExec, NOW, seedRadarDay, stagedRepo, tempRoot} from './helpers.ts';
 
 const git = (cwd: string, ...args: string[]) => {
 	const r = spawnSync('git', args, {cwd, encoding: 'utf8', env: {...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 't@example.com'}});
@@ -27,6 +27,7 @@ describe('check-public (repair round 2)', () => {
 			const project = join(repo, 'projects', 'video-studio');
 			mkdirSync(project, {recursive: true});
 			git(repo, 'init', '-q');
+			git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
 			writeFileSync(join(repo, 'notes-outside.txt'), 'Quorrin Vexley wrote this\n');
 			git(repo, 'add', 'notes-outside.txt');
 			const logs: string[] = [];
@@ -46,17 +47,20 @@ describe('check-public (repair round 2)', () => {
 			const p = runPrepare({root: t.root, radar: 'reuse', exec: fakeExec().exec, now: () => NOW});
 			assert.equal(p.exitCode, 0, p.messages.join('\n'));
 			const slug = p.dateSlug as string;
-			const good = await runCheckPublic({root: t.root, mode: 'staged', exec: fakeExec().exec, paths: [`content/zoora-security/${slug}/brief.public.json`]});
+			stagedRepo(t.root, [`content/zoora-security/${slug}/brief.public.json`]);
+			const good = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(good.exitCode, 0, good.problems.join('\n'));
 			const bad = '2026-11-24-quorrin-vexley';
 			mkdirSync(join(t.root, 'content', 'zoora-security', bad), {recursive: true});
 			cpSync(join(t.root, 'content', 'zoora-security', slug, 'brief.public.json'), join(t.root, 'content', 'zoora-security', bad, 'brief.public.json'));
-			const r = await runCheckPublic({root: t.root, mode: 'staged', exec: fakeExec().exec, paths: [`content/zoora-security/${bad}/brief.public.json`]});
+			stagedRepo(t.root, [`content/zoora-security/${bad}/brief.public.json`]);
+			const r = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(r.exitCode, 1);
 			assert.ok(r.problems.some((x) => /folder name is not the slug/.test(x)), r.problems.join('\n'));
 			// an approval or episode file alone in such a folder is refused too
 			writeFileSync(join(t.root, 'content', 'zoora-security', bad, 'approval.public.json'), JSON.stringify({schema: 'zoora-security/approval-public@1', slug: bad, decision: 'approved', approvedAt: '2026-11-24T12:00:00Z', versionHash: 'a'.repeat(64), developing: false, postApproval: []}));
-			const a = await runCheckPublic({root: t.root, mode: 'staged', exec: fakeExec().exec, paths: [`content/zoora-security/${bad}/approval.public.json`]});
+			stagedRepo(t.root, [`content/zoora-security/${bad}/approval.public.json`]);
+			const a = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(a.exitCode, 1);
 			assert.ok(a.problems.some((x) => /folder name/.test(x)), a.problems.join('\n'));
 		} finally {

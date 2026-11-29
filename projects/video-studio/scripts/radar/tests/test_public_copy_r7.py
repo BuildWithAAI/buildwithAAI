@@ -27,7 +27,8 @@ from unittest import mock
 from radarlib import general, history, publish, safety, vet
 
 from .test_public_copy_r4 import CD, item, rows_of
-from .test_public_copy_r6 import ALLOW6, D1, R1, R2, _AllowlistPatched, member, stored
+from .test_public_copy_r3 import rec
+from .test_public_copy_r6 import ALLOW6, D1, R1, R2, _AllowlistPatched, member, org_member, stored, with_org
 
 POLICY = "https://www.coindesk.com/policy/2026/11/25/"
 BUSINESS = "https://www.coindesk.com/business/2026/11/25/"
@@ -91,8 +92,9 @@ class TheFormsAndTheirVariants(unittest.TestCase):
         for label, (subject, text) in UNTIED7.items():
             with self.subTest(case=label):
                 self.assertFalse(vet.tied_person_signal([text], subject, ALLOW6))
-                self.assertIsNone(vet.person_row({"protocol": subject}, [member(f"{subject} drained", text)], ALLOW6))
-                self.assertIsNone(publish.stored_person_row(stored(subject, f"{subject} drained", text), ALLOW6))
+                self.assertIsNone(vet.person_row({"protocol": subject}, [org_member(subject), member(f"{subject} drained", text)],
+                                                 ALLOW6))
+                self.assertIsNone(publish.stored_person_row(with_org(stored(subject, f"{subject} drained", text)), ALLOW6))
 
 
 class EachRuleHasATest(unittest.TestCase):
@@ -137,17 +139,20 @@ class EachRuleHasATest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(publish.stored_person_row(stored("Brindle", "Brindle drained", text), ALLOW6),
                                  "personRecord")
-        self.assertIsNone(publish.stored_person_row(stored("Brindle", "Brindle drained",
-                                                           "[named person] lost funds on the protocol."), ALLOW6))
+        # a record-backed organisation (D6): a placeholder that is not tied leaves it public
+        self.assertIsNone(publish.stored_person_row(with_org(stored("Brindle", "Brindle drained",
+                                                                    "[named person] lost funds on the protocol.")), ALLOW6))
 
 
 class SiblingRows(unittest.TestCase):
     def test_omit_tied_siblings_marks_same_lane_subject_and_day_only(self):
-        rows = [{"subjectVetted": True, "subjectCanonical": "Nimbuschain", "lane": "crypto", "dateUtc": D1},
-                {"subjectVetted": True, "subjectCanonical": "Nimbuschain", "lane": "ai", "dateUtc": D1},
-                {"subjectVetted": True, "subjectCanonical": "Nimbuschain", "lane": "crypto", "dateUtc": R1},
-                {"subjectVetted": True, "subjectCanonical": "Zentrix", "lane": "crypto", "dateUtc": D1}]
-        publish.omit_tied_siblings(rows, {("crypto", "Nimbuschain", D1)})
+        # the tie key is the allowlist spelling of the subject (not the D6 vetting: a news-only tied row takes a
+        # record-backed sibling with it)
+        rows = [{"protocol": "nimbuschain", "lane": "crypto", "dateUtc": D1},
+                {"protocol": "Nimbuschain", "lane": "ai", "dateUtc": D1},
+                {"protocol": "Nimbuschain", "lane": "crypto", "dateUtc": R1},
+                {"protocol": "Zentrix", "lane": "crypto", "dateUtc": D1}]
+        publish.omit_tied_siblings(rows, {("crypto", "Nimbuschain", D1)}, ALLOW6)
         self.assertEqual([r.get("publicOmit") for r in rows], ["personRecord", None, None, None])
 
 
@@ -165,10 +170,12 @@ class EndToEnd(_AllowlistPatched):
                 self.assertEqual(publish.validate_public(public, self.config), [])
 
     def test_the_counter_cases_stay_public(self):
+        # D6: Zentrix's own structured organisation record backs the name; the tie leaves ordinary coverage public
         for label, (title, excerpt) in {"ceo": ("Zentrix exploited for $5 million", 'Zentrix said its CEO would cover losses.'),
                                         "user": ("Zentrix exploited for $5 million", "A user lost his funds on Zentrix.")}.items():
             with self.subTest(case=label):
-                _full, public, _text = self.run_radar(R1, name=label, feeds={"coindesk": [item(title, CD + label, excerpt)]})
+                _full, public, _text = self.run_radar(R1, name=label, records=[rec("Zentrix", "The exchange paused withdrawals.", target="CEX")],
+                                                      feeds={"coindesk": [item(title, CD + label, excerpt)]})
                 self.assertEqual([r.get("subject") for r in rows_of(public)], ["Zentrix"])
 
     def test_a_reprojection_without_marks_and_with_a_tied_sibling(self):
@@ -268,9 +275,15 @@ class NewsLane(_AllowlistPatched):
                 self.assertEqual(self.stories(publish.public_doc(full, self.config)), [])
 
     def test_an_organisations_story_keeps_its_actor(self):
-        _full, public, _text = self.run_radar(R1, name="org", feeds={"coindesk": [news_item(
+        # D6 (accepted consequence): a news story has no structured organisation record, so its allowlisted actor is
+        # never public; the story itself stays, by its category, under a neutral id
+        _full, public, text = self.run_radar(R1, name="org", feeds={"coindesk": [news_item(
             "Brindle raises $40 million in funding round", BUSINESS + "o", "Brindle raised $40 million, its CEO said.")]})
-        self.assertEqual([s.get("actors") for s in self.stories(public)], [["Brindle"]])
+        stories = self.stories(public)
+        self.assertEqual([(s.get("actors"), s.get("actorsWithheld")) for s in stories], [([], True)])
+        self.assertTrue(publish.NEUTRAL_STORY_RE.match(stories[0]["id"]), stories[0]["id"])
+        self.assertNotIn("brindle", text.lower())
+        self.assertEqual(public["counts"]["publicOmitted"]["personRecord"], 0)
 
 
 class PossiblySameWindowAndLane(unittest.TestCase):

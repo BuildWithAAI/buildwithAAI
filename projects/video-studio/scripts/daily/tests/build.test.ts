@@ -9,7 +9,8 @@ import {episodePaths} from '../lib/paths.ts';
 import {runPrepare} from '../lib/prepare.ts';
 import type {DailyBrief, PacketSummary} from '../lib/types.ts';
 import {sha256File} from '../lib/util.ts';
-import {fakeExec, goodStoryboard, type Handler, NOW, patternOf, seedRadarDay, SLUG, tempRoot, touch, writeJsonFile} from './helpers.ts';
+import {fakeExec, fakeHeadTree, goodStoryboard, type Handler, NOW, patternOf, seedRadarDay, SLUG, tempRoot, touch, writeJsonFile} from './helpers.ts';
+import {GIT_PATHS} from '../lib/check-public.ts';
 
 type Opts = {tools?: Partial<Record<'news' | 'voice' | 'show' | 'thumbs' | 'kit' | 'claims', boolean>>; gateVerdict?: 'pass' | 'fail'; storyboard?: (sb: ReturnType<typeof goodStoryboard>) => void; voiceSec?: number};
 
@@ -83,12 +84,13 @@ describe('build', () => {
 				s.fx.calls.map((c) => c.tool),
 				['general-gate', 'news-gate', 'other', 'other', 'other', 'voice', 'render', 'ffprobe', 'poster', 'thumbnails', 'publish-kit'],
 			);
-			// D2: the public check compares the gate's own code and data with HEAD (read-only git status, then the index
-			// flags and the ignored files: repair round 7)
+			// D2/D7: the public check compares the gate's own code and data ON DISK with HEAD's tree and the upstream's
+			// (git by its absolute path, read-only: the prefix, ls-tree of HEAD for the gate inputs, the upstream)
 			const inputs = ['scripts/news', 'scripts/daily', 'scripts/radar', 'scripts/batch/lib/week.ts', 'scripts/publish-kit/limits.ts', 'src/episode/markup.ts', 'src/episode/types.ts', 'content/zoora-security/channel.json', 'content/zoora-security/corrections.json'];
-			assert.deepEqual(s.fx.calls[2].args, ['status', '--porcelain', '--untracked-files=all', '--', ...inputs]);
-			assert.deepEqual(s.fx.calls[3].args, ['ls-files', '-v', '--', ...inputs]);
-			assert.deepEqual(s.fx.calls[4].args, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...inputs]);
+			for (const c of s.fx.calls.slice(2, 5)) assert.ok(GIT_PATHS.includes(c.cmd), c.cmd);
+			assert.deepEqual(s.fx.calls[2].args, ['--no-replace-objects', 'rev-parse', '--show-prefix']);
+			assert.deepEqual(s.fx.calls[3].args, ['--no-replace-objects', 'ls-tree', '-r', '-z', '--full-name', 'HEAD', '--', ...inputs]);
+			assert.deepEqual(s.fx.calls[4].args, ['--no-replace-objects', 'rev-parse', '--verify', '--quiet', '@{upstream}']);
 			const voice = s.fx.calls.find((c) => c.tool === 'voice') as ExecRequest;
 			assert.equal(voice.args[1], `content/zoora-security/${SLUG}`);
 			assert.ok(voice.args.includes('--voice') && voice.args[voice.args.indexOf('--voice') + 1] === 'im_nicola', 'Zoo is always im_nicola');
@@ -180,11 +182,12 @@ describe('build', () => {
 		const s = setup({storyboard: (sb) => {
 			sb.title = 'Marlowfen Labs key compromise';
 		}});
-		s.handlers.other = (req: ExecRequest) => (req.cmd === 'git' && req.args[0] === 'status' ? {stdout: ' M projects/video-studio/scripts/news/allowlist.json\n'} : undefined);
+		// HEAD lists every gate input as it is on disk, except the allowlist (edited on disk)
+		s.handlers.other = (req: ExecRequest) => (req.args[1] === 'ls-tree' ? {stdout: fakeHeadTree(s.root, ['scripts/news/allowlist.json'])} : undefined);
 		try {
 			await runBuild({root: s.root, dateSlug: SLUG, exec: s.fx.exec, now: () => NOW, env: {}});
 			const note = packetOf(s.root).steps.find((x) => x.id === 'public-gate')?.note ?? '';
-			assert.match(note, /WARNING: the gate's own code and data \(scripts\/news, scripts\/daily, scripts\/radar and the 6 other files the gate imports or reads\) differ from HEAD: 1 changed or untracked file\(s\).*check-public --staged will refuse to run/);
+			assert.match(note, /WARNING: the gate's own code and data \(scripts\/news, scripts\/daily, scripts\/radar and the 6 other files the gate imports or reads\) differ from HEAD or its upstream: 1 changed, missing or extra file\(s\).*check-public --staged will refuse to run/);
 			assert.match(note, /only the owner adds names to scripts\/news\/allowlist\.json, in a reviewed edit/);
 			assert.ok(!/add it to/i.test(note));
 		} finally {

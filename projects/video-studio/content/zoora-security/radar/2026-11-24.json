@@ -28,7 +28,7 @@
   "top": [
     {
       "id": "2026-10-29-binance",
-      "subjectBasis": "allowlist",
+      "subjectBasis": "structuredRecord",
       "subject": "Binance",
       "subjectWithheld": false,
       "type": "social-engineering",
@@ -303,7 +303,7 @@
     },
     {
       "id": "2026-11-21-chainflip",
-      "subjectBasis": "allowlist",
+      "subjectBasis": "structuredRecord",
       "subject": "Chainflip",
       "subjectWithheld": false,
       "type": "key-compromise",
@@ -683,10 +683,8 @@
   ],
   "alsoSeen": [
     {
-      "id": "2026-11-23-trezor-and-exodus",
-      "subjectBasis": "allowlist",
-      "subject": "Trezor and Exodus",
-      "subjectWithheld": false,
+      "id": "2026-11-23-w20261124-6",
+      "subjectWithheld": true,
       "type": "exploit",
       "status": "developing",
       "dateUtc": "2026-11-23",
@@ -914,9 +912,7 @@
       "mechanismStatus": "stated",
       "mechanismKnown": true,
       "userSide": false,
-      "chains": [
-        "BNB Chain"
-      ],
+      "chains": [],
       "shortReady": {
         "ready": false,
         "missing": [

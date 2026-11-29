@@ -123,7 +123,9 @@ describe('D2: index flags and ignored files cannot hide a change (verify7 major)
 				assert.equal(git(t.root, 'status', '--porcelain', '--', 'scripts/news'), '', 'git status alone sees nothing');
 				const r = await t.check();
 				assert.equal(r.exitCode, 1, flag);
-				assert.match(r.problems[0], /^REFUSED: .*scripts\/news\/allowlist\.json \(index flag [hS]\)/);
+				// D7(b): the file on disk is hashed and compared with HEAD's blob; the flag changes nothing
+				assert.match(r.problems[0], /^REFUSED: .*scripts\/news\/allowlist\.json/);
+				assert.ok(gateInputChanges(t.root, realExec).ok && (gateInputChanges(t.root, realExec) as {changed: string[]}).changed.includes('M  scripts/news/allowlist.json (differs from HEAD)'));
 				assert.ok(!r.problems.join('\n').includes('Marlowfen'), 'paths only, never a value');
 			} finally {
 				t.cleanup();
@@ -143,8 +145,8 @@ describe('D2: index flags and ignored files cannot hide a change (verify7 major)
 			assert.equal(git(t.root, 'status', '--porcelain', '--untracked-files=all', '--', 'scripts/radar'), '', 'git status alone sees nothing');
 			const r = await t.check();
 			assert.equal(r.exitCode, 1);
-			assert.match(r.problems[0], /^REFUSED: .*scripts\/radar\/json\.py \(ignored file\)/);
-			assert.deepEqual(gateInputChanges(t.root, realExec), {ok: true, changed: ['!! scripts/radar/json.py (ignored file)']});
+			assert.match(r.problems[0], /^REFUSED: .*scripts\/radar\/json\.py/);
+			assert.deepEqual(gateInputChanges(t.root, realExec), {ok: true, changed: ['?? scripts/radar/json.py (not in HEAD)'], upstream: false});
 		} finally {
 			t.cleanup();
 		}

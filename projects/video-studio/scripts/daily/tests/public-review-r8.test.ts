@@ -91,7 +91,7 @@ describe('verify8 major: git cannot be told to lie (fsmonitor, GIT_* variables)'
 			assert.match(r.problems[0], /^REFUSED: .*differ from HEAD.*scripts\/news\/allowlist\.json/);
 			assert.ok(!r.problems.join('\n').includes('Marlowfen'), 'paths only, never a value');
 			const c = gateInputChanges(t.root, realExec);
-			assert.ok(c.ok && c.changed.some((x) => x.endsWith('scripts/news/allowlist.json')), JSON.stringify(c));
+			assert.ok(c.ok && c.changed.includes('M  scripts/news/allowlist.json (differs from HEAD)'), JSON.stringify(c));
 		} finally {
 			t.cleanup();
 		}
@@ -145,14 +145,13 @@ describe('verify8 major: git cannot be told to lie (fsmonitor, GIT_* variables)'
 		}
 	});
 
-	it('the helper drops every GIT_* variable and turns the monitor off', () => {
-		const env = gitEnv({PATH: '/bin', GIT_DIR: '/x', git_work_tree: '/y', GIT_CONFIG_PARAMETERS: "'core.fsmonitor'='/z'"});
+	it('the helper drops every GIT_* variable (D7: no stat settings are needed any more)', () => {
+		const env = gitEnv({PATH: '/bin', GIT_DIR: '/x', git_work_tree: '/y', GIT_CONFIG_PARAMETERS: "'core.fsmonitor'='/z'", GIT_CONFIG_COUNT: '1'});
 		assert.equal(env.PATH, '/bin');
 		assert.equal(env.GIT_DIR, undefined);
 		assert.equal(env.git_work_tree, undefined);
 		assert.equal(env.GIT_CONFIG_PARAMETERS, undefined);
-		const pairs = Array.from({length: Number(env.GIT_CONFIG_COUNT)}, (_, i) => `${env[`GIT_CONFIG_KEY_${i}`]}=${env[`GIT_CONFIG_VALUE_${i}`]}`);
-		assert.ok(pairs.includes('core.fsmonitor=false'), pairs.join(' '));
+		assert.equal(env.GIT_CONFIG_COUNT, undefined);
 	});
 });
 
@@ -164,20 +163,20 @@ describe('test strength: IGNORED_OK is exact, a failing git status never passes'
 			writeFileSync(join(t.root, 'scripts', 'radar', 'x.txt'), 'x\n');
 			const r = await t.check();
 			assert.equal(r.exitCode, 1);
-			assert.match(r.problems[0], /^REFUSED: .*scripts\/radar\/x\.txt \(ignored file\)/);
+			assert.match(r.problems[0], /^REFUSED: .*scripts\/radar\/x\.txt/);
 		} finally {
 			t.cleanup();
 		}
 	});
 
-	it('git status exiting 128 makes --staged refuse', async () => {
+	it('git ls-tree exiting 128 makes --staged refuse', async () => {
 		const t = repo();
 		try {
-			const failing: Exec = (req) => (req.cmd === 'git' && req.args[0] === 'status' ? {status: 128, stdout: '', stderr: 'fatal', durationMs: 0, timedOut: false} : realExec(req));
+			const failing: Exec = (req) => (req.args[1] === 'ls-tree' ? {status: 128, stdout: '', stderr: 'fatal', durationMs: 0, timedOut: false} : realExec(req));
 			const r = await t.check(failing);
 			assert.equal(r.exitCode, 1);
 			assert.deepEqual(r.checked, []);
-			assert.match(r.problems[0], /^REFUSED: .*could not be compared with HEAD \(git status failed \(exit 128\)\)/);
+			assert.match(r.problems[0], /^REFUSED: .*could not be compared with HEAD \(git ls-tree failed \(exit 128\)\)/);
 		} finally {
 			t.cleanup();
 		}

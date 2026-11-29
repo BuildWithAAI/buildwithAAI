@@ -169,7 +169,9 @@ class IncidentRefIsClosed(unittest.TestCase):
                 for src in e.get("sources") or ():
                     for k in ("excerpt", "lead", "title"):
                         if isinstance(src.get(k), str):
-                            src[k] = src[k].replace("[named person]", "a user")
+                            # D6: an allowlisted subject without a structured organisation record is an unvetted one,
+                            # so any person word in the text omits the lead: plant on a lead with neutral text
+                            src[k] = "A report on a configuration problem."
             doc = publish.public_doc(full, REAL)
         self.assertTrue(doc["listedOnly"], "a listed lead to plant on")
         self.assertEqual(publish.validate_public(doc, REAL), [])
@@ -177,7 +179,8 @@ class IncidentRefIsClosed(unittest.TestCase):
         if not entry.get("subject"):
             # incidentRefs go only with a published subject: give the lead an allowlisted one, so only the ref's own
             # rule can refuse what is planted below
-            entry.update(subject="Binance", subjectBasis="allowlist", subjectWithheld=False)
+            entry.update(subject="Binance", subjectBasis=vet.BASIS, subjectWithheld=False,
+                         sources=list(entry.get("sources") or []) + [{"id": "defillama-hacks", "tier": "A"}])
             if not publish.NEUTRAL_LISTED_RE.match(entry["id"]):
                 entry["id"] = "listed-2026-11-24-99"
         entry["incidentRefs"] = ["aiid:1846"]

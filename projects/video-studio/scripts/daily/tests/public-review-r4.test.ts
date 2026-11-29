@@ -97,7 +97,7 @@ describe('check-public --all checks tracked files only (verify4 minor)', () => {
 		};
 		const r = await runCheckPublic({root: STUDIO, mode: 'all', exec: exec as never});
 		assert.equal(r.exitCode, 0);
-		const ls = seen.find((a) => a[1] === 'ls-files' && a.includes('content/zoora-security'));
+		const ls = seen.find((a) => a[2] === 'ls-files' && a.includes('content/zoora-security'));
 		assert.ok(ls && ls.includes('--cached') && !ls.includes('--others'), JSON.stringify(ls));
 		// without git: every file on disk under content/zoora-security (a skeleton there is checked, and fails)
 		const t = tempRoot();
@@ -149,7 +149,7 @@ const approvedFolder = (root: string, slug: string, loss: number, twoSourcesOneR
 	const dir = join(root, 'content', 'zoora-security', slug);
 	const src = {id: 'examplewire', feed: 'examplewire', ref: REF, publisher: 'Example Wire', tier: 'B', kind: 'news', publishedAt: '2026-11-25T10:00:00Z', eventDate: null, citeAs: 'Example Wire article, 2026-11-25', urlPublic: 'https://news.example.com/'};
 	writeJsonFile(join(dir, 'approval.public.json'), {schema: 'zoora-security/approval-public@1', slug, decision: 'approved', approvedAt: '2026-11-26T12:00:00Z', versionHash: 'a'.repeat(64), developing: false, postApproval: []});
-	writeJsonFile(join(dir, 'brief.public.json'), {version: 1, schema: 'zoora-security/daily-brief-public@1', channel: 'zoora-security', slug, date: '2026-11-26', generatedAt: '2026-11-26T10:00:00Z', status: 'confirmed', format: 'daily-short', incident: {id: '2026-11-25-fixtureswap', subject: 'FixtureSwap', subjectBasis: 'allowlist', subjectWithheld: false, type: 'exploit', lane: 'crypto', dateUtc: '2026-11-25', status: 'confirmed', mechanismStatus: 'stated', mechanismKnown: true, userSide: false, docRef: null, sourceKeys: [REF]}, sources: twoSourcesOneRef ? [src, {...src, id: 'examplewire-2'}] : [src], reportedLosses: [{sourceId: 'examplewire', amountUsd: loss, tier: 'B'}], radar: {runDate: '2026-11-26', mode: 'live', publicPath: null}});
+	writeJsonFile(join(dir, 'brief.public.json'), {version: 1, schema: 'zoora-security/daily-brief-public@1', channel: 'zoora-security', slug, date: '2026-11-26', generatedAt: '2026-11-26T10:00:00Z', status: 'confirmed', format: 'daily-short', incident: {id: '2026-11-25-fixtureswap', subject: 'FixtureSwap', subjectBasis: 'structuredRecord', subjectWithheld: false, type: 'exploit', lane: 'crypto', dateUtc: '2026-11-25', status: 'confirmed', mechanismStatus: 'stated', mechanismKnown: true, userSide: false, docRef: null, sourceKeys: [REF]}, sources: twoSourcesOneRef ? [src, {...src, id: 'examplewire-2'}] : [src], reportedLosses: [{sourceId: 'examplewire', amountUsd: loss, tier: 'B'}], radar: {runDate: '2026-11-26', mode: 'live', publicPath: null}});
 	writeJsonFile(join(dir, 'storyboard.json'), {scenes: [{id: 's01', narration: 'A loss was reported [src:examplewire].'}]});
 };
 const withheldRow = (id: string, loss: number): RadarIncident =>

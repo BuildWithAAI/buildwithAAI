@@ -8,7 +8,7 @@ import {readJson, writeAtomic, type JsonRead} from './io.ts';
 import {renderMarkdown} from './report.ts';
 import {GATE_VERSION, runRules, sortFindings, summarize, type RulesOutput} from './rules.ts';
 import type {Finding, GateResult} from './types.ts';
-import {subjectOk, useStudioRoot} from '../../daily/lib/public-brief.ts';
+import {SUBJECT_BASIS, subjectOk, useStudioRoot} from '../../daily/lib/public-brief.ts';
 import {VOCABULARY_FIX, vocabularyProblem} from './names.ts';
 
 export const SLUG_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,80}$/;
@@ -55,8 +55,9 @@ const isPublicBrief = (d: unknown): d is Record<string, unknown> =>
 export const publicBriefAsBrief = (d: Record<string, unknown>): Record<string, unknown> => {
 	const arr = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 	const inc = d.incident && typeof d.incident === 'object' ? (d.incident as Record<string, unknown>) : null;
-	// P2: the subject is allowlisted for the gate only when it is an exact allowlist string (validatePublicBrief's rule)
-	const subject = inc && inc.subjectBasis === 'allowlist' && subjectOk(inc.subject) ? (inc.subject as string) : null;
+	// P2 and D6: the subject is allowlisted for the gate only when it is an exact allowlist string with the structured-record
+	// basis (validatePublicBrief's rule)
+	const subject = inc && inc.subjectBasis === SUBJECT_BASIS && subjectOk(inc.subject) ? (inc.subject as string) : null;
 	const incidents = inc
 		? [{id: inc.id, name: subject ?? 'subject withheld', status: inc.status === 'developing' ? 'developing' : 'confirmed', date: inc.dateUtc, ...(subject ? {} : {nameKnown: false})}]
 		: arr(d.rundown).map((r) => ({id: r.id, name: 'subject withheld', status: r.status === 'developing' ? 'developing' : 'confirmed', nameKnown: false}));

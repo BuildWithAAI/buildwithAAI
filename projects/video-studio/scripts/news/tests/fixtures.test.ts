@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {describe, test} from 'node:test';
+import {after, describe, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {runGate} from '../lib/run.ts';
 import type {FixtureCase} from '../fixtures/build-fixtures.ts';
@@ -14,7 +14,16 @@ const ROOT = join(NEWS, 'fixtures', 'zoora-security');
 const CASES: FixtureCase[] = JSON.parse(readFileSync(join(ROOT, 'cases.json'), 'utf8')).cases;
 const ALLOW = JSON.parse(readFileSync(join(NEWS, 'allowlist.json'), 'utf8'));
 const NOW = '2026-11-24T14:00:00Z';
-const tmp = () => mkdtempSync(join(tmpdir(), 'news-gate-'));
+// every temp folder a test makes is removed when the file's tests end (verify10: they filled the runner's /tmp)
+const made: string[] = [];
+const tmp = () => {
+	const d = mkdtempSync(join(tmpdir(), 'news-gate-'));
+	made.push(d);
+	return d;
+};
+after(() => {
+	for (const d of made.splice(0)) rmSync(d, {recursive: true, force: true});
+});
 
 const allowlistWith = (officials: NonNullable<FixtureCase['officials']>): string => {
 	const p = join(tmp(), 'allowlist.json');

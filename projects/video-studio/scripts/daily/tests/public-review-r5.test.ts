@@ -22,6 +22,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 import {folderProblems, publicStoryboardProblems, runCheckPublic} from '../lib/check-public.ts';
+import {realExec} from '../lib/exec.ts';
 import type {RadarHistory} from '../lib/history.ts';
 import {radarComparison} from '../lib/opportunities.ts';
 import {oneFixVocabulary, publicIncidentIdOk, publicWeeklyBrief, subjectOk, validatePublicBrief} from '../lib/public-brief.ts';
@@ -29,7 +30,7 @@ import {incidentTitle, readRadarFile} from '../lib/radar.ts';
 import {aboutAPerson, PERSON_REASON} from '../lib/select.ts';
 import type {RadarIncident} from '../lib/types.ts';
 import {judge, planRundown, unionWeek, weekRangeOf, type WeekFile} from '../lib/weekly.ts';
-import {fakeExec, incident, radarFile, tempRoot, writeJsonFile} from './helpers.ts';
+import {incident, radarFile, stagedRepo, tempRoot, writeJsonFile} from './helpers.ts';
 
 type J = Record<string, any>;
 const STUDIO = join(import.meta.dirname, '..', '..', '..');
@@ -185,9 +186,10 @@ describe('a staged storyboard needs the approved approval.public.json (verify5 m
 			cpSync(join(STUDIO, 'content', 'zoora-security', SLUG), dir, {recursive: true, filter: (p) => !/(?:brief|approval)\.json$|WRITER\.md$|research\.md$/.test(p)});
 			if (o.write) writeJsonFile(join(dir, 'approval.public.json'), o.write);
 			const rel = `content/zoora-security/${SLUG}`;
-			const ex = fakeExec({other: (req) => (req.cmd === 'git' && req.args[0] === 'ls-files' && req.args.includes('--error-unmatch') && o.tracked === false ? {status: 1} : undefined)});
 			const paths = [`${rel}/storyboard.json`, ...(o.stageApproval ? [`${rel}/approval.public.json`] : [])];
-			const r = await runCheckPublic({root, mode: 'staged', exec: ex.exec, paths});
+			// D7: a real repository; the approval is staged, committed (tracked) or left untracked on disk
+			stagedRepo(root, paths, o.tracked === false ? [`${rel}/approval.public.json`] : []);
+			const r = await runCheckPublic({root, mode: 'staged', exec: realExec});
 			return r.problems.filter((p) => /without the owner's approval/.test(p));
 		} finally {
 			rmSync(root, {recursive: true, force: true});
@@ -222,11 +224,11 @@ describe('the weekly One Fix tip id and topic are closed vocabularies (verify5 m
 // ---------------------------------------------------------------------------------------------------------------
 // stored vetting and the withheld label
 
-describe('a full file\'s stored vetting counts only with basis "allowlist" (verify5 minor)', () => {
-	it('a missing, null or misspelt basis vets nothing', () => {
+describe('a full file\'s stored vetting counts only with basis "structuredRecord" (verify5 minor, D6)', () => {
+	it('a missing, null, misspelt, "record" or pre-D6 "allowlist" basis vets nothing', () => {
 		const t = tempRoot();
 		try {
-			for (const [basis, vetted] of [['allowlist', true], [undefined, false], [null, false], ['allowlisted', false], ['record', false]] as const) {
+			for (const [basis, vetted] of [['structuredRecord', true], ['allowlist', false], [undefined, false], [null, false], ['structuredrecord', false], ['allowlisted', false], ['record', false]] as const) {
 				const row = {...incident({id: '2026-11-24-fixtureswap', protocol: 'FixtureSwap'})} as J;
 				if (basis === undefined) delete row.subjectBasis;
 				else row.subjectBasis = basis;

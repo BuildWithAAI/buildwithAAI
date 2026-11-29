@@ -7,6 +7,8 @@
 import {readFileSync} from 'node:fs';
 
 export const RADAR_SCHEMA = 'zoora-security/radar@1';
+/** D6: the only basis on which the radar names a subject (video-studio scripts/radar/radarlib/vet.py BASIS). */
+export const SUBJECT_BASIS = 'structuredRecord';
 
 export type Tier = 'A' | 'B' | 'C';
 export type Status = 'confirmed' | 'developing';
@@ -49,6 +51,14 @@ export type RadarIncident = {
 	 * than reading it from a headline's shape. Older radar files: crypto incidents count as known, as before.
 	 */
 	subjectKnown: boolean;
+	/**
+	 * D6: the radar backs the subject's name by a structured organisation record (subjectVetted, subjectBasis
+	 * "structuredRecord", the allowlist spelling in subjectCanonical), exactly the rows its public copy names. Only such a
+	 * row is named here; every other row is named by its type, whatever its protocol or title says.
+	 */
+	named: boolean;
+	/** The allowlist spelling of a named subject (named only), else null. */
+	subjectCanonical: string | null;
 	/**
 	 * The radar's warning that the subject, read from a headline, may be a person's name ("Vosk", a trader whose wallet
 	 * was drained): the brief then names the incident by its type and never puts the name in the allow set.
@@ -178,12 +188,15 @@ const readIncident = (raw: unknown, where: string, warnings: string[]): RadarInc
 		facts.push({text: str(fact.text), sourceId: str(fact.sourceId), url, quote: str(fact.quote), field: str(fact.field)});
 	}
 	const score = isRecord(raw.score) && typeof raw.score.total === 'number' ? raw.score.total : null;
+	const named = raw.subjectVetted === true && raw.subjectBasis === SUBJECT_BASIS && typeof raw.subjectCanonical === 'string' && raw.subjectCanonical.trim() ? raw.subjectCanonical.trim() : null;
 	const lane: Lane = raw.lane === 'ai' || raw.lane === 'both' ? raw.lane : 'crypto';
 	return {
 		id,
 		title,
 		protocol,
 		subjectKnown: raw.subjectKnown === true || (raw.subjectKnown === undefined && lane === 'crypto'),
+		named: named !== null,
+		subjectCanonical: named,
 		personRisk: raw.personRisk === true,
 		publicOmit: typeof raw.publicOmit === 'string' && raw.publicOmit ? raw.publicOmit : null,
 		lane,

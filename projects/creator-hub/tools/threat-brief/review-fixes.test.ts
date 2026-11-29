@@ -40,6 +40,10 @@ const ai = (over: Record<string, unknown> = {}) => ({
 	title: 'ExampleAgent: reported data exposure through an AI tool (developing)',
 	protocol: 'ExampleAgent',
 	subjectKnown: true,
+	// D6: the radar backs the name (this test is about wording, not naming); the D6 tests are in review-d6.test.ts
+	subjectVetted: true,
+	subjectBasis: 'structuredRecord',
+	subjectCanonical: 'ExampleAgent',
 	lane: 'ai',
 	chains: [],
 	type: 'ai-data-exposure',
@@ -149,7 +153,7 @@ describe('subjects and statuses', () => {
 
 	it('the radar\'s "fraud" type labels become wording the lint accepts', () => {
 		const grok = ai({
-			title: 'Grok: deepfake or voice-clone fraud', protocol: 'Grok', type: 'deepfake-fraud', status: 'confirmed', evergreenTopic: 'ai-scams',
+			title: 'Grok: deepfake or voice-clone fraud', protocol: 'Grok', subjectCanonical: 'Grok', type: 'deepfake-fraud', status: 'confirmed', evergreenTopic: 'ai-scams',
 			statusReason: 'confirmed: 2+ unhedged tier-B outlets', sources: [source({title: 'Grok deepfake scam hits investors'}), source({id: 'sample-daily', publisher: 'Sample Daily', url: 'https://daily.sample.test/grok'})],
 		});
 		const {brief, allow: extended} = buildBrief(radarWith([grok, ...raw.top]), {allow, now: NOW, show: null});

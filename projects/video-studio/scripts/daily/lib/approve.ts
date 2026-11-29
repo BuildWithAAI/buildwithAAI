@@ -140,11 +140,13 @@ export const runApprove = async (o: ApproveOptions): Promise<ApproveResult> => {
 			);
 			for (const r of results) log(`${r.id}: ${r.mode} (${r.status}). ${r.note}`);
 		} else results.push({id: 'announcer', mode: 'local-draft', status: 'failed', note: 'The storyboard could not be read; no drafts.', files: []});
-		const final: ApprovalRecord = {...record, postApproval: results.map((r) => ({...r, files: r.files.map((f) => rel(o.root, f))}))};
+		// the exact bytes approved (the stale check above tied the storyboard to the packet the owner saw); recorded in
+		// approval.json too, so check-public can compare approval.public.json with it (D7e)
+		const publicFiles = {storyboardSha256: sha256File(ep.storyboard) ?? '', episodeSha256: existsSync(ep.episodeJson) ? sha256File(ep.episodeJson) : null};
+		const final: ApprovalRecord = {...record, publicFiles, postApproval: results.map((r) => ({...r, files: r.files.map((f) => rel(o.root, f))}))};
 		writeJson(ep.approvalJson, final);
 		// the committed record (spec 6.5): ids and closed vocabularies only, never the reply, names, commands or notes
-		// the exact bytes approved (the stale check above tied the storyboard to the packet the owner saw)
-		const pubApproval = publicApproval(final, {storyboardSha256: sha256File(ep.storyboard) ?? '', episodeSha256: existsSync(ep.episodeJson) ? sha256File(ep.episodeJson) : null});
+		const pubApproval = publicApproval(final, publicFiles);
 		const pubProblems = validatePublicApproval(pubApproval, publicSubjectOf(ep.dir));
 		if (pubProblems.length) log(`warning: approval.public.json was not written (${pubProblems.join('; ')}); approval.json (local) records the approval.`);
 		else writeJson(ep.approvalPublic, pubApproval);

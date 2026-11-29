@@ -385,14 +385,15 @@ class OfflineAiLane(unittest.TestCase):
         self.assertEqual(sum(self.doc["counts"]["candidatesByLane"].values()), self.doc["counts"]["candidates"])
 
     def test_ai_incidents_of_the_day(self):
-        openrouter = self.incidents["2026-11-23-openrouter"]
+        openrouter = self.incidents[new_id("2026-11-23-openrouter")]
+        self.assertFalse(openrouter["subjectVetted"], "D6: a news-only AI-lane subject is never vetted")
         self.assertEqual((openrouter["lane"], openrouter["type"], openrouter["status"], openrouter["evergreenTopic"]),
                          ("ai", "ai-data-exposure", "developing", "ai-security"))
         self.assertEqual(openrouter["title"], "OpenRouter: reported data exposure through an AI tool (developing)")
         self.assertEqual(openrouter["score"]["factors"]["loss"]["basis"], "harm")
         self.assertGreater(openrouter["score"]["factors"]["loss"]["value"], 0)
-        self.assertEqual(self.incidents["2026-11-24-check-point"]["type"], "ai-assisted-attack")
-        self.assertEqual(self.doc["laneTop"]["ai"][0], "2026-11-23-openrouter")
+        self.assertEqual(self.incidents[new_id("2026-11-24-check-point")]["type"], "ai-assisted-attack")
+        self.assertEqual(self.doc["laneTop"]["ai"][0], new_id("2026-11-23-openrouter"))
         self.assertTrue(all(i in self.incidents for i in self.doc["laneTop"]["ai"]))
 
     def test_listed_reports_are_discovery_only(self):

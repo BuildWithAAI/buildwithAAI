@@ -493,7 +493,8 @@ const dateOf = (incident: RadarIncident): BriefIncident['date'] => {
  * Kiro"), in any lane.
  */
 const byType = (incident: RadarIncident, allow: NameAllow): boolean =>
-	(!incident.subjectKnown && incident.lane !== 'crypto') || incident.personRisk || looksPersonal(incident.protocol, allow);
+	// D6: only a row the radar names (a structured organisation record backs it) may be named, in every lane
+	!incident.named || (!incident.subjectKnown && incident.lane !== 'crypto') || incident.personRisk || looksPersonal(incident.protocol, allow);
 const typeLabel = (incident: RadarIncident): string => TYPE_LABEL[incident.type] ?? (incident.lane === 'crypto' ? 'security incident' : 'AI-security incident');
 const incidentName = (incident: RadarIncident, allow: NameAllow): string => {
 	if (byType(incident, allow)) {
@@ -504,7 +505,7 @@ const incidentName = (incident: RadarIncident, allow: NameAllow): string => {
 	for (const [re, label] of RADAR_TITLE_LABELS) name = name.replace(re, label);
 	return name;
 };
-const shortName = (incident: RadarIncident, allow: NameAllow): string => (byType(incident, allow) ? typeLabel(incident) : incident.protocol);
+const shortName = (incident: RadarIncident, allow: NameAllow): string => (byType(incident, allow) ? typeLabel(incident) : incident.subjectCanonical ?? typeLabel(incident));
 
 // ---------------------------------------------------------------------------------------------
 // Corrections from the radar ("Changed since the <date> radar")
@@ -614,7 +615,10 @@ export const buildBrief = (radar: Radar, options: BuildOptions): BuildResult => 
 		const unreadable = c.changes.filter((_, i) => parsed[i] === null);
 		if (unreadable.length > 0) notes.push(`${c.incidentId}: correction text not understood, left out: ${unreadable.join('; ')}`);
 		const ok = parsed.filter((x): x is string => x !== null);
-		if (ok.length > 0) corrections.push(`${c.protocol}: ${ok.join('; ')} (since the ${c.previousRadarDate ? dateLabel(c.previousRadarDate) : 'previous'} radar).`);
+		// D6: a correction names its row only when the radar names it; otherwise by its type (never the stored protocol)
+		const row = [...radar.top, ...radar.alsoSeen].find((i) => i.id === c.incidentId);
+		const label = row ? shortName(row, options.allow) : 'An earlier incident';
+		if (ok.length > 0) corrections.push(`${label}: ${ok.join('; ')} (since the ${c.previousRadarDate ? dateLabel(c.previousRadarDate) : 'previous'} radar).`);
 	}
 
 	// Zoo's One Fix: the owner's text, else the show's, else the table for the top incident's topic

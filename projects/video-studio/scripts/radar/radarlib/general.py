@@ -2686,7 +2686,10 @@ def build_story(members, ctx, previous=None, carried=()):
         "headline": {"text": title if person_risk else headline_from.title, "sourceId": headline_from.sid,
                      "publisher": headline_from.publisher, "generated": bool(person_risk)},
         "actors": actors, "actorsKnown": actors_known, "personRisk": bool(person_risk),
-        **dict(zip(("actorsVetted", "actorsCanonical"), vet.vet_actors(actors, bool(person_risk)))),
+        # decision D6: an actor is vetted (named in the public copy, slugged into an id) only with a structured
+        # organisation record among the story's sources; a news story has none, so its actors are never public
+        **dict(zip(("actorsVetted", "actorsCanonical"), vet.vet_actors(actors, bool(person_risk), None,
+                                                                       vet.records({"sources": sources})))),
         "jurisdictions": jurisdictions, "docRef": ref,
         "dateUtc": date_utc,
         "timing": ({"stated": True, "sourceId": timing[0], "quote": timing[1]} if timing and not person_risk
@@ -2707,7 +2710,7 @@ def build_story(members, ctx, previous=None, carried=()):
     }
     if category == "enforcement":
         story["outcome"] = outcome
-    if story["actorsVetted"] and not person_risk:
+    if vet.allowlisted_actors(actors) and not person_risk:
         # decision D1 on the news lane (repair round 7): an allowlisted actor that a text ties to a person ("<actor>, a
         # crypto influencer", "<actor>'s savings were frozen") makes the story a person row: omitted from the public
         # copy, counted under personRecord. The same helper as the security lanes' person_row; a story that continues

@@ -10,7 +10,7 @@ import {STUDIO_ROOT} from './paths.ts';
 import {looksPersonal} from '../../news/lib/names.ts';
 import type {GeneralBlock, GeneralCorrection, GeneralFigure, GeneralHeld, RadarFile, RadarIncident} from './types.ts';
 import {isDate, isRecord, readJson} from './util.ts';
-import {subjectOk} from './public-brief.ts';
+import {SUBJECT_BASIS, subjectOk} from './public-brief.ts';
 
 export type RadarMode = 'live' | 'reuse' | 'offline';
 
@@ -172,10 +172,11 @@ export const storyAsIncident = (rawStory: unknown): RadarIncident | null => {
 	const x = cleanDeep(rawStory);
 	if (typeof x.id !== 'string' || !x.id.startsWith('g-') || x.lane !== 'general' || typeof x.title !== 'string' || typeof x.category !== 'string' || typeof x.stage !== 'string') return null;
 	if ((x.status !== 'confirmed' && x.status !== 'developing') || !Array.isArray(x.sources) || !Array.isArray(x.facts) || !isRecord(x.score) || typeof x.score.total !== 'number' || !isRecord(x.shortReady)) return null;
-	// spec "public copy" section 3: actors are named only when every one VETTED, and then by their canonical spellings.
-	// A file written before vetting (no actorsVetted) names no actor.
-	const vetted = x.actorsVetted === true && strs(x.actorsCanonical).length > 0;
-	const actors = vetted ? strs(x.actorsCanonical) : strs(x.actors);
+	// D6: a crypto-news story is never named. Its actors come from article text, never from a structured organisation
+	// record, so the radar publishes none (and writes none to a new full file); a stored actorsVetted from a file written
+	// before D6 names nothing either.
+	const vetted = false;
+	const actors = strs(x.actors);
 	const actorsKnown = x.actorsKnown === true && actors.length > 0;
 	const figures: GeneralFigure[] = (Array.isArray(x.figures) ? x.figures : []).filter(isRecord).filter((f) => typeof f.amount === 'number' && typeof f.role === 'string' && typeof f.by === 'string' && typeof f.quote === 'string') as unknown as GeneralFigure[];
 	const timing = isRecord(x.timing) ? x.timing : {};
@@ -291,8 +292,9 @@ const normalizeClean = (x: RadarIncident): RadarIncident => ({
 	personRisk: x.personRisk === true,
 	// the radar's own person-row mark (repair round 3): the public copy omits this row, so it is never a video
 	...(x.publicOmit === 'personRisk' || x.publicOmit === 'personRecord' || x.publicOmit === 'personHeld' ? {publicOmit: x.publicOmit} : {}),
-	// P2 (repair round 3): a name vets only by the allowlist. Repair round 5: only a stored "allowlist" basis whose
-	// canonical string is an exact allowlist string counts (a missing, null, "record" or misspelt basis vets nothing)
+	// P2 (repair round 3): a name vets only as an allowlist string. Repair round 5 and D6: only the stored structured-record
+	// basis whose canonical string is an exact allowlist string counts (a missing, null, "allowlist", "record" or misspelt
+	// basis vets nothing)
 	subjectVetted: storedVetted(x as unknown as Record<string, unknown>),
 	subjectCanonical: storedVetted(x as unknown as Record<string, unknown>) ? (x.subjectCanonical as string) : null,
 	dateNote: typeof x.dateNote === 'string' ? x.dateNote : undefined,
@@ -309,8 +311,11 @@ const normalizeClean = (x: RadarIncident): RadarIncident => ({
  * vetting (no subjectVetted) names nothing. P2 (repair round 3): the name must also be an exact allowlist string here
  * (public-brief.ts subjectOk), so a stale full file that vetted a name another way names nothing either. The Threat Brief keeps its own rule (owner question 3).
  */
-/** A full file's stored vetting (repair round 5): basis "allowlist" and an exact allowlist string, nothing else. */
-const storedVetted = (x: Record<string, unknown>): boolean => x.subjectVetted === true && x.subjectBasis === 'allowlist' && subjectOk(x.subjectCanonical);
+/**
+ * A full file's stored vetting (repair round 5, D6): the radar's structured-record basis (SUBJECT_BASIS) and an exact
+ * allowlist string, nothing else. A file written before D6 (basis "allowlist") names nothing.
+ */
+const storedVetted = (x: Record<string, unknown>): boolean => x.subjectVetted === true && x.subjectBasis === SUBJECT_BASIS && subjectOk(x.subjectCanonical);
 
 // D1 (repair round 7): a row the radar omits as about a person (publicOmit) is never named, even under a vetted subject
 export const subjectKnown = (inc: RadarIncident): boolean => !inc.publicOmit && inc.personRisk !== true && inc.subjectVetted === true && !looksPersonal(subjectOf(inc)) && subjectOk(subjectOf(inc));
@@ -382,8 +387,8 @@ const publicIncident = (x: Record<string, unknown>): Record<string, unknown> => 
 		protocol: subject ?? '',
 		subjectVetted: !!subject,
 		subjectCanonical: subject,
-		// the public copy publishes a subject only with basis "allowlist"; normalizeClean checks it again (round 5)
-		subjectBasis: subject && x.subjectBasis === 'allowlist' ? 'allowlist' : null,
+		// the public copy publishes a subject only with the structured-record basis (D6); normalizeClean checks it again
+		subjectBasis: subject && x.subjectBasis === SUBJECT_BASIS ? SUBJECT_BASIS : null,
 		subjectKnown: !!subject,
 		title: `${subject ?? 'Subject withheld'}: ${TYPE_LABEL(type)}`,
 		lane: x.lane,

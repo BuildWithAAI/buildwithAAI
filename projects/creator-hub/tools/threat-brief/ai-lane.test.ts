@@ -22,8 +22,11 @@ const aiIncident = (over: Record<string, unknown> = {}) => ({
 	id: '2026-11-24-exampleagent',
 	title: 'ExampleAgent: prompt injection',
 	protocol: 'ExampleAgent',
-	// the radar knows the subject (an AI product on its list), so the brief may name it
+	// the radar knows the subject and backs its name (D6: a structured organisation record), so the brief may name it
 	subjectKnown: true,
+	subjectVetted: true,
+	subjectBasis: 'structuredRecord',
+	subjectCanonical: 'ExampleAgent',
 	lane: 'ai',
 	chains: [],
 	type: 'prompt-injection',

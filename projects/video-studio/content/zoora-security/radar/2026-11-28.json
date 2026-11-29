@@ -28,7 +28,7 @@
   "top": [
     {
       "id": "2026-10-29-binance",
-      "subjectBasis": "allowlist",
+      "subjectBasis": "structuredRecord",
       "subject": "Binance",
       "subjectWithheld": false,
       "lane": "crypto",
@@ -402,7 +402,7 @@
     },
     {
       "id": "2026-11-21-chainflip",
-      "subjectBasis": "allowlist",
+      "subjectBasis": "structuredRecord",
       "subject": "Chainflip",
       "subjectWithheld": false,
       "lane": "crypto",
@@ -1783,7 +1783,7 @@
         ]
       },
       {
-        "id": "g-2026-11-27-ethereum-launch",
+        "id": "g-2026-11-27-launch-w20261128-12",
         "lane": "general",
         "category": "launch",
         "categoryLabel": "launches and upgrades",
@@ -1796,10 +1796,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "Ethereum"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -1908,15 +1906,7 @@
             "publishedUtc": "2026-11-27T04:29:47Z",
             "votes": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "Ethereum"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
         "id": "g-2026-11-26-regulation-w20261128-3",
@@ -2294,7 +2284,7 @@
         ]
       },
       {
-        "id": "g-2026-11-27-bluefin-company",
+        "id": "g-2026-11-27-company-w20261128-13",
         "lane": "general",
         "category": "company",
         "categoryLabel": "company and industry",
@@ -2307,10 +2297,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "Bluefin"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -2406,15 +2394,7 @@
             "votes": false,
             "onRecord": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "Bluefin"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
         "id": "g-2026-11-25-regulation-w20261128-7",
@@ -2513,7 +2493,7 @@
         ]
       },
       {
-        "id": "g-2026-11-28-bnb-chain-launch",
+        "id": "g-2026-11-28-launch-w20261128-14",
         "lane": "general",
         "category": "launch",
         "categoryLabel": "launches and upgrades",
@@ -2526,10 +2506,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "BNB Chain"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -2595,15 +2573,7 @@
             "publishedUtc": "2026-11-28T12:10:34Z",
             "votes": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "BNB Chain"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
         "id": "g-2026-11-26-launch-w20261128-8",
@@ -2787,7 +2757,7 @@
         ]
       },
       {
-        "id": "g-2026-11-27-xrp-ledger-launch",
+        "id": "g-2026-11-27-launch-w20261128-15",
         "lane": "general",
         "category": "launch",
         "categoryLabel": "launches and upgrades",
@@ -2800,12 +2770,10 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "XRP Ledger"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [
-          "g-2026-11-27-ripple-company"
+          "g-2026-11-27-company-w20261128-19"
         ],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -2886,18 +2854,10 @@
             "publishedUtc": "2026-11-27T16:29:09Z",
             "votes": false
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "XRP Ledger"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
-        "id": "g-2026-11-28-binance-company",
+        "id": "g-2026-11-28-company-w20261128-16",
         "lane": "general",
         "category": "company",
         "categoryLabel": "company and industry",
@@ -2910,10 +2870,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "Binance"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -2994,15 +2952,7 @@
             "publishedUtc": "2026-11-28T07:38:41Z",
             "votes": false
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "Binance"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
         "id": "g-2026-11-27-regulation-w20261128-10",
@@ -3088,7 +3038,7 @@
         ]
       },
       {
-        "id": "g-2026-11-27-layerzero-launch",
+        "id": "g-2026-11-27-launch-w20261128-17",
         "lane": "general",
         "category": "launch",
         "categoryLabel": "launches and upgrades",
@@ -3101,10 +3051,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "LayerZero"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -3170,18 +3118,10 @@
             "publishedUtc": "2026-11-27T15:37:28Z",
             "votes": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "LayerZero"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
-        "id": "g-2026-11-26-kucoin-company",
+        "id": "g-2026-11-26-company-w20261128-18",
         "lane": "general",
         "category": "company",
         "categoryLabel": "company and industry",
@@ -3194,10 +3134,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "KuCoin"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -3262,18 +3200,10 @@
             "publishedUtc": "2026-11-26T14:21:17Z",
             "votes": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "KuCoin"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
-        "id": "g-2026-11-27-ripple-company",
+        "id": "g-2026-11-27-company-w20261128-19",
         "lane": "general",
         "category": "company",
         "categoryLabel": "company and industry",
@@ -3286,12 +3216,10 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "Ripple"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [
-          "g-2026-11-27-xrp-ledger-launch"
+          "g-2026-11-27-launch-w20261128-15"
         ],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -3372,15 +3300,7 @@
             "publishedUtc": "2026-11-27T09:00:00Z",
             "votes": false
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "Ripple"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       },
       {
         "id": "g-2026-11-27-company-w20261128-11",
@@ -3468,7 +3388,7 @@
         ]
       },
       {
-        "id": "g-2026-11-26-bnb-chain-launch",
+        "id": "g-2026-11-26-launch-w20261128-20",
         "lane": "general",
         "category": "launch",
         "categoryLabel": "launches and upgrades",
@@ -3481,10 +3401,8 @@
         "docRef": null,
         "followUp": false,
         "actorsKnown": true,
-        "actors": [
-          "BNB Chain"
-        ],
-        "actorsWithheld": false,
+        "actors": [],
+        "actorsWithheld": true,
         "relatedIds": [],
         "relatedIncidentIds": [],
         "stageHistory": [],
@@ -3550,27 +3468,19 @@
             "publishedUtc": "2026-11-26T21:42:43Z",
             "votes": true
           }
-        ],
-        "jurisdictions": [],
-        "keys": {
-          "orgs": [
-            "BNB Chain"
-          ],
-          "authorities": []
-        },
-        "figures": []
+        ]
       }
     ],
     "singles": [],
     "top": [
       "g-2026-11-26-regulation-w20261128-1",
       "g-2026-11-27-regulation-w20261128-2",
-      "g-2026-11-27-ethereum-launch",
+      "g-2026-11-27-launch-w20261128-12",
       "g-2026-11-26-regulation-w20261128-3",
       "g-2026-11-27-launch-w20261128-4",
       "g-2026-11-26-regulation-w20261128-5",
       "g-2026-11-27-launch-w20261128-6",
-      "g-2026-11-27-bluefin-company"
+      "g-2026-11-27-company-w20261128-13"
     ],
     "corrections": []
   },

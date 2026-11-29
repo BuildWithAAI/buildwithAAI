@@ -8,6 +8,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 import {runCheckPublic} from '../lib/check-public.ts';
+import {realExec} from '../lib/exec.ts';
 import {correctionCandidates} from '../lib/corrections.ts';
 import type {RadarHistory} from '../lib/history.ts';
 import {radarComparison} from '../lib/opportunities.ts';
@@ -17,7 +18,7 @@ import {publicToRadarFile, underContent} from '../lib/radar.ts';
 import {aboutAPerson, selectCandidates} from '../lib/select.ts';
 import type {DailyBrief} from '../lib/types.ts';
 import {weeklySkeleton} from '../lib/weekly-writer.ts';
-import {DATE, fakeExec, fixtureBridge, fixtureLend, fixturePhish, fixtureSwap, incident, NOW, publicRadarFile, seedRadarDay, STUDIO, tempRoot, writeJsonFile} from './helpers.ts';
+import {DATE, fakeExec, fixtureBridge, stagedRepo, fixtureLend, fixturePhish, fixtureSwap, incident, NOW, publicRadarFile, seedRadarDay, STUDIO, tempRoot, writeJsonFile} from './helpers.ts';
 
 const RADAR = join(STUDIO, 'scripts', 'radar');
 const FIXTURE_ALLOWLIST = join(RADAR, 'fixtures', 'public', 'allowlist.json');
@@ -170,7 +171,11 @@ describe('the public brief: never-vet lists and closed vocabularies', () => {
 		for (const k of ['incident.subject:', 'incident.subjectBasis:', 'incident.id:', 'slug:']) assert.ok(p.some((x) => x.startsWith(k)), `${k} in ${p.join(' | ')}`);
 		// an allowlisted subject with the basis "record" fails on the basis alone
 		const basis = {...good, slug: `${good.date}-binance`, incident: {...good.incident, id: `${good.incident.dateUtc}-binance`, subject: 'Binance', subjectBasis: 'record', subjectWithheld: false}};
-		assert.deepEqual(validatePublicBrief(basis).filter((x) => x.startsWith('incident.subject')), ['incident.subjectBasis: a published subject has the basis "allowlist" (there is no other)']);
+		const msg = 'incident.subjectBasis: a published subject has the basis "structuredRecord" (D6: a structured organisation record; there is no other)';
+		assert.deepEqual(validatePublicBrief(basis).filter((x) => x.startsWith('incident.subject')), [msg]);
+		// D6: the pre-D6 basis "allowlist" (the allowlist string alone) is refused the same way
+		const pre = {...basis, incident: {...basis.incident, subjectBasis: 'allowlist'}};
+		assert.deepEqual(validatePublicBrief(pre).filter((x) => x.startsWith('incident.subject')), [msg]);
 	});
 	it('type, stage, labels and outcome come from closed vocabularies', () => {
 		const typed = {...good, incident: {...good.incident, type: 'quorrin-vexley'}};
@@ -224,10 +229,12 @@ describe('check-public --staged and the content guard', () => {
 			const rel = 'content/zoora-security/radar/2026-11-24.json';
 			mkdirSync(join(t.root, 'content', 'zoora-security', 'radar'), {recursive: true});
 			writeFileSync(join(t.root, rel), '{}');
-			const dirty = fakeExec({other: (req) => (req.cmd === 'git' && req.args[0] === 'diff' && !req.args.includes('--cached') ? {stdout: `${rel}\n`} : undefined)});
-			const r = await runCheckPublic({root: t.root, mode: 'staged', exec: dirty.exec, paths: [rel]});
+			stagedRepo(t.root, [rel]);
+			// D7: the disk copy is hashed here and compared with the staged blob (no "git diff")
+			writeFileSync(join(t.root, rel), '{"edited": true}');
+			const r = await runCheckPublic({root: t.root, mode: 'staged', exec: realExec});
 			assert.equal(r.exitCode, 1);
-			assert.match(r.problems[0], /unstaged changes/);
+			assert.ok(r.problems.some((p) => p.startsWith(`${rel}: has unstaged changes`)), r.problems.join('\n'));
 		} finally {
 			t.cleanup();
 		}

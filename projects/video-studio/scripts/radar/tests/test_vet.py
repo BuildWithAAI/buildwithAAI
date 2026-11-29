@@ -65,8 +65,11 @@ class RuleOne(unittest.TestCase):
         self.assertEqual(vet.vet_name("ZENTRIX", ALLOWLIST), "Zentrix")
         self.assertEqual(vet.vet_name("kestrel  audit", ALLOWLIST), "Kestrel Audit")
         self.assertEqual(vet.vet_name("nimbuschain", ALLOWLIST), "Nimbuschain")
-        result = vet.vet_incident(incident("zentrix"), ALLOWLIST)
-        self.assertEqual(result, {"subjectVetted": True, "subjectCanonical": "Zentrix", "subjectBasis": "allowlist"})
+        # decision D6: the allowlist alone vets nothing; a structured organisation record of the entry does
+        withheld = {"subjectVetted": False, "subjectCanonical": None, "subjectBasis": None}
+        self.assertEqual(vet.vet_incident(incident("zentrix"), ALLOWLIST), withheld)
+        result = vet.vet_incident(incident("zentrix"), ALLOWLIST, [Member("Zentrix", target="CEX")])
+        self.assertEqual(result, {"subjectVetted": True, "subjectCanonical": "Zentrix", "subjectBasis": "structuredRecord"})
 
     def test_an_alias_vets_as_its_groups_entry(self):
         self.assertEqual(vet.vet_name("ZTX Exchange", ALLOWLIST), "Zentrix")
@@ -98,8 +101,12 @@ class RuleOne(unittest.TestCase):
         self.assertEqual(vet.vet_actors(["Zentrix"], person_risk=True, allowlist=ALLOWLIST), (False, []))
 
     def test_actors_vet_only_together(self):
-        self.assertEqual(vet.vet_actors(["zentrix", "Vaultora"], allowlist=ALLOWLIST), (True, ["Zentrix", "Vaultora"]))
-        self.assertEqual(vet.vet_actors(["Zentrix", "Sampleland"], allowlist=ALLOWLIST), (False, []))
+        recs = vet.records(None, [Member("Zentrix", target="CEX"), Member("Vaultora")])
+        self.assertEqual(vet.vet_actors(["zentrix", "Vaultora"], allowlist=ALLOWLIST, recs=recs), (True, ["Zentrix", "Vaultora"]))
+        self.assertEqual(vet.vet_actors(["Zentrix", "Sampleland"], allowlist=ALLOWLIST, recs=recs), (False, []))
+        # decision D6: allowlisted actors without a structured organisation record each are never vetted
+        self.assertEqual(vet.vet_actors(["zentrix", "Vaultora"], allowlist=ALLOWLIST), (False, []))
+        self.assertEqual(vet.vet_actors(["zentrix", "Vaultora"], allowlist=ALLOWLIST, recs=recs[:1]), (False, []))
         self.assertEqual(vet.vet_actors([], allowlist=ALLOWLIST), (False, []))
 
 
@@ -122,24 +129,33 @@ class NoRecordRule(unittest.TestCase):
     def test_rule_two_is_gone_from_the_module(self):
         for gone in ("record_vets", "name_shape_ok", "POSITIVE_TARGET_TYPES", "RECORD_SOURCE"):
             self.assertFalse(hasattr(vet, gone), gone)
-        self.assertEqual(vet.BASES, ("allowlist",))
+        self.assertEqual(vet.BASES, ("structuredRecord",))     # decision D6: the one basis of a public name
+        self.assertFalse(hasattr(vet, "legacy_vet"))           # a stored vetting is never trusted
 
     def test_the_validator_side_accepts_only_exact_allowlist_strings(self):
         for name in self.RECORDS + ("Zentrix",):
             self.assertFalse(vet.subject_ok(name, "record", ALLOWLIST), name)
-        self.assertTrue(vet.subject_ok("Zentrix", "allowlist", ALLOWLIST))
-        self.assertTrue(vet.subject_ok("Zentrix and Vaultora", "allowlist", ALLOWLIST))
-        self.assertFalse(vet.subject_ok("zentrix", "allowlist", ALLOWLIST))      # exact spelling only
-        self.assertFalse(vet.subject_ok("ZTX Exchange", "allowlist", ALLOWLIST))  # an alias is published as its entry
-        self.assertFalse(vet.subject_ok("Quorrinswap", "allowlist", ALLOWLIST))
+        b = vet.BASIS
+        self.assertTrue(vet.subject_ok("Zentrix", b, ALLOWLIST))
+        self.assertTrue(vet.subject_ok("Zentrix and Vaultora", b, ALLOWLIST))
+        self.assertFalse(vet.subject_ok("zentrix", b, ALLOWLIST))      # exact spelling only
+        self.assertFalse(vet.subject_ok("ZTX Exchange", b, ALLOWLIST))  # an alias is published as its entry
+        self.assertFalse(vet.subject_ok("Quorrinswap", b, ALLOWLIST))
         self.assertFalse(vet.subject_ok("Zentrix", None, ALLOWLIST))
+        self.assertFalse(vet.subject_ok("Zentrix", "allowlist", ALLOWLIST))   # the pre-D6 basis is refused
 
-    def test_a_stored_record_basis_is_vetted_again_by_the_allowlist(self):
-        stored = {"protocol": "Quorrin Pool", "subjectVetted": True, "subjectCanonical": "Quorrin Pool",
-                  "subjectBasis": "record"}
-        self.assertFalse(vet.legacy_vet(stored, ALLOWLIST)["subjectVetted"])
-        stored = dict(stored, protocol="Zentrix", subjectCanonical="Zentrix")
-        self.assertEqual(vet.legacy_vet(stored, ALLOWLIST)["subjectCanonical"], "Zentrix")
+    def test_a_stored_vetting_is_never_trusted(self):
+        # D6: the public name is recomputed from the stored row (vet.public_subject); a stored "record" or "allowlist"
+        # vetting names nothing by itself
+        org = {"id": "defillama-hacks", "kind": "structured", "title": "DefiLlama hacks: Zentrix (2026-11-20)",
+               "recordCategory": "CEX"}
+        for basis in ("record", "allowlist", "structuredRecord"):
+            stored = {"protocol": "Quorrin Pool", "subjectVetted": True, "subjectCanonical": "Quorrin Pool",
+                      "subjectBasis": basis, "sources": [org]}
+            self.assertIsNone(vet.public_subject(stored, (), ALLOWLIST), basis)
+            stored = dict(stored, protocol="Zentrix", subjectCanonical="Zentrix", sources=[])
+            self.assertIsNone(vet.public_subject(stored, (), ALLOWLIST), basis)
+            self.assertEqual(vet.public_subject(dict(stored, sources=[org]), (), ALLOWLIST), "Zentrix")
 
 
 class News:

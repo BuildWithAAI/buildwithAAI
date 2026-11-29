@@ -228,7 +228,8 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             incident = cluster.build_incident(members, run_date, carried=carried, previous_id=previous.get("id"),
                                               no_solo=no_solo)
             built[index] = (incident, members)
-        # vetting (spec section 3): the canonical name, if any, is the only one an id or the public copy may carry
+        # vetting (spec section 3, decision D6): the canonical name, if any, is the only one an id or the public copy may
+        # carry, and only when a structured organisation record backs it
         incident.update(vet.vet_incident(incident))
         why = vet.person_row(incident, members) or publish.stored_person_row(incident)
         if not why and previous and previous.get("publicOmit") in publish.OMITTED_KEYS:
@@ -237,7 +238,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             why = previous["publicOmit"]
         if why:
             incident["publicOmit"] = why    # a row about a person (P4): omitted from the public copy, counted
-            if incident.get("subjectVetted") and (publish._stored_tied(incident, None) or vet.tied_person_signal(
+            if vet.vet_name(incident.get("protocol")) and (publish._stored_tied(incident, None) or vet.tied_person_signal(
                     [t for m in members for t in vet.member_texts(m)], incident.get("protocol"))):
                 tied_subjects.add(publish.tie_key(incident))
         sharers = [] if previous else history_mod.ambiguous_sharers(incident, hist)

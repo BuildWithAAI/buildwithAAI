@@ -402,7 +402,7 @@ class PlantedNamesNeverReachThePublicFile(Radar):
         for inc in public["top"] + public["alsoSeen"] + public["listedOnly"]:
             if "subject" in inc:
                 self.assertIn(inc["subject"], ("Zentrix",), "only the allowlisted name is published")
-                self.assertEqual(inc["subjectBasis"], "allowlist")
+                self.assertEqual(inc["subjectBasis"], vet.BASIS)
             else:
                 self.assertTrue(publish.NEUTRAL_INCIDENT_RE.match(inc["id"]) or publish.NEUTRAL_LISTED_RE.match(inc["id"]))
 
@@ -614,6 +614,12 @@ class PlantedNamesNeverReachThePublicFile(Radar):
                  actorsCanonical=[]),
             dict(base, id="g-2026-11-25-zentrix-launch", actors=["zentrix"]),                  # legacy: rules 0 and 1
             dict(base, id="g-2026-11-25-quorrin-vexley-launch", actors=["Quorrin Vexley"]),   # legacy, not vetted
+            # D6: only a story with a structured organisation record of its actor names it
+            dict(base, id="g-2026-11-25-zentrix-launch-2", actors=["zentrix"], sources=[
+                {"id": "defillama-hacks", "kind": "structured", "tracker": True, "recordCategory": "DeFi Protocol",
+                 "title": "DefiLlama hacks: Zentrix (2026-11-25)", "ref": "defillama-hacks@2026-11-25$na"}]),
+            dict(base, id="g-2026-11-25-zentrix-launch-3", actors=["Zentrix"], actorsVetted=True,   # a stored vetting
+                 actorsCanonical=["Zentrix"]),                                                  # is never trusted
         ]
         doc = copy.deepcopy(full)
         doc["general"]["stories"] = stories
@@ -621,12 +627,16 @@ class PlantedNamesNeverReachThePublicFile(Radar):
         out = publish.public_doc(doc, self.config)
         self.assertEqual(publish.validate_public(out, self.config), [])
         got = out["general"]["stories"]
-        self.assertEqual([s["actors"] for s in got], [[], ["Zentrix"], []])
-        self.assertEqual([s["actorsWithheld"] for s in got], [True, False, True])
+        self.assertEqual([s["actors"] for s in got], [[], [], [], ["Zentrix"], []])
+        self.assertEqual([s["actorsWithheld"] for s in got], [True, True, True, False, True])
         self.assertNotIn("figures", got[0])
-        self.assertEqual(got[1]["id"], "g-2026-11-25-zentrix-launch")
-        self.assertEqual(got[1]["jurisdictions"], ["Sampleland"])
+        self.assertNotIn("figures", got[1])
+        self.assertTrue(publish.NEUTRAL_STORY_RE.match(got[1]["id"]), "allowlisted, but no record: neutral (D6)")
+        self.assertEqual(got[3]["id"], "g-2026-11-25-zentrix-launch-2")
+        self.assertEqual(got[3]["jurisdictions"], ["Sampleland"])
+        self.assertEqual(got[3]["keys"]["orgs"], ["Zentrix"])
         self.assertTrue(publish.NEUTRAL_STORY_RE.match(got[2]["id"]))
+        self.assertTrue(publish.NEUTRAL_STORY_RE.match(got[4]["id"]))
         self.assertEqual(out["general"]["top"], [s["id"] for s in got])
         self.assertEqual(leaks(json.dumps(out)), [])
 
@@ -825,11 +835,14 @@ DAY2 = {
          "desc": "The lending protocol Calloway Lend lost $3.05 million to a flash loan exploit on Nov. 25, the team said."}],
 }
 STATUS_RANK = {"developing": 0, "confirmed": 1}
+# decision D6: Zentrix is named through its own structured organisation record (a DefiLlama DeFi Protocol record)
+ZENTRIX_RECORD = [{"day": "2026-11-25", "name": "Zentrix", "amount": 2000000, "target": "DeFi Protocol", "ids": True,
+                   "description": "The protocol paused deposits after a bridge exploit.", "source": ""}]
 
 
 class DayTwoWithPublicHistoryOnly(Radar):
     def day_one(self):
-        full, _public, _ = self.run_radar("2026-11-25", feeds=DAY1, name="day1")
+        full, _public, _ = self.run_radar("2026-11-25", feeds=DAY1, name="day1", records=ZENTRIX_RECORD)
         # an offline run is never history: day one plays a live day, as the scheduled run would
         live = dict(full, mode="live")
         full_dir = os.path.join(self.tmp, "hist-full")
@@ -842,9 +855,10 @@ class DayTwoWithPublicHistoryOnly(Radar):
 
     def test_day_two(self):
         day1, full_dir, public_dir = self.day_one()
-        with_full, _, _ = self.run_radar("2026-11-26", feeds=DAY2, history_dirs=[full_dir], name="day2-full")
+        with_full, _, _ = self.run_radar("2026-11-26", feeds=DAY2, history_dirs=[full_dir], name="day2-full",
+                                         records=ZENTRIX_RECORD)
         with_public, public2, text2 = self.run_radar("2026-11-26", feeds=DAY2, history_dirs=[public_dir],
-                                                     name="day2-public")
+                                                     name="day2-public", records=ZENTRIX_RECORD)
         self.assertEqual(with_public["history"]["files"], ["2026-11-25.json"])
         self.assertEqual(publish.validate_public(public2, self.config), [])
         by_subject = {i["protocol"]: i for i in day1["top"] + day1["alsoSeen"]}
@@ -867,8 +881,10 @@ class DayTwoWithPublicHistoryOnly(Radar):
         self.assertTrue(followed, "no story followed up from public history")
         self.assertTrue(all(s["firstRadarDate"] == "2026-11-25" for s in followed))
         self.assertTrue(all(s["id"] in {x["id"] for x in stories1} for s in followed))
+        # D6 (accepted consequence): a news story has no structured organisation record, so no actor is public
         named = [s for s in public2["general"]["stories"] if s["actors"]]
-        self.assertEqual([s["actors"] for s in named], [["Harbrook Exchange"]])
+        self.assertEqual(named, [])
+        self.assertTrue(public2["general"]["stories"], "the stories themselves stay, by category")
         # public history never says more than full history
         full_corr = {(c["incidentId"], k) for c in with_full["corrections"] for k in publish._change_kinds(c["changes"])}
         pub_corr = {(c["incidentId"], k) for c in with_public["corrections"] for k in publish._change_kinds(c["changes"])}

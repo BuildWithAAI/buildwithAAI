@@ -727,7 +727,10 @@ class Stories(unittest.TestCase):
             "ledger": [item("Kraken launches bank custody service in Europe", sid="ledger", when="2026-11-24T12:00:00Z")],
             "post": [item("Kraken custody service for banks goes live", sid="post", when="2026-11-24T13:00:00Z")],
         })
-        self.assertEqual(self.ids(block), [("g-2026-11-24-kraken-launch", ["ledger", "post", "wire"])])
+        # one story; decision D6: a news story has no structured organisation record, so its id is neutral
+        self.assertEqual([sources for _id, sources in self.ids(block)], [["ledger", "post", "wire"]])
+        self.assertRegex(block["stories"][0]["id"], r"^g-2026-11-24-launch-w20261124-\d+$")
+        self.assertEqual((block["stories"][0]["actors"], block["stories"][0]["actorsVetted"]), (["Kraken"], False))
 
     def test_an_authority_or_a_country_alone_never_merges_two_reports(self):
         block, _, _ = collect({
@@ -1131,7 +1134,8 @@ class OfflineRun(unittest.TestCase):
         self.assertEqual(korea["statusReason"], "confirmed: 2+ unhedged outlets that do not credit each other: coindesk, decrypt")
         self.assertEqual(sorted(s["id"] for s in korea["sources"]), ["coindesk", "cryptonews", "decrypt"])
         self.assertTrue(any("token-sale or yield wording" in n for n in korea["notes"]))
-        blackrock = self.story("g-2026-11-24-blackrock-launch")
+        # D6: an allowlisted actor of a news story is never vetted (no structured organisation record): neutral id
+        blackrock = self.withheld_story(["BlackRock"], "g-2026-11-24-blackrock-launch")
         self.assertEqual((blackrock["status"], blackrock["stage"], blackrock["actors"]), ("confirmed", "live", ["BlackRock"]))
         # neither outlet cites BlackRock itself: "reported by", never "announced by the company" (audit 2026-11-28)
         # The Block's "BlackRock opens tokenized money market fund ... to Hong Kong investors" is the same act and now
@@ -1145,7 +1149,7 @@ class OfflineRun(unittest.TestCase):
         self.assertTrue(any("markets section" in n for n in court["notes"]))
         self.assertTrue(court["sources"][0]["priceSection"])
         self.assertIn(safety.PERSON, court["sources"][0]["excerpt"])
-        stellar = self.story("g-2026-11-23-stellar-launch")
+        stellar = self.withheld_story(["Stellar"], "g-2026-11-23-stellar-launch")
         self.assertEqual((stellar["stage"], stellar["actors"]), ("live", ["Stellar"]))
         rialto = next(s for s in self.block["stories"] if "Rialto" in s["actors"])
         self.assertEqual([(f["role"], f["amount"], f["by"]) for f in rialto["figures"]], [("raise", 5e6, "theblock")])

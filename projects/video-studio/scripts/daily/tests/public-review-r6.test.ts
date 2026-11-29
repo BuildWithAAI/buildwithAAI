@@ -74,7 +74,7 @@ describe('D2: check-public --staged trusts only reviewed inputs (verify6:day-two
 			t.stage();
 			const r = await t.check();
 			assert.equal(r.exitCode, 0, r.logs.join('\n'));
-			assert.deepEqual(gateInputChanges(t.root, realExec), {ok: true, changed: []});
+			assert.deepEqual(gateInputChanges(t.root, realExec), {ok: true, changed: [], upstream: false});
 		} finally {
 			t.cleanup();
 		}
@@ -104,7 +104,7 @@ describe('D2: check-public --staged trusts only reviewed inputs (verify6:day-two
 			const staged = await t.check();
 			assert.equal(staged.exitCode, 1);
 			assert.deepEqual(staged.checked, []);
-			assert.match(staged.problems[0], /^REFUSED: the gate's own code and data \(scripts\/news, scripts\/daily, scripts\/radar and the 6 other files the gate imports or reads\) differ from HEAD: 1 changed or untracked file\(s\).*commit nothing and report this/);
+			assert.match(staged.problems[0], /^REFUSED: the gate's own code and data \(scripts\/news, scripts\/daily, scripts\/radar and the 6 other files the gate imports or reads\) differ from HEAD or its upstream: 1 changed, missing or extra file\(s\).*commit nothing and report this/);
 			assert.ok(!staged.problems.join('\n').includes('Marlowfen'), 'the refusal names paths, never a value');
 		} finally {
 			t.cleanup();
@@ -125,7 +125,7 @@ describe('D2: check-public --staged trusts only reviewed inputs (verify6:day-two
 			writeFileSync(join(t.root, 'scripts', 'news', 'extra-names.json'), '{}\n');
 			const r = await t.check();
 			assert.equal(r.exitCode, 1);
-			assert.match(r.problems[0], /^REFUSED: .*differ from HEAD: 1 changed or untracked file\(s\), e\.g\. projects\/video-studio\/scripts\/news\/extra-names\.json/);
+			assert.match(r.problems[0], /^REFUSED: .*differ from HEAD or its upstream: 1 changed, missing or extra file\(s\), e\.g\. scripts\/news\/extra-names\.json/);
 		} finally {
 			t.cleanup();
 		}
@@ -151,7 +151,7 @@ describe('D2: check-public --staged trusts only reviewed inputs (verify6:day-two
 	it('git status failing: --staged refuses, --all warns', () => {
 		const failing = gateInputsMessage({ok: false, error: 'git status failed (exit 128)'});
 		assert.match(failing ?? '', /could not be compared with HEAD/);
-		assert.equal(gateInputsMessage({ok: true, changed: []}), null);
+		assert.equal(gateInputsMessage({ok: true, changed: [], upstream: false}), null);
 	});
 });
 
@@ -279,10 +279,10 @@ describe('D1: a person row under an allowlisted subject is never named, picked o
 	const {aboutAPerson, dateSlugFor, PERSON_REASON, selectCandidates} = await import('../lib/select.ts');
 	const {runPrepare} = await import('../lib/prepare.ts');
 	const {fakeExec, fixtureSwap, NOW, seedRadarDay, tempRoot} = await import('./helpers.ts');
-	const d1 = () => ({...fixtureSwap(), subjectVetted: true, subjectBasis: 'allowlist' as const, subjectCanonical: 'FixtureSwap', publicOmit: 'personRecord' as const});
+	const d1 = () => ({...fixtureSwap(), subjectVetted: true, subjectBasis: 'structuredRecord' as const, subjectCanonical: 'FixtureSwap', publicOmit: 'personRecord' as const});
 
 	it('the vetted name is withheld everywhere the daily prints it', () => {
-		const plain = {...fixtureSwap(), subjectVetted: true, subjectBasis: 'allowlist' as const, subjectCanonical: 'FixtureSwap'};
+		const plain = {...fixtureSwap(), subjectVetted: true, subjectBasis: 'structuredRecord' as const, subjectCanonical: 'FixtureSwap'};
 		assert.equal(subjectKnown(plain), true, 'unmarked, the same row is named (the test is not vacuous)');
 		const inc = d1();
 		assert.equal(subjectKnown(inc), false);

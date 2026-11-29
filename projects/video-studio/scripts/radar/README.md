@@ -62,12 +62,13 @@ headline says. `radarlib/publish.py` builds it from the full file:
   a record named after an allowlist entry or alias, such as a short common word, counts too), whose name has a
   handle's or an ENS name's shape (one token that starts lowercase or holds a digit, `_` or `.`: `sablewick`,
   `sablewick.eth`) or whose own text says "<its name>'s wallet" (these two are not tested on a name the allowlist
-  vets: an entry may start lowercase, and an exchange has hot wallets); and, for a subject the allowlist does not vet, any member that
+  vets: an entry may start lowercase, and an exchange has hot wallets); and, for a subject that no structured
+  organisation record backs (decision D6 below: an allowlisted name without one counts as unvetted here), any member that
   speaks of a person (a person word or pronoun: his, her, wife, trader, investor, victim ...; "<Name> said"; a
   person-shaped subject). These count as `publicOmitted.personRecord`. A record signal omits an allowlisted
   organisation's row too (its record refs of the person go).
-- **An allowlisted subject can still be a person (repair round 6, decision D1).** A person or a nickname can
-  share a short allowlist entry. So, for a subject the allowlist vets, a member's title or text makes the row a
+- **An allowlisted subject can still be a person (repair round 6, decision D1; since D6 the second layer).** A
+  person or a nickname can share a short allowlist entry. So, for a subject the allowlist vets, a member's title or text makes the row a
   person row when it ties a person signal TO THE SUBJECT ITSELF: "<subject>, a crypto trader" (or an investor,
   user, developer, founder, influencer, holder, victim ...); "<subject> said / told / wrote / posted ..." in a
   sentence with he, she, his or her; "<subject>'s seed phrase" (or wallet, keys, savings, account; not an
@@ -98,27 +99,62 @@ headline says. `radarlib/publish.py` builds it from the full file:
   the news lane: a story whose allowlisted actor a text ties to a person is omitted the same way. Such a row is
   omitted, counted under `publicOmitted.personRecord`, and every one of its refs stays out of `seenRecordRefs` (its
   subject may be the person). A row omitted for such a tie takes the same day's other rows of its lane with the
-  same canonical subject with it (two items that did not cluster), and a row that continues an omitted row of the
-  full history stays omitted (the history keeps the full file's `publicOmit`).
+  same allowlist entry as subject with it (two items that did not cluster; a record-backed sibling included), and a row
+  that continues an omitted row of the full history stays omitted (the history keeps the full file's `publicOmit`).
+  Since D6 this tie no longer decides a name: a phrasing it misses cannot publish a name without a structured
+  organisation record, and with one the name is the tracker's organisation, never a string from the text.
 - The pipeline marks such a row in the full file with `publicOmit: "personRisk" |
   "personRecord"` (any row above), so every reader of the full file knows it is never public and never a video. Also omitted: a
   story about a person and any `person-` held code (`personHeld`).
-- **Names (vetting, `radarlib/vet.py`): the allowlist only (repair round 3, P2).** A subject, actor or chain is
-  published only as the EXACT spelling of a reviewed allowlist entry: (0) shape: none of
+- **Names come only from a structured organisation record (decision D6, `radarlib/vet.py`).** In every lane
+  (crypto, AI, news) the public copy gives a row a subject name and a named id only when BOTH hold:
+  - (a) a member of the row is a record of a tracker on the closed list `vet.ORGANISATION_TRACKERS`, whose OWN
+    record name vets by the allowlist to the entry the row would publish, and whose OWN category field is on that
+    tracker's closed list of organisation categories (an empty or unknown category gives no evidence);
+  - (b) the D1 tie (`vet.tied_person_signal`) fires on no member.
+  Free text (titles, excerpts, facts, notes, carried texts) never gives a row its name, however it is phrased.
+  The closed lists, as data in `vet.py`:
+  - trackers: `defillama-hacks` only. SlowMist Hacked is not on the list: its records carry a name and an attack
+    method but no organisation category, and they can list an individual as the victim.
+  - DefiLlama categories (its record field `targetType`, values taken from the cached feed of 2026-11-28):
+    `DeFi Protocol`, `CEX`, `Chain`, `Liquidity Pool`, `NFTfi`, `Prediction Market`, `Gambling Platform`,
+    `Crypto Card`, `Web Infrastructure`, `Foundation`, `Mining Infrastructure`. Left out: `Wallet` (an individual's
+    wallet as often as a wallet company), `Token` (a token can be one person's), any other or empty value.
+  - the record's own name vets when it IS an allowlist entry (or alias), or that entry followed only by words of
+    the closed list `RECORD_NAME_SUFFIXES` ("Binance CEX", "Chainflip AMM", "Biswap V3"); each try passes rule 0.
+  ONE helper decides it for the run and for a re-projection: `vet.record_vetted` is (a), `vet.public_subject` is (a)
+  and (b). The run's ids and the full file's `subjectVetted` use (a) (`vet.vet_incident`); the public copy
+  recomputes (a) and (b) from the stored row and never trusts a stored vetting. The record's category is read from the
+  full file's `sources[].recordCategory` (written since D6); a file written before it is read from the "target:"
+  field of the record's excerpt head. A row without (a) takes the path of an unvetted subject: any person signal omits
+  and counts it, otherwise it is published by type with a neutral id. `subjectBasis` has one value,
+  `structuredRecord`; `publish --check` refuses any other, and refuses a published subject (or story actor) whose
+  public sources list no source of an organisation tracker. Rules 0 and 1 still apply to the name itself: (0) none of
   `( ) [ ] { } @ / \ # | :`, and equal to its own normalised form; (1) an entry of `scripts/news/allowlist.json`
-  `organisations`, `protocols`, `securityFirms` or `chains` (or an alias in their group, published as the
-  group's entry; `A and B` only when both vet). There is no other rule: the former rule 2 (a name vetted from
-  its DefiLlama record's shape) is removed, because three review rounds each found another record-name shape it
-  let through and a name in the public copy is worth no such risk. `subjectBasis` is `allowlist` only; a full
-  file written with a `record` basis is vetted again by rule 1 on re-projection. A name on a never-vet list
-  (`blocked`, `officials`, `show`, `terms`, `ambiguousNames`) never vets. A missing allowlist vets nothing.
-  An allowlist entry or alias that ends in an organisation word ("Zentrix Exchange") is tried on the longer
-  headline span before that word is cut, and is published only in its canonical spelling.
-  Anything else is withheld: a neutral id (`<date>-w<run date>-<n>`, stories
-  `g-<date>-<category>-w<run date>-<n>`), `subjectWithheld: true`, no name. Person risk always wins.
+  `organisations`, `protocols`, `securityFirms` or `chains` (or an alias in their group, published as the group's
+  entry; `A and B` only when every part has its own record). A name on a never-vet list (`blocked`, `officials`,
+  `show`, `terms`, `ambiguousNames`) never vets. A missing allowlist vets nothing. A news story's organisation keys
+  are published only as its own published actors. Anything else is withheld: a neutral id (`<date>-w<run date>-<n>`,
+  stories `g-<date>-<category>-w<run date>-<n>`), `subjectWithheld: true`, no name. Person risk always wins.
+  The record-name rule is applied to the record's OWN name only: a row whose subject reads "<entry> Labs" in the text
+  is not named by a record "<entry> Labs" (accepted over-caution, verify10), because the row's subject must vet by
+  rule 1 for the D1 sibling rule to reach it.
+- **Chains only from a tracker record's own field (repair round 10, P1).** The full file reads a row's `chains` from
+  its records and from article text (`classify.chains_in_text`, for clustering). The public copy publishes only the
+  chains that a record of a tracker on `vet.ORGANISATION_TRACKERS` lists in its own chain field (`vet.record_chains`:
+  the full file's `sources[].recordChains`, or for a file written before that field the "chains:" field of the
+  record's parser-built excerpt head). A row without such a record publishes `chains: []`, so a chain name that is a
+  person's nickname in an article never reaches the public copy. `publish --check` refuses public `chains` on a row
+  whose sources list no organisation tracker. (The 2026-11-24 copy lost one text-derived chain on a news-only row.)
+  Accepted consequences: a news-only row ("Trezor and Exodus" on 2026-11-24) is published by type; news-lane and
+  AI-lane rows have no structured organisation record and are never named in the public copy; the D1 tie is a
+  second layer, no longer the deciding rule. When a re-projection withholds a name a day published before D6, the
+  newly withheld rows are numbered after every other row, so the neutral ids that day already published keep their
+  numbers.
 - **How a name becomes public:** a person adds it to `scripts/news/allowlist.json` (one of the four keys) in a
   reviewed edit, then runs `python3 scripts/radar/radar.py publish --date <d>` for each day to re-project (and
-  `--check`), and commits the edit and the re-projected files together. No rule, run or record ever adds one.
+  `--check`), and commits the edit and the re-projected files together. The name then appears only on rows that a
+  structured organisation record of that entry backs. No rule, run or record ever adds one to the allowlist.
 - **Name-free refs.** `<source id>@<published UTC>` for an article, `<source id>@<record date>$<USD|na>` for a
   tracker record. Every cross-day comparison (history match, carried sources, corrections, novelty, seen
   records via `seenRecordRefs`, general-lane story match) uses refs, never a hash of text that contains a
@@ -150,10 +186,13 @@ headline says. `radarlib/publish.py` builds it from the full file:
   predicates; a carried source read from a public copy is rebuilt from it, and losses carry with
   `quote: null, textMissing: true`. A public carry never confirms what the full carry would not.
 
-The full file keeps today's format plus `ref`, `vote`, `subjectVetted`, `subjectCanonical`, `subjectBasis`,
-`publicOmit` on a row about a person (and `actorsVetted`/`actorsCanonical` per story); its redaction stays as
-the second layer. After an allowlist edit, `radar.py publish --date <d>` re-projects a day from its full file
-(every file is vetted by rules 0 and 1 only, and its person rows are found again from the stored rows).
+The full file keeps today's format plus `ref`, `vote`, `subjectVetted`, `subjectCanonical`, `subjectBasis`
+(decision D6: vetted only with a structured organisation record), `sources[].recordCategory` (the tracker's own
+category, the evidence of D6), `sources[].recordChains` (the tracker's own chain field, the only source of the public
+`chains`), `publicOmit` on a row about a person (and `actorsVetted`/`actorsCanonical` per story,
+D6 too); its redaction stays as the second layer. After an allowlist edit, `radar.py publish --date <d>` re-projects
+a day from its full file (every file is vetted again by D6, and its person rows are found again from the stored
+rows).
 
 ## Rules every output line follows
 
@@ -760,11 +799,12 @@ have to approve are listed, unfetched, in the build spec's proposal list.
 ## Known limits
 
 - **Public copy: what it loses and what it accepts (2026-11-29).**
-  - *Names:* only allowlist entries are ever published (repair round 3). Every other subject, a protocol the
-    owner would happily name included, is withheld until a person adds it to the allowlist (over-caution, by
-    design). A real protocol whose sources speak of a person (a trader's leaked key, a victim's wallet) and that
-    is not on the allowlist is omitted as a person row; adding it to the allowlist publishes it again unless a
-    record signal (an individual's wallet record joined to it) still marks it.
+  - *Names:* only allowlist entries are ever published (repair round 3), and since decision D6 only on a row that a
+    structured organisation record of that entry backs. Every other subject, a protocol the owner would happily name
+    included, is withheld (over-caution, by design): a news-only or AI-lane row, a news story, and an allowlisted
+    organisation whose only tracker record is SlowMist's or has a `Wallet`/`Token`/empty category are published by
+    type. A row without such a record whose sources speak of a person (a trader's leaked key, a victim's wallet, "a
+    user lost his funds") is omitted as a person row; adding its name to the allowlist does not change that.
   - *Person rows:* omitted, counted (`personRecord`), refs out of `seenRecordRefs`. A signal the radar does not
     know (a person named in a way no list or pattern catches) leaves the row withheld, not omitted: its exact
     refs are then public (see the next point). It never publishes the name.
@@ -781,10 +821,12 @@ have to approve are listed, unfetched, in the build spec's proposal list.
     (no match, a new id, no correction).
   - *News-only continuity:* a withheld news-only incident with no loss figure whose articles have left the
     feeds cannot be matched from public history: it gets a new neutral id, starts as new and yields no
-    correction. General-lane stories lose their topic keys on public history and match only by shared ref,
-    document or vetted organisation with the same category.
+    correction. General-lane stories lose their topic keys on public history and match only by shared ref or
+    document (since D6 no news story has a vetted organisation, so the public copy carries none to match by).
   - *`--check`:* `publish --check` and `validate_public` accept a subject or actor only as an exact allowlist
-    string with basis `allowlist`; a `record` basis fails.
+    string with basis `structuredRecord`, on a row or story whose public sources include an organisation tracker's
+    source; the old `allowlist` basis and a `record` basis fail. The record's own name and category are not in the
+    public copy, so `--check` cannot re-check D6(a) itself; the projection decides it from the full file.
   - Rows about a person are never a video: the daily never picks a row with person risk or a person's tracker
     record, and `--pick` refuses one (`select.ts` `aboutAPerson`, which reads the full file's `publicOmit`).
     A tracker record whose own text the redaction marked `[named person]` (a user's loss recorded under an

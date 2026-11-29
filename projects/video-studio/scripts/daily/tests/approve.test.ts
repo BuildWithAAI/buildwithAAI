@@ -73,6 +73,9 @@ describe('approve', () => {
 			assert.equal(existsSync(s.ep.episodeJson), false);
 			assert.equal(pub.episodeSha256, null);
 			assert.deepEqual(Object.keys(pub).sort(), ['approvedAt', 'decision', 'developing', 'episodeSha256', 'postApproval', 'schema', 'slug', 'storyboardSha256', 'versionHash']);
+			// D7(e): the local approval.json records the same hashes, so check-public can compare the two
+			assert.deepEqual(rec.publicFiles, {storyboardSha256: pub.storyboardSha256, episodeSha256: pub.episodeSha256});
+			assert.equal(rec.versionHash, pub.versionHash);
 			assert.deepEqual(rec.postApproval.map((p) => [p.id, p.mode, p.status]), [['announcer', 'local-draft', 'written'], ['threat-brief', 'local-draft', 'written']]);
 			const dir = s.ep.postApproval;
 			for (const f of ['announcer/x.txt', 'announcer/telegram.txt', 'announcer/youtube-community.txt', 'threat-brief/threat-brief.html', 'threat-brief/threat-brief.md', 'threat-brief/threat-brief.txt']) assert.ok(existsSync(join(dir, f)), f);

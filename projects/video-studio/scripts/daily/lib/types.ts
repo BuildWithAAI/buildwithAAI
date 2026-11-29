@@ -175,8 +175,8 @@ export type RadarIncident = {
 	 */
 	subjectVetted?: boolean;
 	subjectCanonical?: string | null;
-	/** How the subject vetted: an allowlist entry (the only basis since repair round 3). */
-	subjectBasis?: 'allowlist' | null;
+	/** How the subject vetted (D6): "structuredRecord", a structured organisation record of a closed tracker list (the only basis). */
+	subjectBasis?: 'structuredRecord' | null;
 	/** Read from a PUBLIC radar file: titles, excerpts, facts and links are not there. */
 	textMissing?: boolean;
 	/** crypto, ai or both (older radar files: crypto). */
@@ -416,7 +416,7 @@ export type DailyBrief = {
 		sourceKeys?: string[];
 		/** The canonical vetted subject (spec section 3), or null when the subject is withheld. */
 		subject?: string | null;
-		subjectBasis?: 'allowlist';
+		subjectBasis?: 'structuredRecord';
 	};
 	evergreenTopic: string | null;
 	evergreen: {topic: string; title: string; url: string | null; status: string} | null;
@@ -507,6 +507,8 @@ export type ApprovalRecord = {
 	reply: string;
 	versionHash: string; // sha256 of "storyboard:<sha>\nrender:<sha>\n"
 	versions: PacketSummary['versions'] & {packet: {path: string; sha256: string | null}};
+	/** The sha256 of the approved storyboard.json and episode.json, as approval.public.json records them (D7e). */
+	publicFiles?: {storyboardSha256: string; episodeSha256: string | null};
 	developing: boolean;
 	title: string;
 	upload: {method: 'manual: YouTube Studio'; automated: false; youtubeVideoId: string | null; recordedAt: string | null; note: string};

@@ -304,7 +304,7 @@ export const figuresComparison = (inc: RadarIncident, sourceIdFor: (feed: string
 	const said = list.map(([pub, v]) => `${pub} ${v[0].tracker ? 'lists' : 'reports'} ${v.map((x) => x.quote).join(' and ')}`);
 	const detail = `${said.join('; ')}${more > 0 ? `; ${more} more tier-A/B source${more === 1 ? ' states' : 's state'} a figure (all are in this brief's figures rule)` : ''}. We quote each figure with its source and never average them.`;
 	return {
-		opp: {...base, available: true, detail, method: 'Listed the loss figures each tier-A/B source states in its stored excerpt or title (the radar\'s reportedLosses), at most two per publisher and four publishers.', sourceIds: unique(list.flatMap(([, v]) => v.map((x) => x.id))), factIds: [], numbers: {sources: all.length}, why: `${all.length} tier-A/B sources state a figure.`},
+		opp: {...base, available: true, detail, method: 'Listed the loss figures each tier-A/B source states in its stored excerpt or title (the radar\'s reported losses), at most two per publisher and four publishers.', sourceIds: unique(list.flatMap(([, v]) => v.map((x) => x.id))), factIds: [], numbers: {sources: all.length}, why: `${all.length} tier-A/B sources state a figure.`},
 		sources: [],
 		facts: [],
 		entities: [],

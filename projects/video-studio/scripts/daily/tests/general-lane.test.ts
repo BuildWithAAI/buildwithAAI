@@ -59,10 +59,15 @@ describe('reading the general block', () => {
 		assert.equal(storyAsIncident({...story(), lane: 'crypto'}), null);
 	});
 	test('a subject is known only when the radar says so; otherwise the story is named by its type', () => {
+		// D6: a crypto-news story is never named (its actors come from article text, never from a structured organisation
+		// record), even when an old full file still says actorsVetted
 		const known = asInc(story());
 		const unknown = asInc(story({actorsKnown: false, actors: ['Zorblat']}));
 		const risky = asInc(story({personRisk: true}));
-		assert.equal(subjectKnown(known), true);
+		assert.equal(subjectKnown(known), false);
+		assert.deepEqual(known.general?.actors, []);
+		assert.equal(known.subjectCanonical, null);
+		assert.match(incidentName(known), /^regulation story, reported by /);
 		assert.equal(subjectKnown(unknown), false);
 		assert.equal(subjectKnown(risky), false);
 		assert.equal(unknown.protocol, '', 'a refused name is never carried');
@@ -135,13 +140,13 @@ describe('analyses for a crypto-news story', () => {
 			}
 			const hist = loadRadarHistory(dir, null, '2026-10-26', DATE);
 			assert.equal(hist.generalFiles.length, 8);
+			// D6: a crypto-news story has no named actor, so the same-actor pattern has nothing to look for
 			const p = generalPattern(inc, hist).opp;
-			assert.equal(p.available, true);
-			assert.deepEqual(p.numbers, {stories: 3, files: 8});
+			assert.equal(p.available, false);
+			assert.match(p.why, /no known actor/);
 			const t = stageTimeline(inc, hist).opp;
 			assert.deepEqual(t.numbers, {stages: 2, daysBetween: 5});
 			assert.equal(GENERAL_ANALYSIS_ACCEPTED, false);
-			assert.equal(p.strength, 'supporting');
 			assert.equal(t.strength, 'supporting');
 			assert.equal(generalPattern(inc, loadRadarHistory(dir, null, '2026-11-23', DATE)).opp.available, false);
 		} finally {
@@ -169,7 +174,9 @@ describe('prepare, the brief and the writer guide', () => {
 			assert.deepEqual(b.reportedLosses, []);
 			assert.equal(b.figures?.[0].role, 'fine');
 			assert.equal(b.figures?.[0].qualifier, 'agreed');
-			assert.deepEqual(b.incidents[0], {id: st.id, name: 'FixtureLend', status: 'confirmed', date: '2026-11-23', role: 'primary', lane: 'general', category: 'enforcement', stage: 'settled', stageLabel: 'settled (no finding)', stageClass: 'final', outcome: 'settled', actors: ['FixtureLend'], relatedIds: ['g-2026-11-23-fixturelend-enforcement-2']});
+			// D6: the story is named by its type, never by an actor read from article text
+			assert.deepEqual(b.incidents[0], {id: st.id, name: 'court or enforcement story, reported by Example Wire', status: 'confirmed', date: '2026-11-23', role: 'primary', lane: 'general', category: 'enforcement', stage: 'settled', stageLabel: 'settled (no finding)', stageClass: 'final', outcome: 'settled', nameKnown: false, relatedIds: ['g-2026-11-23-fixturelend-enforcement-2']});
+			assert.equal(b.incident.subject, null);
 			for (const rule of ['stage', 'legal-status', 'identification', 'figures-role', 'market', 'public-figures', 'promotion', 'time', 'related', 'source-form', 'figures', 'how-to']) assert.ok(b.mustNotSay.some((m) => m.rule === rule), rule);
 			assert.match(b.mustNotSay.find((m) => m.rule === 'figures-role')!.text, /word for word or with an honest "about"/);
 			assert.match(b.mustNotSay.find((m) => m.rule === 'identification')!.text, /combination of details/);

@@ -218,9 +218,18 @@ const SHAPE_BAD = /[()[\]{}@/\\#|:]/;
 
 /**
  * A published subject (P2): exactly an allowlist string, spelled as the allowlist spells it (or "A and B" / "A, B and
- * C" of them), after the rule 0 shape gate. Nothing else is ever public, and there is no other basis than
- * "allowlist": a name becomes public only by a person adding it to scripts/news/allowlist.json in a reviewed edit.
+ * C" of them), after the rule 0 shape gate. Nothing else is ever public: a name becomes public only by a person adding
+ * it to scripts/news/allowlist.json in a reviewed edit. D6: the string alone is not enough; the radar must also back it
+ * by a structured organisation record (SUBJECT_BASIS), and that is the only basis a public file carries.
  */
+/**
+ * D6: the only basis of a published subject. The radar (scripts/radar/radarlib/vet.py BASIS) writes it when a tracker on
+ * its closed list of organisation trackers has a record whose own name field vets to the allowlist entry and whose own
+ * category is on its closed list of organisation categories, and no member ties a person to the subject (D1). Any other
+ * value ("allowlist", "record", a misspelling, none) names nothing.
+ */
+export const SUBJECT_BASIS = 'structuredRecord' as const;
+
 export const subjectOk = (subject: unknown, allow: Set<string> = vetStrings()): boolean => {
 	if (typeof subject !== 'string' || !subject || SHAPE_BAD.test(subject)) return false;
 	if (allow.has(subject)) return true;
@@ -408,7 +417,7 @@ export type DailyBriefPublic = {
 	incident: {
 		id: string;
 		subject: string | null;
-		subjectBasis?: 'allowlist' | null;
+		subjectBasis?: typeof SUBJECT_BASIS | null;
 		subjectWithheld: boolean;
 		type: string;
 		lane: string;
@@ -473,9 +482,9 @@ export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<s
 	const reg = o.reg ?? loadRegistry();
 	const allow = o.allow ?? vetStrings();
 	const bi = brief.incident;
-	// a legacy brief (before vetting) has no subject: its name is published only when it EQUALS an allowlist entry (rule 1).
-	// P2: whatever the local brief records, a subject is published only as an exact allowlist string
-	const raw = typeof bi.subject === 'string' ? bi.subject : o.legacy && typeof bi.protocol === 'string' && allow.has(bi.protocol) ? bi.protocol : null;
+	// P2: whatever the local brief records, a subject is published only as an exact allowlist string; D6: and only with the
+	// structured-record basis the radar wrote for it. A legacy brief (before D6) carries no such basis and publishes no name.
+	const raw = typeof bi.subject === 'string' && bi.subjectBasis === SUBJECT_BASIS ? bi.subject : null;
 	const subject = raw && subjectOk(raw, allow) ? raw : null;
 	const g = bi.general;
 	const category = g?.category ?? null;
@@ -494,7 +503,7 @@ export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<s
 		incident: {
 			id,
 			subject,
-			...(subject ? {subjectBasis: 'allowlist' as const} : {}),
+			...(subject ? {subjectBasis: SUBJECT_BASIS} : {}),
 			subjectWithheld: !subject,
 			type: inVocab('type', bi.type) ? bi.type : 'other',
 			lane: V.lane.includes(bi.lane ?? 'crypto') ? (bi.lane ?? 'crypto') : 'crypto',
@@ -581,7 +590,7 @@ export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Se
 	if (onlyKeys(p, inc, ALLOWED.incident, 'incident')) {
 		if (inc.subject !== null) {
 			need(p, subjectOk(inc.subject, allow), 'incident.subject', 'not an exact allowlist string (a name is public only by a reviewed allowlist edit)');
-			need(p, inc.subjectBasis === 'allowlist', 'incident.subjectBasis', 'a published subject has the basis "allowlist" (there is no other)');
+			need(p, inc.subjectBasis === SUBJECT_BASIS, 'incident.subjectBasis', `a published subject has the basis "${SUBJECT_BASIS}" (D6: a structured organisation record; there is no other)`);
 			if (subjectOk(inc.subject, allow)) subject = inc.subject as string;
 		} else need(p, !('subjectBasis' in inc), 'incident.subjectBasis', 'only with a published subject');
 		need(p, inc.subjectWithheld === (subject === null), 'incident.subjectWithheld', 'must say whether the subject is withheld');

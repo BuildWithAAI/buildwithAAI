@@ -3,7 +3,8 @@
  * protocols), the radar's DefiLlama cache, and a fake command runner that records every call. Nothing here touches
  * the network, renders, synthesizes or uploads.
  */
-import {cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +12,7 @@ import type {Exec, ExecRequest, ExecResult} from '../lib/exec.ts';
 import type {RadarIncident} from '../lib/types.ts';
 import {quietTypelessWarning} from '../lib/quiet.ts';
 import {useStudioRoot, vetStrings} from '../lib/public-brief.ts';
+import {blobId, GATE_INPUTS} from '../lib/check-public.ts';
 
 // the news gate's splitter loads src/episode/markup.ts (no "type" in the studio package.json): hide that one warning
 quietTypelessWarning();
@@ -120,7 +122,7 @@ export const incident = (over: Partial<RadarIncident> & {id: string; protocol: s
 	subjectVetted: true,
 	subjectCanonical: over.protocol,
 	// the made-up names are allowlisted in a test root only (TEST_ORGANISATIONS): the only basis is the allowlist (P2)
-	subjectBasis: 'allowlist',
+	subjectBasis: 'structuredRecord',
 	...over,
 });
 
@@ -283,7 +285,7 @@ export const publicRadarFile = (incidents: Array<{id: string; subject?: string |
 	historyEligible: mode === 'live',
 	top: incidents.map((x) => ({
 		id: x.id,
-		...(x.subject ? {subject: x.subject, subjectBasis: 'allowlist', subjectWithheld: false} : {subjectWithheld: true}),
+		...(x.subject ? {subject: x.subject, subjectBasis: 'structuredRecord', subjectWithheld: false} : {subjectWithheld: true}),
 		lane: x.lane ?? 'crypto',
 		type: x.type ?? 'key-compromise',
 		status: x.status ?? 'confirmed',
@@ -423,4 +425,47 @@ export const goodStoryboard = (analysisDetail: string, analysisMethod = 'Counted
 			{id: 't3', text: 'Lock upgrade keys', expression: 'shocked', badger: false},
 		],
 	};
+};
+
+// ---- a real git repository for check-public --staged (D7: it reads the index and the object store, never a stub) ----
+
+const GIT_ID = {GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 't@example.com'};
+export const gitIn = (cwd: string, ...args: string[]): string => {
+	const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {cwd, encoding: 'utf8', env: {...process.env, ...GIT_ID}});
+	if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+	return r.stdout;
+};
+
+/**
+ * Makes `root` a fresh git repository whose HEAD holds every file on disk except `stage` and `leaveOut`, and stages
+ * `stage` (git add): the gate inputs on disk then equal HEAD, exactly those paths are staged, and `leaveOut` stays
+ * untracked.
+ */
+export const stagedRepo = (root: string, stage: string[], leaveOut: string[] = []): void => {
+	rmSync(join(root, '.git'), {recursive: true, force: true});
+	gitIn(root, 'init', '-q');
+	gitIn(root, 'add', '-A', '--', '.', ...[...stage, ...leaveOut].map((p) => `:(exclude)${p}`));
+	gitIn(root, 'commit', '-q', '--allow-empty', '-m', 'base');
+	if (stage.length) gitIn(root, 'add', '-f', '--', ...stage);
+};
+
+/**
+ * A fake "git ls-tree -r -z" of the gate inputs exactly as they are on disk under `root` (blob ids computed as git does),
+ * with `bad` paths given a wrong id: what a HEAD that differs from the disk in those paths would list.
+ */
+export const fakeHeadTree = (root: string, bad: string[] = []): string => {
+	const lines: string[] = [];
+	const visit = (rel: string) => {
+		let st;
+		try {
+			st = lstatSync(join(root, rel));
+		} catch {
+			return;
+		}
+		if (st.isDirectory()) for (const e of readdirSync(join(root, rel))) visit(`${rel}/${e}`);
+		else if (st.isSymbolicLink()) lines.push(`120000 blob ${blobId(Buffer.from(readlinkSync(join(root, rel))))}\t${rel}`);
+		else if (st.isFile()) lines.push(`100644 blob ${bad.includes(rel) ? '0'.repeat(40) : blobId(readFileSync(join(root, rel)))}\t${rel}`);
+	};
+	for (const g of GATE_INPUTS) visit(g);
+	return lines.map((l) => `${l}\0`).join('');
 };

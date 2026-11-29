@@ -14,7 +14,7 @@ import {isAiStory, isGeneralStory} from './types.ts';
 import type {BriefFigure} from './types.ts';
 import {slugNamesPerson, urlOrigin} from './persons.ts';
 import {citableLosses, incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf, TYPE_WORDS} from './radar.ts';
-import {publicFormOf} from './public-brief.ts';
+import {publicFormOf, SUBJECT_BASIS} from './public-brief.ts';
 import {DAILY_BRIEF_SCHEMA} from './types.ts';
 import {clip, lossFigureGroups, unique, usdExact} from './util.ts';
 
@@ -331,8 +331,8 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 			// subject is its canonical spelling (spec section 3), and only that string ever reaches the public brief
 			protocol: subjectKnown(inc) ? subjectOf(inc) : incidentName(inc),
 			subject: subjectKnown(inc) ? subjectOf(inc) : null,
-			// P2: the only basis is the allowlist (the radar no longer vets a name from a record); publicBrief checks the string
-			...(subjectKnown(inc) ? {subjectBasis: 'allowlist' as const} : {}),
+			// D6: the only basis is the radar's structured organisation record (subjectKnown requires it); publicBrief checks the string
+			...(subjectKnown(inc) ? {subjectBasis: SUBJECT_BASIS} : {}),
 			// every lane: what a later day matches the episode by (name-free refs; spec 5.2)
 			sourceKeys: sourceKeysOf(inc),
 			type: inc.type,

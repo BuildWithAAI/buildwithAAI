@@ -144,7 +144,8 @@ export type PersonReason =
 	| 'lowercase-name'
 	| 'unknown-word'
 	| 'named-cue'
-	| 'initial-name';
+	| 'initial-name'
+	| 'mixed-case';
 
 export type PersonHit = {text: string; start: number; end: number; reason: PersonReason; severity: 'error' | 'warning'};
 export type EntityRef = {text: string; start: number; end: number; kind: 'known' | 'org' | 'acronym' | 'unknown'; entry?: AllowEntry; sentenceStart: boolean};
@@ -441,6 +442,9 @@ export const publicOnlyPersons = (text: string, scan: NameScan, okToken: (raw: s
 	for (const e of scan.entities)
 		if (e.kind === 'org') out.push({text: e.text, start: e.start, end: e.end, reason: 'unknown-name', severity: 'error'});
 	const inKnown = (start: number, end: number) => scan.known.some((k) => start >= k.start && end <= k.end);
+	// D8: an allowlist match spelled exactly as the entry (findKnown itself ignores case), from the reviewed file only
+	const exactKnown = (start: number, end: number) =>
+		scan.known.some((k) => start >= k.start && end <= k.end && REVIEWED_CATEGORIES.has(k.entry.category) && stripPossessive(k.text).replace(/\s+/g, ' ') === k.entry.name);
 	const reported = (start: number, end: number) => scan.persons.some((p) => p.severity === 'error' && start >= p.start && end <= p.end);
 	const src = normalizePunct(text);
 	const toks = tokenize(src);
@@ -453,7 +457,16 @@ export const publicOnlyPersons = (text: string, scan: NameScan, okToken: (raw: s
 		// number ("#1", "$5"), a number with a unit ("$2.5m") or a tag the allowlist matches ("$<ticker>") passes
 		const sign = /^[$#]/.test(raw) ? 1 : 0;
 		raw = raw.slice(sign);
-		if (!/\p{L}/u.test(raw) || okToken(raw) || inKnown(t.start + sign, t.end)) continue;
+		if (!/\p{L}/u.test(raw)) continue;
+		// D8: a token with an inner capital (a lower-case letter right before an upper-case one, or before a hyphen or an
+		// apostrophe and then an upper-case one: "SilverFox", "Silver-Fox", "crypto-King"; with or without its # or $
+		// sign) is never split into parts: it passes only spelled exactly as a reviewed allowlist entry (case-sensitive)
+		// or as a term of the reviewed list scripts/news/mixed-case.json
+		if (INNER_CAPITAL.test(raw)) {
+			if (!exactKnown(t.start + sign, t.end) && !mixedCaseTerms().has(raw)) out.push({text: t.text, start: t.start, end: t.end, reason: 'mixed-case', severity: 'error'});
+			continue;
+		}
+		if (okToken(raw) || inKnown(t.start + sign, t.end)) continue;
 		if (/[\d._]/u.test(raw)) {
 			if (!NOT_A_HANDLE.some((re) => re.test(raw))) out.push({text: t.text, start: t.start, end: t.end, reason: 'handle', severity: 'error'});
 			continue;
@@ -469,9 +482,15 @@ export const publicOnlyPersons = (text: string, scan: NameScan, okToken: (raw: s
 		// default-deny (P1): a word of any case, sentence-first ones included, passes only as an allowlist match, a
 		// registered outlet, a number, unit or version (NOT_A_HANDLE) or a word of the closed vocabulary (words.txt)
 		// a capitalised word mid-sentence that the allowlist did not match is refused by the scan already
-		// (unknown-name); here every part of every word (hyphen, apostrophe and camelCase parts) must be a word
+		// (unknown-name); here every part of every word (hyphen and apostrophe parts; a camelCase token never reaches this point, D8) must be a word
 		const bare = raw.replace(/(?:n['’]t|['’](?:ve|re|ll|d|m))$/i, '');
-		for (const part of bare.split(/[-'’]|(?<=\p{Ll})(?=\p{Lu})/u)) {
+		// a capital letter and an apostrophe before a word ("O'<word>", "D'<word>") is a surname's prefix, not a word:
+		// the one-letter part is never skipped there (the allowlist, matched above, is the only way such a token passes)
+		if (/^\p{Lu}['’]\p{L}/u.test(bare)) {
+			out.push({text: t.text, start: t.start, end: t.end, reason: 'unknown-word', severity: 'error'});
+			continue;
+		}
+		for (const part of bare.split(/[-'’]/u)) {
 			if (!/\p{L}/u.test(part) || part.length < 2) continue;
 			const w = part.toLowerCase();
 			if (COMMON.has(w) || MONTHS.has(w) || inVocabulary(w)) continue;
@@ -497,6 +516,32 @@ export const initialNames = (text: string, scan: NameScan): PersonHit[] => {
 		out.push({text: m[0], start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, reason: 'initial-name', severity: 'error'});
 	}
 	return out;
+};
+
+/**
+ * D8: the allowlist categories an exact mixed-case match may come from (the reviewed scripts/news/allowlist.json):
+ * never "blocked" (an individual's handle) and never a name the brief adds for the day (incident, source, entity).
+ */
+const REVIEWED_CATEGORIES: ReadonlySet<string> = new Set(['show', 'publisher', 'securityFirm', 'organisation', 'protocol', 'chain', 'agency', 'place', 'term', 'group', 'official']);
+
+/**
+ * D8: the short reviewed list of mixed-case terms that are not names (scripts/news/mixed-case.json, a gate input that
+ * only the owner edits). A token with an inner capital passes only as one of these, exactly, or as an exact allowlist
+ * entry. Unreadable: no term passes (fail closed).
+ */
+export const MIXED_CASE_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'mixed-case.json');
+let MIXED: Set<string> | null = null;
+/** D8: an inner capital (after a lower-case letter, directly or across one hyphen or apostrophe). */
+export const INNER_CAPITAL = /\p{Ll}[-'’]?\p{Lu}/u;
+export const mixedCaseTerms = (): ReadonlySet<string> => {
+	if (MIXED) return MIXED;
+	try {
+		const d = JSON.parse(readFileSync(MIXED_CASE_FILE, 'utf8')) as {terms?: unknown};
+		MIXED = new Set(Array.isArray(d.terms) ? d.terms.filter((x): x is string => typeof x === 'string' && INNER_CAPITAL.test(x)) : []);
+	} catch {
+		MIXED = new Set();
+	}
+	return MIXED;
 };
 
 /** The words before a token that make it a name or a handle (repair round 5). */
@@ -642,6 +687,8 @@ export const personMessage = (p: PersonHit): string => {
 			return `"${p.text}" follows a naming cue ("named", "known as", "alias", "username" ...), so it reads as a person's name or handle`;
 		case 'initial-name':
 			return `"${p.text}" is an initial and a name`;
+		case 'mixed-case':
+			return `"${p.text}" has a capital letter inside the word (the shape of a handle or a nickname: "SilverFox", "#CryptoKid"), and it is not spelled exactly as a reviewed allowlist entry or a term of scripts/news/mixed-case.json`;
 	}
 };
 
@@ -662,6 +709,7 @@ export const personFix = (p: PersonHit): string => {
 		case 'unknown-word':
 		case 'unknown-word-headline':
 		case 'speaker-name':
+		case 'mixed-case':
 			return `${NOT_ON_ALLOWLIST} If it is a person, remove it and describe the role.`;
 		default:
 			return 'Replace the name with the role ("the exchange\'s CEO", "a developer"). An official is named only when already on the reviewed allowlist ("officials"); only the owner adds names to scripts/news/allowlist.json, in a reviewed edit.';

@@ -26,7 +26,8 @@ import unittest
 from radarlib import publish, vet
 
 from .test_public_copy_r4 import CD, item, rows_of
-from .test_public_copy_r6 import ALLOW6, R1, R2, _AllowlistPatched, member, stored
+from .test_public_copy_r3 import rec
+from .test_public_copy_r6 import ALLOW6, R1, R2, _AllowlistPatched, member, org_member, stored, with_org
 from .test_public_copy_r7 import BUSINESS, POLICY, NewsLane, news_item
 
 # (subject, text): verify8's N-shapes and the code verifier's shapes, each a person row
@@ -111,8 +112,9 @@ class TheVariantsOfD1sForms(unittest.TestCase):
         for label, (subject, text) in UNTIED8.items():
             with self.subTest(case=label):
                 self.assertFalse(vet.tied_person_signal([text], subject, ALLOW6))
-                self.assertIsNone(vet.person_row({"protocol": subject}, [member(f"{subject} drained", text)], ALLOW6))
-                self.assertIsNone(publish.stored_person_row(stored(subject, f"{subject} drained", text), ALLOW6))
+                self.assertIsNone(vet.person_row({"protocol": subject}, [org_member(subject), member(f"{subject} drained", text)],
+                                                 ALLOW6))
+                self.assertIsNone(publish.stored_person_row(with_org(stored(subject, f"{subject} drained", text)), ALLOW6))
 
     def test_a_placeholder_is_the_subject_in_the_one_helper(self):
         text = "[named person] has lost $2 million from his wallet."
@@ -146,8 +148,9 @@ class EndToEnd(_AllowlistPatched):
         for label, excerpt in (("its-staff", "Zentrix said its staff told him the bug was fixed."),
                                ("a-user", "A Zentrix user said he lost his funds.")):
             with self.subTest(case=label):
-                _full, public, _text = self.run_radar(R1, name=label, feeds={"coindesk": [item(
-                    "Zentrix exploited for $5 million", CD + label, excerpt)]})
+                # D6: Zentrix's own structured organisation record backs the name
+                _full, public, _text = self.run_radar(R1, name=label, records=[rec("Zentrix", "The exchange paused withdrawals.", target="CEX")],
+                                                      feeds={"coindesk": [item("Zentrix exploited for $5 million", CD + label, excerpt)]})
                 self.assertEqual([r.get("subject") for r in rows_of(public)], ["Zentrix"])
 
 

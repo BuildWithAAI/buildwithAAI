@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {describe, test} from 'node:test';
+import {after, describe, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {factDeveloping, normalizeBrief} from '../lib/brief.ts';
 import {addCorrection, emptyCorrections, pinnedCommentText, todayIn, validateCorrections} from '../lib/corrections.ts';
@@ -12,7 +12,16 @@ import type {Correction} from '../lib/types.ts';
 
 const NEWS = join(fileURLToPath(import.meta.url), '..', '..');
 const FIX = join(NEWS, 'fixtures', 'zoora-security');
-const tmp = () => mkdtempSync(join(tmpdir(), 'news-gate-'));
+// every temp folder a test makes is removed when the file's tests end (verify10: they filled the runner's /tmp)
+const made: string[] = [];
+const tmp = () => {
+	const d = mkdtempSync(join(tmpdir(), 'news-gate-'));
+	made.push(d);
+	return d;
+};
+after(() => {
+	for (const d of made.splice(0)) rmSync(d, {recursive: true, force: true});
+});
 
 describe('brief.json reader', () => {
 	test('the task shape {id, text, sourceIds[], excerpts[]} with string excerpts', () => {

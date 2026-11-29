@@ -3,8 +3,9 @@
 The full file (titles, excerpts, quotes, links, the redaction as a second layer) stays on the machine. The public file
 holds only fields listed in FIELDS, each checked by a validator: ids, dates, statuses, types, stages, categories,
 lanes, tiers, outlet ids and the sources.json publisher names, amounts with their source id, counts, scores, closed
-vocabularies and name-free refs. A subject or actor name appears only when it is on the reviewed allowlist (vet.py,
-rule 1; there is no other rule) and only as the allowlist's own spelling. Rows about a person are not in it at all,
+vocabularies and name-free refs. A subject or actor name appears only under decision D6 (vet.public_subject): it is
+on the reviewed allowlist AND a structured organisation record of that entry backs the row AND no member ties a person
+to it; only as the allowlist's own spelling. Free text never names a row. Rows about a person are not in it at all,
 only counted (counts.publicOmitted), and their refs are not in seenRecordRefs.
 
 A key that is not in FIELDS is never copied: the projection below builds every public value by name through _put,
@@ -216,6 +217,7 @@ _INCIDENT_DROPPED = {
     "sources[].redacted.*": _UNUSED, "sources[].textWithheld": _TEXT, "sources[].unverified": _UNUSED,
     "sources[].unverifiedReason": _TEXT, "sources[].textMissing": _UNUSED, "sources[].listedNote": _TEXT,
     "sources[].trackerUrl": _LINK, "sources[].listedUtc": _UNUSED, "sources[].retraction": _UNUSED,
+    "sources[].recordCategory": _DERIVED, "sources[].recordChains[]": _DERIVED,
 }
 _LISTED_DROPPED = {
     "publicOmit": _PERSON, "title": _TEXT, "protocol": _DERIVED, "subjectVetted": _DERIVED, "subjectCanonical": _DERIVED,
@@ -433,9 +435,6 @@ def _person_record_row(row):
     return False
 
 
-_TARGET_IN_EXCERPT = re.compile(r"(?:^|·)\s*target: ([^·]+)")
-
-
 def _stored_record_signal(s, allowlist):
     """vet.record_person_signal read from a stored tracker entry (its title "<tracker>: <name> (<date>)" and its
     excerpt "... · target: <type> · ..."): an individual's target type, a handle- or ENS-shaped name, or "<name>'s
@@ -444,7 +443,7 @@ def _stored_record_signal(s, allowlist):
     match = _RECORD_TITLE.match(str(s.get("title") or ""))
     name = match.group(1).strip() if match else None
     text = " ".join(str(s.get(k)) for k in ("excerpt", "lead", "qualifier") if isinstance(s.get(k), str))
-    target = _TARGET_IN_EXCERPT.search(text)
+    target = vet.TARGET_IN_EXCERPT.search(text)
     if target and vet.PERSON_TARGET.search(target.group(1)):
         return True
     if name and vet.vet_name(name, allowlist):
@@ -470,17 +469,17 @@ def stored_person_row(row, allowlist=None):
         return "personRecord"
     raw = row.get("protocol")
     if raw and vet.vet_name(raw, allowlist):
-        # an allowlisted subject: generic person words in its coverage do not count, a signal tied to it does (D1)
-        return "personRecord" if _stored_tied(row, allowlist) else None
+        if _stored_tied(row, allowlist):
+            return "personRecord"                                  # D1, the second layer of D6
+        if vet.record_vetted(raw, vet.records(row), allowlist):
+            # a record-backed organisation (D6(a)): generic person words in its coverage do not count
+            return None
     if _sources_speak_of_person(row, raw if raw and raw != "Unknown subject" else ""):
         return "personRecord"
     return None
 
 
-def _stored_texts(row):
-    """Every stored text of a row's sources, one by one (vet.member_texts read from a full file)."""
-    return [s.get(k) for s in row.get("sources") or () if isinstance(s, dict)
-            for k in ("title", "excerpt", "lead", "quote", "qualifier") if isinstance(s.get(k), str)]
+_stored_texts = vet.stored_texts
 
 
 def _stored_tied(row, allowlist):
@@ -501,24 +500,37 @@ def _story_tied(story, allowlist):
     return any(_stored_tied({"protocol": a, "sources": [{"title": t} for t in texts]}, allowlist) for a in actors)
 
 
-def tie_key(row):
-    """(lane, canonical subject, date) of a row: the rows omit_tied_siblings takes together."""
-    return (row.get("lane") or "crypto", row.get("subjectCanonical"), row.get("dateUtc") or row.get("firstSeenUtc"))
+def tie_key(row, allowlist=None):
+    """(lane, allowlist spelling of the subject, date) of a row: the rows omit_tied_siblings takes together. The
+    allowlist spelling, not the D6 vetting: a news-only row tied to a person takes a record-backed sibling with it."""
+    return (row.get("lane") or "crypto", vet.vet_name(row.get("protocol"), allowlist),
+            row.get("dateUtc") or row.get("firstSeenUtc"))
 
 
 def tied_keys(rows, allowlist=None):
     """tie_key of every row whose allowlisted subject a stored text ties to a person (decision D1)."""
-    return {tie_key(r) for r in rows if isinstance(r, dict) and r.get("subjectVetted") and r.get("subjectCanonical")
+    return {tie_key(r, allowlist) for r in rows if isinstance(r, dict)
             and vet.vet_name(r.get("protocol"), allowlist) and _stored_tied(r, allowlist)}
 
 
-def omit_tied_siblings(rows, keys):
+def omit_tied_siblings(rows, keys, allowlist=None):
     """Repair round 7: a row omitted for a person signal tied to its allowlisted subject takes the same day's other rows
     of its lane with the same canonical subject with it (two items about one event that did not cluster: the
     neutral one would publish the nickname). Marked publicOmit "personRecord"; a narrowing, no new text rule."""
     for row in rows:
-        if isinstance(row, dict) and not row.get("publicOmit") and row.get("subjectVetted") and tie_key(row) in keys:
+        if isinstance(row, dict) and not row.get("publicOmit") and vet.vet_name(row.get("protocol"), allowlist) \
+                and tie_key(row, allowlist) in keys:
             row["publicOmit"] = "personRecord"
+
+
+def _named_before_d6(stored_id, names, ctx, category=None):
+    """The stored id is the slug of allowlisted names (the id form a row or story had before decision D6)."""
+    names = [vet.vet_name(n, ctx.allowlist) for n in names or () if isinstance(n, str)]
+    if not names or not all(names) or not isinstance(stored_id, str):
+        return False
+    if category is None:
+        return not NEUTRAL_INCIDENT_RE.match(stored_id) and _incident_id_ok(stored_id, " and ".join(names))
+    return not NEUTRAL_STORY_RE.match(stored_id) and _story_id_ok(stored_id, names, category)
 
 
 def _run_stamp(doc):
@@ -553,7 +565,7 @@ def _story_id_ok(sid, actors, category):
     return bool(slug and re.fullmatch(rf"g-\d{{4}}-\d{{2}}-\d{{2}}-{re.escape(slug)}(?:-\d+)?", sid))
 
 
-_RECORD_TITLE = re.compile(r"^(?:DefiLlama hacks|SlowMist Hacked): (.*) \(\d{4}-\d{2}-\d{2}\)$")
+_RECORD_TITLE = vet.RECORD_TITLE
 
 
 def _record_names_ok(row):
@@ -585,18 +597,17 @@ def _sources_speak_of_person(row, subject):
 
 
 def _vetted_subject(row, ctx, legacy_ok=True):
-    """(canonical subject, "allowlist") or (None, None): the pipeline's vetting re-checked, or rules 0 and 1 on a legacy
-    row; a stored "record" basis (rule 2, removed) is vetted again by rule 1. Every tracker record of the row must pass
-    rule 0 under its own name (_record_names_ok)."""
+    """(canonical subject, vet.BASIS) or (None, None): decision D6 recomputed from the stored row by the one helper
+    (vet.public_subject: a structured organisation record backs the allowlisted subject, and no stored text ties a
+    person to it). A stored vetting is never trusted. Every tracker record of the row must pass rule 0 under its own
+    name (_record_names_ok); a listed lead whose words were withheld and that carries no vetting names nothing."""
     if not _record_names_ok(row):
         return None, None
-    if "subjectVetted" in row or legacy_ok:
-        result = vet.legacy_vet(row, ctx.allowlist)
-    else:
+    if "subjectVetted" not in row and not legacy_ok:
         return None, None
-    subject, basis = result.get("subjectCanonical"), result.get("subjectBasis")
-    if result.get("subjectVetted") and vet.subject_ok(subject, basis, ctx.allowlist):
-        return subject, basis
+    subject = vet.public_subject(row, (), ctx.allowlist)
+    if subject and vet.subject_ok(subject, vet.BASIS, ctx.allowlist):
+        return subject, vet.BASIS
     return None, None
 
 
@@ -687,7 +698,9 @@ def _incident(inc, pattern, new_id, subject, basis, allow_chains, ctx):
     for key in ("mechanismKnown", "userSide", "subjectKnown"):
         if key in inc:
             _put(out, pattern, key, bool(inc[key]), ctx)
-    _put_list(out, pattern, "chains", [c for c in inc.get("chains") or () if c in allow_chains], ctx)
+    # P1: only the chains a tracker on vet.ORGANISATION_TRACKERS lists in its own record field; the chains the full file
+    # read from an article's text stay there (clustering), so a row with no such record publishes chains []
+    _put_list(out, pattern, "chains", [c for c in vet.record_chains(vet.records(inc)) if c in allow_chains], ctx)
     note = inc.get("mechanismNote")
     if isinstance(note, dict) and note.get("sourceId"):
         _put(out, pattern, "mechanismBy", note["sourceId"], ctx)
@@ -805,8 +818,9 @@ def _story(story, pattern, new_id, actors, incident_ids, ctx):
         _put_list(out, pattern, "jurisdictions", story.get("jurisdictions"), ctx)
         keys = story.get("keys") or {}
         out["keys"] = {}
-        _put_list(out["keys"], f"{pattern}.keys", "orgs", [vet.vet_name(o, ctx.allowlist) for o in keys.get("orgs") or ()
-                                                          if isinstance(o, str)], ctx)
+        # only the story's own published actors (D6: an organisation named in its text is never public by itself)
+        _put_list(out["keys"], f"{pattern}.keys", "orgs", [o for o in (vet.vet_name(o, ctx.allowlist) for o in keys.get("orgs") or ()
+                                                                       if isinstance(o, str)) if o in actors], ctx)
         _put_list(out["keys"], f"{pattern}.keys", "authorities", keys.get("authorities"), ctx)
         figures = []
         for f in story.get("figures") or ():
@@ -854,11 +868,11 @@ def public_doc(full, sources_cfg, allowlist=None, omit_ids=()):
     listed_rows = [e for e in full.get("listedOnly") or () if isinstance(e, dict)]
     taken = [inc.get("id") for _, inc in all_rows]
     next_n = _neutral_counter(taken, rf"^(?:\d{{4}}-\d{{2}}-\d{{2}}|undated)-w{stamp}-(\d+)(?:-\d+)?$")
-    omitted_rows = []
+    omitted_rows, kept_rows = [], []
     tied = tied_keys([inc for _, inc in all_rows], ctx.allowlist)
     for group, inc in all_rows:
         why = "personRisk" if inc.get("personRisk") else omit_ids.get(inc.get("id")) or stored_person_row(inc, ctx.allowlist)
-        if not why and inc.get("subjectVetted") and tie_key(inc) in tied:
+        if not why and vet.vet_name(inc.get("protocol"), ctx.allowlist) and tie_key(inc, ctx.allowlist) in tied:
             why = "personRecord"    # a sibling of a row omitted for a D1 tie (omit_tied_siblings, repair round 7)
         if why:
             omitted[why] += 1
@@ -867,8 +881,16 @@ def public_doc(full, sources_cfg, allowlist=None, omit_ids=()):
         subject, basis = _vetted_subject(inc, ctx)
         new_id = inc.get("id")
         if not _incident_id_ok(new_id, subject) or NEUTRAL_LISTED_RE.match(str(new_id)):
+            new_id = None
+        kept_rows.append([group, inc, new_id, subject, basis])
+    # a full file written before decision D6 holds rows whose id is the slug of an allowlisted subject that no record
+    # backs: they get their neutral numbers after every other row, so a neutral id this day already published keeps its
+    # number (the order of the rows is unchanged)
+    for row in sorted(kept_rows, key=lambda r: _named_before_d6(r[1].get("id"), [r[1].get("protocol")], ctx)):
+        if row[2] is None:
             next_n += 1
-            new_id = f"{inc.get('dateUtc') or inc.get('firstSeenUtc') or 'undated'}-w{stamp}-{next_n}"
+            row[2] = f"{row[1].get('dateUtc') or row[1].get('firstSeenUtc') or 'undated'}-w{stamp}-{next_n}"
+    for group, inc, new_id, subject, basis in kept_rows:
         incident_ids[inc.get("id")] = new_id
         groups[group].append(_incident(inc, f"{group}[]", new_id, subject, basis, allow_chains, ctx))
     out["top"], out["alsoSeen"] = groups["top"], groups["alsoSeen"]
@@ -976,8 +998,10 @@ def _seen_refs(full, omitted_rows=(), allowlist=None):
     omitted_refs = set()
     for row in omitted_rows:
         sources, losses = history_mod._with_refs(row)
-        if row.get("protocol") and vet.vet_name(row["protocol"], allowlist) and not _stored_tied(row, allowlist):
-            # an organisation's row: only its person's records (an old organisation incident never looks new again)
+        if row.get("protocol") and vet.record_vetted(row["protocol"], vet.records(row), allowlist) \
+                and not _stored_tied(row, allowlist):
+            # a record-backed organisation's row (D6(a)): only its person's records (an old organisation incident never
+            # looks new again); any other omitted row loses every ref (vet.subject_may_be_person in the run)
             sources = [s for s in sources if _person_record_row({"sources": [s]})
                        or ((s.get("kind") == "structured" or s.get("tracker")) and _stored_record_signal(s, allowlist))]
             losses = []
@@ -1062,20 +1086,23 @@ def _general(block, full, ctx, incident_ids, omitted, stamp):
             # decision D1 on the news lane (repair round 7): an allowlisted actor a stored text ties to a person
             omitted[story.get("publicOmit") if story.get("publicOmit") in OMITTED_KEYS else "personRecord"] += 1
             continue
-        if "actorsVetted" in story:
-            ok = bool(story.get("actorsVetted")) and not story.get("personRisk")
-            actors = list(story.get("actorsCanonical") or []) if ok else []
-        else:
-            ok, actors = vet.vet_actors([a for a in story.get("actors") or () if isinstance(a, str)],
-                                        bool(story.get("personRisk")), ctx.allowlist)
+        # decision D6, recomputed from the stored story (a stored actorsVetted is never trusted): every actor needs a
+        # structured organisation record among the story's own sources; the news lane's stories have none
+        ok, actors = vet.vet_actors([a for a in story.get("actors") or () if isinstance(a, str)],
+                                    bool(story.get("personRisk")), ctx.allowlist, vet.records(story))
         if not ok or not all(vet.is_allowlist_string(a, ctx.allowlist) for a in actors):
             actors = []
         new_id = story.get("id")
         if not _story_id_ok(new_id, actors, story.get("category")):
+            new_id = None
+        kept.append([group, story, new_id, actors])
+    # as for incidents: a story named before D6 is numbered after every other one (published numbers stay)
+    for row in sorted(kept, key=lambda r: _named_before_d6(r[1].get("id"), r[1].get("actors"), ctx, r[1].get("category"))):
+        if row[2] is None:
             next_n += 1
-            new_id = f"g-{story.get('dateUtc')}-{story.get('category')}-w{stamp}-{next_n}"
+            row[2] = f"g-{row[1].get('dateUtc')}-{row[1].get('category')}-w{stamp}-{next_n}"
+    for group, story, new_id, actors in kept:
         story_ids[story.get("id")] = new_id
-        kept.append((group, story, new_id, actors))
     out["stories"], out["singles"] = [], []
     for group, story, new_id, actors in kept:
         row = _story(dict(story, relatedIds=[story_ids[i] for i in story.get("relatedIds") or () if i in story_ids]),
@@ -1163,6 +1190,13 @@ def validate_public(doc, sources_cfg=None, allowlist=None):
     return list(dict.fromkeys(problems))
 
 
+def _has_organisation_tracker(row):
+    """The public row lists a source of a tracker on vet.ORGANISATION_TRACKERS (the backstop of D6: the field-level
+    evidence itself, the record's name and category, stays in the full file)."""
+    return any(isinstance(s, dict) and s.get("id") in vet.ORGANISATION_TRACKERS and s.get("kind", "structured") == "structured"
+               for s in row.get("sources") or ())
+
+
 def _cross_check(doc):
     problems = []
     incidents = [(f"{g}[]", i) for g in ("top", "alsoSeen", "listedOnly") for i in doc.get(g) or () if isinstance(i, dict)]
@@ -1179,6 +1213,10 @@ def _cross_check(doc):
             problems.append(f"{pattern}.id: neither a neutral id nor the slug of its own published subject")
         if inc.get("incidentRefs") and subject is None:
             problems.append(f"{pattern}.incidentRefs: only with a published subject")
+        if subject is not None and not _has_organisation_tracker(inc):
+            problems.append(f"{pattern}.subject: no structured organisation record among its sources (D6)")
+        if inc.get("chains") and not _has_organisation_tracker(inc):
+            problems.append(f"{pattern}.chains: no structured organisation record among its sources (P1)")
     known = set(ids)
     for lane, refs in (doc.get("laneTop") or {}).items():
         for ref in refs or ():
@@ -1197,6 +1235,8 @@ def _cross_check(doc):
             actors = s.get("actors") or []
             if s.get("actorsWithheld") is not (not actors):
                 problems.append(f"{pattern}.actorsWithheld: must say whether the actors are published")
+            if actors and not _has_organisation_tracker(s):
+                problems.append(f"{pattern}.actors: no structured organisation record among its sources (D6)")
             if s.get("actorsWithheld") and any(k in s for k in ("jurisdictions", "keys", "figures")):
                 problems.append(f"{pattern}: names or figures of a story whose actors are withheld")
             if not _story_id_ok(s.get("id"), actors, s.get("category")):
@@ -1284,7 +1324,7 @@ def mark_omitted(doc, allowlist=None):
                 marked += 1
     rows = [r for g in ("top", "alsoSeen") for r in doc.get(g) or () if isinstance(r, dict)]
     before = sum(1 for r in rows if r.get("publicOmit"))
-    omit_tied_siblings(rows, tied_keys(rows, allowlist))
+    omit_tied_siblings(rows, tied_keys(rows, allowlist), allowlist)
     return marked + sum(1 for r in rows if r.get("publicOmit")) - before
 
 

@@ -76,7 +76,7 @@ class EachBackstopRuleAlone(unittest.TestCase):
     def test_a_subject_off_the_allowlist_on_a_row_whose_id_is_its_slug(self):
         def plant(d):
             row = d["top"][0]
-            row.update(id="2026-11-26-quorrin-vexley", subject="Quorrin Vexley", subjectBasis="allowlist",
+            row.update(id="2026-11-26-quorrin-vexley", subject="Quorrin Vexley", subjectBasis=vet.BASIS,
                        subjectWithheld=False)
             d["laneTop"] = {k: [] for k in d.get("laneTop") or {}}
             d["corrections"] = []
@@ -145,9 +145,13 @@ class RedactedRecordTextIsAPersonRecord(Radar):
                                                     "title": "SlowMist Hacked: Vaultora (2026-11-25)",
                                                     "excerpt": "Vaultora user [named person] lost funds."}]}
         self.assertEqual(publish.stored_person_row(row), "personRecord")
-        news_only = {"protocol": "Vaultora", "sources": [{"id": "coindesk", "kind": "news",
-                                                          "excerpt": "Vaultora said [named person] left."}]}
-        self.assertIsNone(publish.stored_person_row(news_only), "only a tracker record's own text counts")
+        org = {"id": "defillama-hacks", "kind": "structured", "tracker": True, "recordCategory": "DeFi Protocol",
+               "title": "DefiLlama hacks: Vaultora (2026-11-25)", "excerpt": "Vaultora · 2026-11-25 · loss not stated"}
+        news = {"id": "coindesk", "kind": "news", "excerpt": "Vaultora said [named person] left."}
+        backed = {"protocol": "Vaultora", "sources": [org, news]}
+        self.assertIsNone(publish.stored_person_row(backed), "only a tracker record's own text counts")
+        # D6: without the organisation record the subject is an unvetted one: the placeholder omits the row
+        self.assertEqual(publish.stored_person_row({"protocol": "Vaultora", "sources": [news]}), "personRecord")
 
     def test_the_member_form(self):
         m = types.SimpleNamespace(kind="structured", record={"name": "Vaultora", "targetType": "DeFi Protocol"},

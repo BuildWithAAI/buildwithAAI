@@ -1,0 +1,4 @@
+{
+	"about": "Decision D8: in public mode a token with a capital inside the word (camelCase, PascalCase, with or without # or $) is never split into vocabulary parts; it passes only spelled exactly as an entry of allowlist.json or as one of these terms. Reviewed terms that are not names, kept to what the committed public storyboards and the test fixtures need. Only the owner edits this file, in a reviewed commit.",
+	"terms": ["analysisOpportunities"]
+}

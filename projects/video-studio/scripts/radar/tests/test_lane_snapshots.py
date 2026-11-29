@@ -22,21 +22,32 @@ SECURITY_KEYS = ("top", "alsoSeen", "laneTop", "unclustered", "listedOnly", "own
                  "seenRecordKeys", "warnings", "rules", "window", "scoring", "history", "schema", "mode")
 # keys the public-copy change (spec 2.3, 3, 4.2) added to the full file; the pinned documents are compared without them
 NEW_KEYS = ("ref", "vote", "subjectVetted", "subjectCanonical", "subjectBasis", "actorsVetted", "actorsCanonical",
-            "independent", "seenRecordRefs", "publicOmit")
-# ids the public copy changed (spec 2.5): old name-bearing id -> (new neutral id, why the name is withheld). Every other
-# subject vetted by the news gate's allowlist keeps its id. Repair round 3 removed the DefiLlama record rule (P2: the
-# allowlist is the only rule) and omits rows a person signal marks (P4), numbered after every published row.
+            "independent", "seenRecordRefs", "publicOmit", "recordCategory", "recordChains")
+# ids the public copy changed (spec 2.5): old name-bearing id -> (new neutral id, why the name is withheld). Repair round
+# 3 removed the DefiLlama record rule (P2) and omits rows a person signal marks (P4), numbered after every published row.
+# Decision D6 (names only from a structured organisation record): an allowlisted subject without one is withheld too,
+# so the neutral numbers (rank order) are the ones below. Binance and Chainflip keep their names (DefiLlama CEX and DeFi
+# Protocol records of their own).
 CHANGED_IDS = {
-    "2026-11-16-lighter": ("2026-11-16-w20261124-6",
+    "2026-11-16-lighter": ("2026-11-16-w20261124-9",
                            "not on the allowlist, and its records say a trader's key leaked: a person row (P4), omitted "
                            "from the public copy and numbered last"),
     "2026-11-21-cyber-bridge": ("2026-11-21-w20261124-1", "not on the allowlist"),
-    "2026-11-24-european-commission": ("2026-11-24-w20261124-2",
+    "2026-11-23-openrouter": ("2026-11-23-w20261124-2", "D6: no structured organisation record (AI lane, news only)"),
+    "2026-11-24-european-commission": ("2026-11-24-w20261124-3",
                                        "an agency, not one of the four allowlist keys"),
-    "2026-11-22-endurance-bridge": ("2026-11-22-w20261124-3",
+    "2026-11-22-endurance-bridge": ("2026-11-22-w20261124-4",
                                     "not on the allowlist (it vetted by its DefiLlama record until repair round 3)"),
-    "2026-11-23-moldyroost": ("2026-11-23-w20261124-4", "not on the allowlist"),
-    "2026-11-23-stake-dao": ("2026-11-23-w20261124-5", "not on the allowlist"),
+    "2026-11-24-check-point": ("2026-11-24-w20261124-5", "D6: no structured organisation record (AI lane, news only)"),
+    "2026-11-23-moldyroost": ("2026-11-23-w20261124-6", "not on the allowlist"),
+    "2026-11-23-trezor-and-exodus": ("2026-11-23-w20261124-7", "D6: no structured organisation record (news only)"),
+    "2026-11-23-stake-dao": ("2026-11-23-w20261124-8", "not on the allowlist"),
+}
+
+
+# a listed lead whose subject no structured organisation record backs (D6) keeps the listed lead's counter form
+CHANGED_LISTED_IDS = {
+    "2026-11-07-claude-code": ("listed-2026-11-23-1", "D6: an incident database listing, no structured organisation record"),
 }
 
 
@@ -55,7 +66,7 @@ def strip_new_keys(value):
 
 def old_ids(text):
     """The pinned text with every changed id put back to its old form."""
-    for old, (new, _why) in CHANGED_IDS.items():
+    for old, (new, _why) in list(CHANGED_IDS.items()) + list(CHANGED_LISTED_IDS.items()):
         text = text.replace(f'"{new}"', f'"{old}"')
     return text
 
@@ -186,6 +197,12 @@ class LaneSnapshots(unittest.TestCase):
                 self.assertIn(new, incidents)
                 self.assertFalse(incidents[new]["subjectVetted"])
                 self.assertIsNone(incidents[new]["subjectCanonical"])
+                self.assertNotIn(f'"{old}"', text)
+        listed = {e["id"]: e for e in self.after["listedOnly"]}
+        for old, (new, why) in CHANGED_LISTED_IDS.items():
+            with self.subTest(old=old, why=why):
+                self.assertIn(new, listed)
+                self.assertFalse(listed[new]["subjectVetted"])
                 self.assertNotIn(f'"{old}"', text)
         for incident_id, inc in incidents.items():
             if incident_id not in {new for new, _ in CHANGED_IDS.values()}:

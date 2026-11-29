@@ -101,8 +101,10 @@ class ARepublishedArticleIsOneReport(Radar):
             with self.subTest(history=tag):
                 _full, public, _text = self.run_radar(R2, name=f"d2-{tag}", feeds={"coindesk": day2},
                                                       history_dirs=[hist])
-                rows = [r for r in rows_of(public) if r.get("subject") == "Vaultora"]
+                # D6: a news-only row is published by type (no structured organisation record names it)
+                rows = rows_of(public)
                 self.assertEqual(len(rows), 1)
+                self.assertIsNone(rows[0].get("subject"))
                 outlets = [s["ref"].split("@")[0] for s in rows[0]["sources"]]
                 self.assertEqual(outlets, ["coindesk"], rows[0]["sources"])
                 self.assertEqual([(l["amountUsd"], l.get("by")) for l in rows[0].get("reportedLosses", [])],
