@@ -162,7 +162,7 @@ class RulesOfRound9WithoutATest(_AllowlistPatched):
 
     def test_a_stored_category_with_spaces_still_backs_the_name(self):
         src = dict(org_source("Zentrix"), recordCategory=" CEX ")
-        self.assertEqual(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, (), ALLOW6), "Zentrix")
+        self.assertEqual(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, ALLOW6), "Zentrix")
         self.assertEqual(vet.record_vetted("Zentrix", vet.records(None, [org_member("Zentrix", " CEX ")]), ALLOW6),
                          "Zentrix")
 

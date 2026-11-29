@@ -62,7 +62,10 @@ headline says. `radarlib/publish.py` builds it from the full file:
   a record named after an allowlist entry or alias, such as a short common word, counts too), whose name has a
   handle's or an ENS name's shape (one token that starts lowercase or holds a digit, `_` or `.`: `sablewick`,
   `sablewick.eth`) or whose own text says "<its name>'s wallet" (these two are not tested on a name the allowlist
-  vets: an entry may start lowercase, and an exchange has hot wallets); and, for a subject that no structured
+  vets: an entry may start lowercase, and an exchange has hot wallets; in a stored row, a record name the redaction
+  replaced whole, `[code]` or `[address]`, counts as such a name, so a re-projection omits what the run omitted;
+  repair round 11: an allowlisted entry the redaction would replace, such as a lower-case camelCase one, is then
+  omitted too, over-caution); and, for a subject that no structured
   organisation record backs (decision D6 below: an allowlisted name without one counts as unvetted here), any member that
   speaks of a person (a person word or pronoun: his, her, wife, trader, investor, victim ...; "<Name> said"; a
   person-shaped subject). These count as `publicOmitted.personRecord`. A record signal omits an allowlisted

@@ -439,12 +439,16 @@ def _stored_record_signal(s, allowlist):
     """vet.record_person_signal read from a stored tracker entry (its title "<tracker>: <name> (<date>)" and its
     excerpt "... · target: <type> · ..."): an individual's target type, a handle- or ENS-shaped name, or "<name>'s
     wallet" in its own text. An individual's target type counts whatever the name (repair round 5); the other two
-    are not tested on a name the allowlist vets."""
+    are not tested on a name the allowlist vets. A name the redaction replaced whole ("[code]" for "sablewick_eth",
+    "[address]" for "0x..."), as _person_record_row reads the person mark, counts too: the run saw a handle there
+    (repair round 11)."""
     match = _RECORD_TITLE.match(str(s.get("title") or ""))
     name = match.group(1).strip() if match else None
     text = " ".join(str(s.get(k)) for k in ("excerpt", "lead", "qualifier") if isinstance(s.get(k), str))
     target = vet.TARGET_IN_EXCERPT.search(text)
     if target and vet.PERSON_TARGET.search(target.group(1)):
+        return True
+    if name in (safety.CODE, safety.ADDRESS):
         return True
     if name and vet.vet_name(name, allowlist):
         return False
@@ -605,7 +609,7 @@ def _vetted_subject(row, ctx, legacy_ok=True):
         return None, None
     if "subjectVetted" not in row and not legacy_ok:
         return None, None
-    subject = vet.public_subject(row, (), ctx.allowlist)
+    subject = vet.public_subject(row, ctx.allowlist)
     if subject and vet.subject_ok(subject, vet.BASIS, ctx.allowlist):
         return subject, vet.BASIS
     return None, None

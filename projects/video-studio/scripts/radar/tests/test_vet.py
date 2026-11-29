@@ -152,10 +152,10 @@ class NoRecordRule(unittest.TestCase):
         for basis in ("record", "allowlist", "structuredRecord"):
             stored = {"protocol": "Quorrin Pool", "subjectVetted": True, "subjectCanonical": "Quorrin Pool",
                       "subjectBasis": basis, "sources": [org]}
-            self.assertIsNone(vet.public_subject(stored, (), ALLOWLIST), basis)
+            self.assertIsNone(vet.public_subject(stored, ALLOWLIST), basis)
             stored = dict(stored, protocol="Zentrix", subjectCanonical="Zentrix", sources=[])
-            self.assertIsNone(vet.public_subject(stored, (), ALLOWLIST), basis)
-            self.assertEqual(vet.public_subject(dict(stored, sources=[org]), (), ALLOWLIST), "Zentrix")
+            self.assertIsNone(vet.public_subject(stored, ALLOWLIST), basis)
+            self.assertEqual(vet.public_subject(dict(stored, sources=[org]), ALLOWLIST), "Zentrix")
 
 
 class News:

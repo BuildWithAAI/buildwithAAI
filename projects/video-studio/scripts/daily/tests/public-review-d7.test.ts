@@ -333,6 +333,33 @@ describe('D7(c): the upstream', () => {
 		}
 	});
 
+	// verify11: a local, unpushed commit that removes a gate file, or adds one, differs from the upstream too (the disk
+	// equals HEAD in both cases, so only the upstream comparison can see it)
+	for (const [how, change] of [
+		['removes scripts/daily/README.md', (root: string) => git(root, 'rm', '-q', 'scripts/daily/README.md')],
+		['adds scripts/news/extra.json', (root: string) => {
+			writeFileSync(join(root, 'scripts', 'news', 'extra.json'), '{"organisations": ["Marlowfen"]}\n');
+			git(root, 'add', 'scripts/news/extra.json');
+		}],
+	] as const)
+		it(`a local commit that ${how} is refused (HEAD differs from the upstream)`, async () => {
+			const t = repo();
+			try {
+				t.withUpstream();
+				change(t.root);
+				git(t.root, 'commit', '-q', '-m', 'local gate change');
+				const path = how.split(' ')[1];
+				assert.deepEqual(gateInputChanges(t.root, realExec), {ok: true, changed: [`U  ${path} (HEAD differs from the upstream)`], upstream: true});
+				t.approve();
+				git(t.root, 'add', `${FOLDER}/approval.public.json`);
+				const r = await t.check();
+				assert.equal(r.exitCode, 1, r.logs.join('\n'));
+				assert.ok(r.problems[0].startsWith('REFUSED: ') && r.problems[0].includes(path), r.problems[0]);
+			} finally {
+				t.cleanup();
+			}
+		});
+
 	// verify10: an upstream that is a LOCAL branch holding the same unpushed allowlist commit is not a reviewed input
 	for (const [how, point] of [
 		['checkout --track -b', (root: string, branch: string) => git(root, 'checkout', '-q', '--track', '-b', 'side', branch)],
@@ -478,6 +505,21 @@ describe('D7(e): a local approval.json must agree with approval.public.json', ()
 				t.cleanup();
 			}
 		});
+
+	it('an approval.public.json staged on its own is compared with the committed script (verify11)', async () => {
+		const t = repo();
+		try {
+			// the hashes of an edited storyboard; the committed one stays on disk and in the index
+			t.approve(Buffer.concat([t.clean, Buffer.from(' ')]));
+			git(t.root, 'add', `${FOLDER}/approval.public.json`);
+			const r = await t.check();
+			assert.equal(r.exitCode, 1, r.logs.join('\n'));
+			assert.deepEqual(r.checked, [`${FOLDER}/approval.public.json`]);
+			assert.ok(r.problems.some((x) => x.startsWith(`${FOLDER}/storyboard.json: not the file the owner approved`)), r.problems.join('\n'));
+		} finally {
+			t.cleanup();
+		}
+	});
 
 	it('an approval.json without the recorded hashes is refused', async () => {
 		const t = repo();

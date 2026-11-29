@@ -81,6 +81,11 @@ describe('D8: a token with an inner capital is never split in public mode', () =
 			// DefiLlama is an entry of the reviewed allowlist (publishers)
 			for (const [where, put] of PLACES) assert.deepEqual(gate((sb) => put(sb, 'DefiLlama')), [], `${where}: DefiLlama`);
 			assert.deepEqual(gate((sb) => (sb.thumbnails[2].text = "DefiLlama's list")), [], 'the possessive of an exact entry');
+			// as a "#" or "$" tag an inner-capital entry is refused (over-caution, repair round 11): the allowlist match
+			// carries the sign, so it is never the exact spelling; only a mixed-case.json term passes with a sign
+			for (const tag of ['#DefiLlama', '$DefiLlama'])
+				for (const [where, put] of PLACES) assert.ok(gate((sb) => put(sb, tag)).includes('R4.mixed-case'), `${where}: ${tag}`);
+			assert.deepEqual(gate((sb) => (sb.thumbnails[2].text = '#analysisOpportunities list')), [], 'a mixed-case.json term as a tag');
 			for (const odd of ['DefiLLama', 'DeFiLlama', 'defiLlama']) {
 				const codes = gate((sb) => (sb.thumbnails[2].text = `${odd} list`));
 				assert.ok(codes.includes('R4.mixed-case'), `${odd}: ${codes.join(' | ')}`);

@@ -339,8 +339,9 @@ const stagedView = (root: string, st: Extract<Staged, {ok: true}>, exec: Exec): 
 /**
  * An episode's script (storyboard.json, episode.json) is committed only after the owner's APPROVE (repair round 5):
  * the folder's approval.public.json, valid (decision "approved"), must be in the commit (staged with it, or committed
- * and unchanged in the index), and it must name the exact bytes staged (verify6 minor): the sha256 of a staged
- * storyboard.json or episode.json must equal the approval's storyboardSha256 or episodeSha256. Everything is read from
+ * and unchanged in the index), and it must name the exact bytes staged (verify6 minor): the sha256 of the folder's
+ * storyboard.json and episode.json in the staged view (the staged copy, else the committed one; also when only the
+ * approval is staged, verify11) must equal the approval's storyboardSha256 and episodeSha256. Everything is read from
  * the staged view (D7a). D7(e): when the local approval.json (gitignored, written by the approve command with
  * approval.public.json) lies next to it on disk, its versionHash and both sha256 values must agree with the public one.
  * approval.public.json comes only from the approve command; one written by hand with no approval.json is a documented
@@ -361,8 +362,11 @@ const approvalProblems = (root: string, view: string, paths: string[]): string[]
 			continue;
 		}
 		if (!isRecord(doc)) continue;
-		for (const p of own) {
-			const want = p.endsWith('/storyboard.json') ? doc.storyboardSha256 : doc.episodeSha256;
+		// the folder's script as the commit will carry it: the staged copy, or the committed one when it is not staged
+		// (the staged view holds both); an approval staged on its own must name those bytes too (verify11)
+		for (const f of ['storyboard.json', 'episode.json']) {
+			const p = `${folder}/${f}`;
+			const want = f === 'storyboard.json' ? doc.storyboardSha256 : doc.episodeSha256;
 			const abs = join(view, p);
 			if (existsSync(abs) && sha256(readFileSync(abs)) !== want)
 				out.push(`${p}: not the file the owner approved (its sha256 differs from approval.public.json): rebuild, send the new packet and approve again; never edit a script after APPROVE`);

@@ -97,8 +97,7 @@ class EveryLeakShapeWithoutARecord(_AllowlistPatched):
         for label, subject, title, text in every_shape():
             with self.subTest(case=label):
                 self.assertTrue(vet.vet_name(subject, ALLOW6))
-                self.assertIsNone(vet.public_subject(stored(subject, title, text), (), ALLOW6))
-                self.assertIsNone(vet.public_subject({"protocol": subject}, [member(title, text)], ALLOW6))
+                self.assertIsNone(vet.public_subject(stored(subject, title, text), ALLOW6))
                 self.assertFalse(vet.vet_incident({"protocol": subject}, ALLOW6, [member(title, text)])["subjectVetted"])
                 # a shape the D1 tie reads still omits the row; one it misses is published by type (no name either way)
                 if vet.tied_person_signal([title, text], subject, ALLOW6):
@@ -163,9 +162,9 @@ class ARecordAndATiedNewsMember(_AllowlistPatched):
         # (b) in the one helper itself, not only in the person-row path
         row = dict(stored("Brindle", "Brindle drained", "Brindle, a crypto trader, lost $2 million."))
         row["sources"] = [org_source("Brindle")] + row["sources"]
-        self.assertIsNone(vet.public_subject(row, (), ALLOW6))
+        self.assertIsNone(vet.public_subject(row, ALLOW6))
         row["sources"][1]["excerpt"] = "The protocol paused deposits."
-        self.assertEqual(vet.public_subject(row, (), ALLOW6), "Brindle")
+        self.assertEqual(vet.public_subject(row, ALLOW6), "Brindle")
 
     def test_a_record_backed_organisations_coverage_is_named(self):
         _full, public, _text = self.run_radar(
@@ -195,7 +194,7 @@ class TheCategoryAndTheTracker(_AllowlistPatched):
         for tracker in ("slowmist-hacked", "web3isgoinggreat", "coindesk", None):
             with self.subTest(tracker=tracker):
                 src = dict(org_source("Zentrix", "CEX"), id=tracker)
-                self.assertIsNone(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, (), ALLOW6))
+                self.assertIsNone(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, ALLOW6))
         _full, public, text = self.run_radar(R1, name="sm", slowmist=[
             {"day": D1, "target": "Zentrix", "description": "The exchange paused withdrawals.", "loss": "$120,000",
              "reference": "https://hacked.slowmist.io/"}])
@@ -206,9 +205,9 @@ class TheCategoryAndTheTracker(_AllowlistPatched):
         # a full file written since D6 carries recordCategory: a "target:" in the excerpt (a description's free text
         # could hold one) is then never read
         src = dict(org_source("Zentrix"), recordCategory=None, excerpt="Zentrix · 2026-11-25 · target: CEX")
-        self.assertIsNone(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, (), ALLOW6))
+        self.assertIsNone(vet.public_subject({"protocol": "Zentrix", "sources": [src]}, ALLOW6))
         legacy = {k: v for k, v in src.items() if k != "recordCategory"}
-        self.assertEqual(vet.public_subject({"protocol": "Zentrix", "sources": [legacy]}, (), ALLOW6), "Zentrix")
+        self.assertEqual(vet.public_subject({"protocol": "Zentrix", "sources": [legacy]}, ALLOW6), "Zentrix")
 
     def test_the_record_name_rules(self):
         self.assertEqual(vet.record_entry("Zentrix CEX", ALLOW6), "Zentrix")
@@ -231,8 +230,8 @@ class TheRecordsEntryNotTheHeadlines(_AllowlistPatched):
         self.assertEqual(vet.record_vetted("Brindle and Thornet", both, ALLOW6), "Brindle and Thornet")
         row = {"protocol": "Thornet", "sources": [org_source("Brindle"),
                                                   {"id": "coindesk", "kind": "news", "title": "Thornet drained"}]}
-        self.assertIsNone(vet.public_subject(row, (), ALLOW6))
-        self.assertEqual(vet.public_subject(dict(row, protocol="Brindle"), (), ALLOW6), "Brindle")
+        self.assertIsNone(vet.public_subject(row, ALLOW6))
+        self.assertEqual(vet.public_subject(dict(row, protocol="Brindle"), ALLOW6), "Brindle")
 
     def test_a_run(self):
         full, public, text = self.run_radar(
@@ -265,7 +264,7 @@ class TheStoredFileAndTheBackstop(_AllowlistPatched):
         tied = news_row("Brindle", "Brindle, a crypto trader, lost $2 million.")
         backed = news_row("Brindle", "The protocol paused deposits.", rid=f"{D1}-brindle-2")
         backed["sources"] = [org_source("Brindle")] + backed["sources"]
-        self.assertEqual(vet.public_subject(backed, (), ALLOW6), "Brindle", "alone it would be named")
+        self.assertEqual(vet.public_subject(backed, ALLOW6), "Brindle", "alone it would be named")
         out = publish.public_doc(full_doc([tied, backed]), self.config, ALLOW6)
         self.assertEqual(out["top"], [])
         self.assertEqual(out["counts"]["publicOmitted"]["personRecord"], 2)

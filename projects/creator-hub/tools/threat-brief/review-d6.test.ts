@@ -10,7 +10,7 @@ import {loadAllowlist, makeAllow, type NameAllow} from './safety.ts';
 // Public copy, decision D6: the radar names a subject only when a structured organisation record backs it (subjectVetted,
 // subjectBasis "structuredRecord", the allowlist spelling in subjectCanonical). The Threat Brief names exactly those rows
 // and names every other row by its type, in the incident name, the short name, the subject line and the corrections.
-// Every name here is made up (Marlowfen Labs).
+// Every name here is made up (Marlowfen Labs, Zentrix, ZTX Exchange).
 
 const fixture = (name: string): string => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const NOW = new Date('2026-11-24T10:00:00Z');
@@ -49,6 +49,14 @@ describe('D6: the Threat Brief names a row only when the radar backs the name wi
 			assert.ok(!/Marlowfen/i.test(text), 'the unbacked name never reaches the email');
 		});
 	}
+
+	it('a named row is printed with the allowlist spelling, never a stored protocol that differs (verify11 B04)', () => {
+		const correction = {incidentId: first.id, protocol: 'ZTX Exchange', previousRadarDate: '2026-11-23', changes: ['status developing -> confirmed']};
+		const {shown, text, brief} = build({...unbacked, protocol: 'ZTX Exchange', title: 'Zentrix: exploit', subjectVetted: true, subjectBasis: 'structuredRecord', subjectCanonical: 'Zentrix'}, [correction]);
+		assert.equal(shown.protocol, 'Zentrix');
+		assert.ok(brief.corrections.some((c) => c.startsWith('Zentrix: status changed')), JSON.stringify(brief.corrections));
+		assert.ok(!/ZTX/.test(text), 'the stored protocol never reaches the email');
+	});
 
 	it('a correction about a row the radar does not name uses its type, never the stored protocol', () => {
 		const correction = {incidentId: first.id, protocol: 'Marlowfen Labs', previousRadarDate: '2026-11-23', changes: ['status developing -> confirmed']};

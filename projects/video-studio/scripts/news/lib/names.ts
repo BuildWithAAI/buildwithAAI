@@ -460,10 +460,10 @@ export const publicOnlyPersons = (text: string, scan: NameScan, okToken: (raw: s
 		if (!/\p{L}/u.test(raw)) continue;
 		// D8: a token with an inner capital (a lower-case letter right before an upper-case one, or before a hyphen or an
 		// apostrophe and then an upper-case one: "SilverFox", "Silver-Fox", "crypto-King"; with or without its # or $
-		// sign) is never split into parts: it passes only spelled exactly as a reviewed allowlist entry (case-sensitive)
-		// or as a term of the reviewed list scripts/news/mixed-case.json
+		// sign) is never split into parts: it passes only spelled exactly as a reviewed allowlist entry (case-sensitive;
+		// with a sign it never is, as the match then carries the sign) or as a term of scripts/news/mixed-case.json
 		if (INNER_CAPITAL.test(raw)) {
-			if (!exactKnown(t.start + sign, t.end) && !mixedCaseTerms().has(raw)) out.push({text: t.text, start: t.start, end: t.end, reason: 'mixed-case', severity: 'error'});
+			if (!exactKnown(t.start, t.end) && !mixedCaseTerms().has(raw)) out.push({text: t.text, start: t.start, end: t.end, reason: 'mixed-case', severity: 'error'});
 			continue;
 		}
 		if (okToken(raw) || inKnown(t.start + sign, t.end)) continue;
@@ -537,7 +537,7 @@ export const mixedCaseTerms = (): ReadonlySet<string> => {
 	if (MIXED) return MIXED;
 	try {
 		const d = JSON.parse(readFileSync(MIXED_CASE_FILE, 'utf8')) as {terms?: unknown};
-		MIXED = new Set(Array.isArray(d.terms) ? d.terms.filter((x): x is string => typeof x === 'string' && INNER_CAPITAL.test(x)) : []);
+		MIXED = new Set(Array.isArray(d.terms) ? d.terms.filter((x): x is string => typeof x === 'string') : []);
 	} catch {
 		MIXED = new Set();
 	}

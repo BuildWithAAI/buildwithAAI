@@ -262,20 +262,17 @@ def stored_texts(row):
             for k in ("title", "excerpt", "lead", "quote", "qualifier") if isinstance(s.get(k), str)]
 
 
-def public_subject(row, members=(), allowlist=None):
-    """Decision D6, the ONE rule for a row's public name: (a) record_vetted, and (b) the D1 tie on no member (the
-    members' texts in a run, the stored texts of a full file). The canonical string, or None. Person risk names
-    nothing."""
-    if row.get("personRisk"):
-        return None
+def public_subject(row, allowlist=None):
+    """Decision D6, the ONE rule for a row's public name: (a) record_vetted, and (b) the D1 tie on none of the row's
+    stored texts. The canonical string, or None. Its only caller (publish._vetted_subject) has already omitted a row
+    with person risk (repair round 11 removed the run-members path and that repeated check: neither was reachable)."""
     raw = row.get("protocol")
     if not raw or raw == "Unknown subject":
         return None
-    canonical = record_vetted(raw, records(row, members), allowlist)
+    canonical = record_vetted(raw, records(row), allowlist)
     if not canonical:
         return None
-    texts = stored_texts(row) + [t for m in members or () for t in member_texts(m)]
-    if tied_person_signal(texts, raw, allowlist):
+    if tied_person_signal(stored_texts(row), raw, allowlist):
         return None
     return canonical
 
