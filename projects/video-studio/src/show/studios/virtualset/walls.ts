@@ -13,7 +13,7 @@
  * The open (wide) has two bays, both full of towers, and no story object: a story on air uses `two`. The Short's
  * picture sits above the anchors (graphics/lanes.ts SHORT_PICTURE). Both are set by hand below; the rest is derived,
  * the end screen (wideL) included.
- * tests/layout.test.ts checks every backdrop in every camera.
+ * src/show/tests/studio-virtualset.test.ts checks every backdrop in every camera.
  */
 import {CAMS, clearZone, type Cam, type CamId} from './cameras.ts';
 import {EDGE, type Bay} from './backdrops/heroArt.ts';

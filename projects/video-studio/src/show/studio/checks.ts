@@ -104,15 +104,27 @@ export const checkBoxes = (cam: CameraSpec, seg: ShowSegment, b: SegmentBoxes, h
 	return out;
 };
 
-/** Fixed heights (px) of the furniture rows at their tallest (§6.3 "Fixed heights"); widths are the slots' maxW. */
+/**
+ * Fixed heights (px) of the furniture rows at their tallest (§6.3 "Fixed heights"); widths are the slots' maxW.
+ * `tag` and `gap` are the topic tag alone and the gap to DEVELOPING, for a row that stacks (TagRowSlot.stack).
+ */
 export const FURNITURE_H = {
 	segmentTag: 60,
-	landscape: {tagRow: 84, tagTier: 84, plate: 110, source: 48},
-	vertical: {tagRow: 84, tagTier: 0, plate: 150, source: 44},
+	landscape: {tagRow: 84, tagTier: 84, plate: 110, source: 48, tag: 44, gap: 12},
+	vertical: {tagRow: 84, tagTier: 0, plate: 150, source: 44, tag: 48, gap: 12},
 } as const;
 
-/** The tag row's worst-case box: maxW wide from its aligned edge, as tall as the DEVELOPING tab with "as of". */
-export const tagRowEnvelope = (format: Format, s: TagRowSlot): Box => ({x: s.align === 'left' ? s.x : s.x - s.maxW, y: s.y, w: s.maxW, h: FURNITURE_H[format].tagRow});
+/**
+ * The tag row's worst-case box: maxW wide from its aligned edge, as tall as the DEVELOPING tab with "as of"; a row
+ * that may stack also covers the tag's own line under it ('down') or above it ('up').
+ */
+export const tagRowEnvelope = (format: Format, s: TagRowSlot): Box => {
+	const H = FURNITURE_H[format];
+	const x = s.align === 'left' ? s.x : s.x - s.maxW;
+	if (!s.stack) return {x, y: s.y, w: s.maxW, h: H.tagRow};
+	const h = H.tag + H.gap + H.tagRow;
+	return {x, y: s.stack === 'down' ? s.y : s.y - H.tag - H.gap, w: s.maxW, h};
+};
 
 /** The lower third's worst-case rows: tag tier + two-line plate (one block, maxW wide), then the source tier. */
 export const lowerThirdEnvelope = (format: Format, s: LowerThirdSlot): Labeled[] => {
@@ -129,13 +141,16 @@ export const developingRightBox = (format: Format, s: DevelopingRightSlot): Box 
 export const segmentTagBox = (s: SegmentTagSlot): Box => ({x: s.x, y: s.y, w: s.maxW, h: FURNITURE_H.segmentTag});
 
 /**
- * The furniture a camera draws in one mode, as worst-case boxes: `lowerThird` (headline scenes), `tagRow` (every other
- * scene, plus the segment tag when `segmentTag`), `captioned` (landscape with captions on: the collapsed tag row).
+ * The furniture a camera draws in one mode, as worst-case boxes: `lowerThird` (headline scenes; in vertical the header
+ * row's tag row too, since the vertical lower third has no tag tier), `tagRow` (every other scene, plus the segment tag
+ * when `segmentTag`), `captioned` (landscape with captions on: the collapsed tag row).
  */
 export const slotItems = (format: Format, s: CameraSlots, mode: 'lowerThird' | 'tagRow' | 'captioned', segmentTag = false): Labeled[] => {
 	const out: Labeled[] = [];
-	if (mode === 'lowerThird' && s.lowerThird) out.push(...lowerThirdEnvelope(format, s.lowerThird));
-	else out.push({what: 'tag row', box: tagRowEnvelope(format, mode === 'captioned' ? s.tagRowCaptioned : s.tagRow)});
+	if (mode === 'lowerThird' && s.lowerThird) {
+		out.push(...lowerThirdEnvelope(format, s.lowerThird));
+		if (format === 'vertical') out.push({what: 'tag row', box: tagRowEnvelope(format, s.tagRow)});
+	} else out.push({what: 'tag row', box: tagRowEnvelope(format, mode === 'captioned' ? s.tagRowCaptioned : s.tagRow)});
 	if (s.developingRight) out.push({what: 'DEVELOPING', box: developingRightBox(format, s.developingRight)});
 	if (segmentTag && s.segmentTag) out.push({what: 'segment tag', box: segmentTagBox(s.segmentTag)});
 	return out;

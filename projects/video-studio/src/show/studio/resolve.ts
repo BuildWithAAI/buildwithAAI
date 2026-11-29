@@ -106,7 +106,7 @@ export const orderSpans = (sb: ShowStoryboard, shortId: string | null): ShowSpan
 type Place = {studio: StudioId; topic: TopicId; tag: TagLabelKey | null; category: StoryCategory | null; storyKey: string | null};
 const HOME: Place = {studio: HOME_STUDIO, topic: HOME_TOPIC, tag: null, category: null, storyKey: null};
 
-const staging0 = (sceneId: string, developing: DevelopingText | null): SceneStaging => ({
+const staging0 = (sceneId: string): SceneStaging => ({
 	sceneId,
 	studio: 'podcast',
 	topic: HOME_TOPIC,
@@ -118,7 +118,7 @@ const staging0 = (sceneId: string, developing: DevelopingText | null): SceneStag
 	wipeFrom: null,
 	studioChange: false,
 	forceCut: false,
-	developing,
+	developing: null,
 	rule: 'podcast',
 });
 
@@ -132,11 +132,8 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 	const asOfText = (iso: string | null): string | null => (iso ? `${label('asOf')} ${formatAsOf(iso, sb.lang)}` : null);
 	const globalText = (): DevelopingText | null => (global ? {label: global.label ?? label('developing'), asOf: asOfText(global.asOf)} : null);
 
-	// podcast mode: today's render, the global label on every scene (HeaderRow draws it)
-	if (!isNewsMode(sb)) {
-		const dev = globalText();
-		return {scenes: spans.map((s) => staging0(s.id, dev)), issues};
-	}
+	// podcast mode: today's render; HeaderRow draws the global label itself (developingOf), so staging carries none
+	if (!isNewsMode(sb)) return {scenes: spans.map((s) => staging0(s.id)), issues};
 
 	const news = sb.news ?? {};
 	const cats = news.categories as Record<string, unknown>;
@@ -291,6 +288,11 @@ export const resolveStaging = (sb: ShowStoryboard, spans: ShowSpan[], format: Fo
 		const holdHero = vertical ? ['zooOneFix', 'correction', 'scamOfTheWeek'].includes(s.segment) : rule[k] === 'listed' || rule[k] === 'fallback' || rule[k] === 'segment';
 		out.push({sceneId: s.id, studio: r.studio, topic: r.topic, category: r.category, tag: r.tag, storyKey: r.storyKey, intent, holdHero, wipeFrom, studioChange, forceCut, developing: developing[k], rule: rule[k]});
 	});
+
+	// §4.2: every on-air incident (news.incidentIds and news.stories) needs a category, routed by staging or not
+	const incidentIds = Array.isArray(news.incidentIds) ? news.incidentIds.filter((x): x is string => typeof x === 'string') : [];
+	for (const key of new Set([...incidentIds, ...stories.map((st) => st.incidentId)]))
+		if (!placed.has(key) && !Object.hasOwn(cats, key)) issues.push(warn('categories.missing', `storyboard.news.categories ${key}`, `incident "${key}" is on air but has no category; it renders as neutral in the home studio`));
 
 	if (!vertical) {
 		// a story's scenes are contiguous, ignoring beats and middles; otherwise the studio leaves and comes back

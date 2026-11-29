@@ -73,7 +73,13 @@ test('podcast boxes and caption band are the layout objects themselves (===), ne
 test('podcast spec: Badger ground and problems are today\'s', () => {
 	for (const f of FORMATS) {
 		assert.equal(P.badgerGround[f], STAGE[f].badger);
-		for (const s of shotNames(f)) assert.deepEqual(P.problems(f, P.camera(f, s, ctx('desk')), 'neutral'), checkShot(f, s), `${f}/${s}`);
+		// problems() is the podcast shot check, and every podcast shot is clean
+		for (const s of shotNames(f)) {
+			assert.deepEqual(P.problems(f, P.camera(f, s, ctx('desk')), 'neutral'), checkShot(f, s), `${f}/${s}`);
+			assert.deepEqual(P.problems(f, P.camera(f, s, ctx('desk')), 'neutral'), [], `${f}/${s}`);
+		}
 	}
-	assert.throws(() => P.camera('vertical', 'wide', ctx('desk')), /no vertical shot "wide"/);
+	// §6.2: the podcast Badger ground, written out
+	assert.deepEqual(P.badgerGround, {landscape: {x: 483, y: -340}, vertical: {x: 380, y: -340}});
+	assert.throws(() => P.camera('vertical', 'wide', ctx('desk')), {message: 'no vertical shot "wide" (have: two, zoo, badger, none)'});
 });

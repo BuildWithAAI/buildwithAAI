@@ -48,7 +48,28 @@ export const planCase = (c: SnapshotCase): ShowPlan => {
 
 export const snapshotFile = (c: SnapshotCase): string => join(SNAPSHOT_DIR, `${c.id}.json`);
 export const readSnapshot = (c: SnapshotCase): ShowPlan => JSON.parse(readFileSync(snapshotFile(c), 'utf8')) as ShowPlan;
-const asJson = (p: ShowPlan): ShowPlan => JSON.parse(JSON.stringify(p)) as ShowPlan;
+/** Fields the news studios added to the plan (SPEC §5, U7); the snapshots predate them, so they are left out here. */
+export const STUDIO_PLAN_FIELDS = {plan: ['issues'], scene: ['cam', 'staging', 'cardEnterAt', 'heroHidden', 'slots']} as const;
+/** The plan as JSON without the studio fields: what the snapshot stores and compares. */
+export const legacyJson = (p: ShowPlan): unknown => {
+	const j = JSON.parse(JSON.stringify(p)) as Record<string, unknown> & {scenes: Array<Record<string, unknown>>};
+	for (const f of STUDIO_PLAN_FIELDS.plan) delete j[f];
+	for (const sc of j.scenes) for (const f of STUDIO_PLAN_FIELDS.scene) delete sc[f];
+	return j;
+};
+
+/** The first studio field that is not its podcast value (podcast mode: the snapshots carry no studio fields), or null. */
+export const podcastFieldProblem = (p: ShowPlan): string | null => {
+	if (p.issues.length) return `issues: ${p.issues.map((i) => i.code).join(', ')}`;
+	for (const [k, s] of p.scenes.entries()) {
+		const id = p.spans[k].id;
+		if (s.cam.studio !== 'podcast' || s.cam.id !== s.shot) return `${id}: camera ${s.cam.studio}/${s.cam.id}`;
+		const st = s.staging;
+		if (st.studio !== 'podcast' || st.rule !== 'podcast' || st.topic !== 'neutral' || st.category !== null || st.tag !== null || st.wipeFrom !== null || st.studioChange || st.forceCut || st.developing !== null) return `${id}: staging ${JSON.stringify(st)}`;
+		if (s.cardEnterAt !== null || s.heroHidden || s.slots !== null) return `${id}: cardEnterAt ${s.cardEnterAt}, heroHidden ${s.heroHidden}, slots ${JSON.stringify(s.slots)}`;
+	}
+	return null;
+};
 
 /** The first path where two JSON values differ (for a readable failure). */
 const firstDiff = (a: unknown, b: unknown, at = '$'): string | null => {
@@ -67,13 +88,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	let bad = 0;
 	if (write) mkdirSync(SNAPSHOT_DIR, {recursive: true});
 	for (const c of SNAPSHOT_CASES) {
-		const plan = asJson(planCase(c));
+		const full = planCase(c);
+		const plan = legacyJson(full) as ShowPlan;
 		if (write) {
 			writeFileSync(snapshotFile(c), `${JSON.stringify(plan)}\n`);
 			console.log(`${c.id}: written (${plan.frames} frames, ${plan.scenes.length} scenes)`);
 			continue;
 		}
-		const d = firstDiff(plan, readSnapshot(c));
+		const d = firstDiff(plan, readSnapshot(c)) ?? podcastFieldProblem(full);
 		if (d) bad++;
 		console.log(`${c.id}: ${d ? `DIFFERS at ${d}` : 'equal'}`);
 	}

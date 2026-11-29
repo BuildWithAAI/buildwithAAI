@@ -189,7 +189,11 @@ test('opsroom: CV4b from token values behind Zoo in every camera; every topic ha
 test('opsroom: D16, the wide and the Short run at push 1.03; the anchor and Badger fail the matrix at 1.03', () => {
 	const at103 = (id: string) => [...matrix('landscape', {cams: (c) => (c.id === id ? {...c, push: 1.03} : c)}), ...matrix('vertical', {cams: (c) => (c.id === id ? {...c, push: 1.03} : c)})];
 	assert.deepEqual(CAM_IDS.filter((id) => at103(id).length === 0), ['wide', 'short']);
-	assert.deepEqual(at103('anchor'), ['opsroom/landscape/anchor: the lower third (top 782) starts above the desk top (783.9, pushed in)']);
+	// pushed in, Zoo's clear zone also reaches the stacked tag row's upper line (TagRowSlot.stack 'up')
+	assert.deepEqual(at103('anchor').sort(), [
+		"opsroom/landscape/anchor: tag row is inside zoo's face clear zone (pushed in)",
+		'opsroom/landscape/anchor: the lower third (top 782) starts above the desk top (783.9, pushed in)',
+	]);
 });
 
 test('opsroom: planted defects fail with exact messages', () => {
@@ -210,9 +214,46 @@ test('opsroom: planted defects fail with exact messages', () => {
 		"opsroom/landscape/anchor: the monitor L2 is 0.14 head widths from zoo's face (CV4c keeps one)",
 		"opsroom/landscape/anchor: the monitor L3 is 0.14 head widths from zoo's face (CV4c keeps one)",
 	]);
-	// CV4b: Zoo in Badger's grey chair
+	// CV4b, first pass: Zoo in Badger's grey chair (the chair covers his whole torso box)
 	assert.deepEqual(torsoProblems(anchor, 'hack', {chair: C.grey}), [`opsroom/landscape/anchor/hack: Zoo's torso stands in front of ${C.grey} (L* ${tokenLightness(C.grey).toFixed(1)}) at 45 of 45 points (CV4b keeps L* >= 60)`]);
+	// CV4b, second pass: the story picture's slot moved behind Zoo is caught although his silver chair hides it
+	assert.deepEqual(torsoProblems(anchor, 'hack', {layout: {...LANDSCAPE, slot: {x: -123, y: -739, k: 0.85}}}), [`opsroom/landscape/anchor/hack: the set behind Zoo's chair is ${C.ink} (L* ${tokenLightness(C.ink).toFixed(1)}) at 45 of 45 torso points (CV4b keeps L* >= 60)`]);
 	// the Short's lower third raised off the headline rail onto the picture
-	const rail = matrix('vertical', {slots: (c, s) => (c.id === 'short' ? {...s, lowerThird: {...s.lowerThird!, y: 700}} : s)});
-	assert.deepEqual(rail, ['opsroom/vertical/short: the lower third (y 506-700) leaves the headline rail (506.6-756.1)']);
+	const rail = matrix('vertical', {slots: (c, s) => (c.id === 'short' ? {...s, lowerThird: {...s.lowerThird!, y: 600}} : s)});
+	assert.deepEqual(rail, ['opsroom/vertical/short: the lower third (y 406-600) leaves the headline rail (506.6-756.1)', 'opsroom/vertical/short: the lower third (y 406-600) leaves the headline rail (489.4-746.4, pushed in)']);
+});
+
+// --- §6.3 slot values, written out (studio px); a change needs this table and a SLOT_CHANGES entry
+const lt = (x: number, y: number, edge: 'top' | 'bottom', maxW: number, sourceAlign: 'left' | 'right', sourceMaxW: number) => ({x, y, edge, maxW, sourceAlign, sourceMaxW});
+const row = (x: number, y: number, maxW: number, align: 'left' | 'right', stack?: 'up' | 'down') => (stack ? {x, y, maxW, align, stack} : {x, y, maxW, align});
+const seg = (x: number, y: number, maxW: number) => ({x, y, maxW});
+const LANE_L = {x: 460, y: 876, w: 1000, h: 144};
+const V_ROW = row(54, 204, 500, 'left');
+const V_DEV = {right: 1026, y: 204, maxW: 440};
+const V_SEG = seg(54, 204, 500);
+/** Slots of every camera of a studio, keyed format/intent:camera id. */
+const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: CameraSpec): CameraSlots | null}) =>
+	Object.fromEntries((['landscape', 'vertical'] as Format[]).flatMap((f) => spec.cameras(f).map((c) => [`${f}/${c.intent}:${c.id}`, spec.slots(f, c)])));
+
+test('opsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
+	// wide: lower third y 958 -> 1000, tag row top right -> {96, 54, left}, segment tag -> null (recorded)
+	const wide = {lowerThird: lt(96, 1000, 'bottom', 1150, 'left', 1150), tagRow: row(96, 54, 900, 'left'), tagRowCaptioned: row(96, 54, 900, 'left'), developingRight: null, segmentTag: null, captions: LANE_L};
+	// anchor: lower third y 1000 -> 1024 (recorded)
+	const anchor = {lowerThird: lt(96, 1024, 'bottom', 900, 'left', 900), tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(1824, 784, 760, 'right', 'up'), developingRight: null, segmentTag: seg(96, 54, 900), captions: LANE_L};
+	const badger = {lowerThird: null, tagRow: row(96, 922, 1000, 'left', 'up'), tagRowCaptioned: row(96, 784, 1000, 'left', 'up'), developingRight: null, segmentTag: seg(1200, 54, 624), captions: LANE_L};
+	const short = {lowerThird: lt(66, 746, 'bottom', 948, 'left', 948), tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions: {x: 130, y: 1312, w: 820, h: 188}};
+	assert.deepEqual(slotTable(spec), {
+		'landscape/wide:wide': wide,
+		'landscape/zooR:anchor': anchor,
+		'landscape/zooL:anchor': anchor,
+		'landscape/badgerR:badger': badger,
+		'landscape/badgerC:badger': badger,
+		'landscape/wideL:wide': wide,
+		'landscape/none:full': {lowerThird: null, tagRow: row(1824, 54, 900, 'right'), tagRowCaptioned: row(1824, 54, 900, 'right'), developingRight: null, segmentTag: seg(96, 54, 800), captions: LANE_L},
+		'vertical/two:short': short,
+		'vertical/zoo:short': short,
+		'vertical/badger:short': short,
+		'vertical/none:full': {...short, lowerThird: null},
+	});
+	assert.equal(SLOT_CHANGES.length, 4);
 });

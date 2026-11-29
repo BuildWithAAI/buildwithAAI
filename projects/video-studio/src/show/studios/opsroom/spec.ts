@@ -35,7 +35,8 @@ export const CAM_IDS: readonly OpsCamId[] = ['wide', 'anchor', 'badger', 'short'
 /**
  * D16 push-in per camera, raised to 1.03 only where the whole matrix passes with it (tests/studio-opsroom.test.ts).
  * `badger` stays at 1: its outline would reach 6.13 px. `anchor` stays at 1: pushed in, the desk top (783.9) rises
- * over the lower third's top (782).
+ * over the lower third's top (782). The Short's margin is thin: pushed in, its lower third (bottom 746) clears the
+ * headline rail's end (746.4) by 0.4 px.
  */
 export const PUSH: Record<OpsCamId, number> = {wide: 1.03, anchor: 1, badger: 1, short: 1.03};
 
@@ -205,16 +206,16 @@ const SLOTS: Record<OpsCamId | 'fullL' | 'fullV', CameraSlots> = {
 	},
 	anchor: {
 		lowerThird: {x: 96, y: 1024, edge: 'bottom', maxW: 900, sourceAlign: 'left', sourceMaxW: 900},
-		tagRow: {x: 1824, y: 922, maxW: 760, align: 'right'},
-		tagRowCaptioned: {x: 1824, y: 784, maxW: 760, align: 'right'},
+		tagRow: {x: 1824, y: 922, maxW: 760, align: 'right', stack: 'up'},
+		tagRowCaptioned: {x: 1824, y: 784, maxW: 760, align: 'right', stack: 'up'},
 		developingRight: null,
 		segmentTag: {x: 96, y: 54, maxW: 900},
 		captions: LANE_L,
 	},
 	badger: {
 		lowerThird: null,
-		tagRow: {x: 96, y: 922, maxW: 1000, align: 'left'},
-		tagRowCaptioned: {x: 96, y: 784, maxW: 1000, align: 'left'},
+		tagRow: {x: 96, y: 922, maxW: 1000, align: 'left', stack: 'up'},
+		tagRowCaptioned: {x: 96, y: 784, maxW: 1000, align: 'left', stack: 'up'},
 		developingRight: null,
 		segmentTag: {x: 1200, y: 54, maxW: 624},
 		captions: LANE_L,
@@ -365,13 +366,14 @@ export const ZOO_TORSO = {x: -123, y: -739, w: 246, h: 194} as const;
 const within = (x: number, y: number, b: Box): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
 /**
- * The palette token behind stage point (x, y) of a layout: Zoo's chair (`chair`, the look's silver), the hero slot as
- * its darkest token (ink), the bezel, rail and monitors (slate), the lit screen (off-white sky over the background
- * ground), else the studio wall. Echoes and the disc are the ground's tone, so they count as the screen.
+ * The palette token behind stage point (x, y) of a layout: Zoo's chair (`chair`, the look's silver; null: the set
+ * behind the chair), the hero slot as its darkest token (ink), the bezel, rail and monitors (slate), the lit screen
+ * (off-white sky over the background ground), else the studio wall. Echoes and the disc are the ground's tone, so
+ * they count as the screen.
  */
-export const backdropTokenAt = (layout: Layout, x: number, y: number, chair: string = C.silver): string => {
+export const backdropTokenAt = (layout: Layout, x: number, y: number, chair: string | null = C.silver): string => {
 	const ch = layout.zooChair;
-	if (within(x, y, {x: ch.x, y: ch.y, w: ch.w, h: DESK_TOP + 4 - ch.y})) return chair;
+	if (chair !== null && within(x, y, {x: ch.x, y: ch.y, w: ch.w, h: DESK_TOP + 4 - ch.y})) return chair;
 	const s = layout.slot;
 	if (within(x, y, {x: s.x, y: s.y, w: HERO.w * s.k, h: HERO.h * s.k})) return C.ink;
 	for (const m of layout.monitors) if (within(x, y, m)) return C.slate;
@@ -384,20 +386,31 @@ export const backdropTokenAt = (layout: Layout, x: number, y: number, chair: str
 	return y < horizon ? C.offWhite : C.bg;
 };
 
-/** CV4b: every token behind Zoo's torso keeps L* >= 60 (sampled on a 9 x 5 grid). [] = clean. */
+/**
+ * CV4b on a 9 x 5 grid over Zoo's torso box. [] = clean. Two passes, because Zoo's chair covers the whole box:
+ *  - what stands right behind him (the chair, so this pass checks the chair's token);
+ *  - the set behind the chair over the same box (wall, board, monitors, hero slot), so a dark board, monitor or
+ *    story picture moved behind Zoo is caught although the chair hides it at rest.
+ * The set does not change with the topic (the story picture's slot counts as ink for every topic).
+ */
 export const torsoProblems = (cam: CameraSpec, topic: TopicId, o: {layout?: Layout; chair?: string} = {}): string[] => {
 	const c = lookCam(cam);
 	if (!c || !cam.cast.includes('zoo')) return [];
 	const L = o.layout ?? c.layout;
-	const found = new Map<string, number>();
-	let n = 0;
-	for (let i = 0; i <= 8; i++)
-		for (let j = 0; j <= 4; j++) {
-			n++;
-			const tk = backdropTokenAt(L, ZOO_TORSO.x + (ZOO_TORSO.w * i) / 8, ZOO_TORSO.y + (ZOO_TORSO.h * j) / 4, o.chair);
-			if (tokenLightness(tk) < 60) found.set(tk, (found.get(tk) ?? 0) + 1);
-		}
-	return [...found].map(([tk, count]) => `opsroom/${cam.format}/${cam.id}/${topic}: Zoo's torso stands in front of ${tk} (L* ${tokenLightness(tk).toFixed(1)}) at ${count} of ${n} points (CV4b keeps L* >= 60)`);
+	const pass = (chair: string | null): Map<string, number> => {
+		const found = new Map<string, number>();
+		for (let i = 0; i <= 8; i++)
+			for (let j = 0; j <= 4; j++) {
+				const tk = backdropTokenAt(L, ZOO_TORSO.x + (ZOO_TORSO.w * i) / 8, ZOO_TORSO.y + (ZOO_TORSO.h * j) / 4, chair);
+				if (tokenLightness(tk) < 60) found.set(tk, (found.get(tk) ?? 0) + 1);
+			}
+		return found;
+	};
+	const where = `opsroom/${cam.format}/${cam.id}/${topic}`;
+	return [
+		...[...pass(o.chair ?? C.silver)].map(([tk, count]) => `${where}: Zoo's torso stands in front of ${tk} (L* ${tokenLightness(tk).toFixed(1)}) at ${count} of 45 points (CV4b keeps L* >= 60)`),
+		...[...pass(null)].map(([tk, count]) => `${where}: the set behind Zoo's chair is ${tk} (L* ${tokenLightness(tk).toFixed(1)}) at ${count} of 45 torso points (CV4b keeps L* >= 60)`),
+	];
 };
 
 export const opsroomSpec: StudioSpec = {

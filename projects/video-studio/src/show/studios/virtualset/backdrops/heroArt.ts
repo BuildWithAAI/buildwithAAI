@@ -10,7 +10,8 @@
  *   - art that is drawn to bleed (the vault's wall) keeps its `x1` inside the bay and must run past the frame edge.
  *
  * So no camera can cut a story object by accident (review 2026-11-29: a tree, a node and a key cut by the frame in
- * the Short, the two-shot and Badger's shot). tests/layout.test.ts checks every topic in every camera.
+ * the Short, the two-shot and Badger's shot). src/show/tests/studio-virtualset.test.ts checks every topic in every
+ * camera.
  */
 export type StoryTopic = 'hack' | 'courts' | 'launch' | 'opsec';
 export const STORY_TOPICS: readonly StoryTopic[] = ['hack', 'courts', 'launch', 'opsec'];

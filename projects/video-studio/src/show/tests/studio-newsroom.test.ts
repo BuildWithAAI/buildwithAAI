@@ -115,7 +115,7 @@ const furniture = (f: Format, s: CameraSlots, k: Case, captions: boolean, topicT
 	if (f === 'landscape') return slotItems(f, s, captions ? 'captioned' : k.mode, k.segTag);
 	const header = topicTag || !k.segTag || !s.segmentTag ? slotItems(f, s, 'tagRow') : [{what: 'segment tag', box: segmentTagBox(s.segmentTag)}, {what: 'DEVELOPING', box: developingRightBox(f, s.developingRight!)}];
 	if (k.mode !== 'lowerThird') return header;
-	return [...slotItems(f, s, 'lowerThird').filter((t) => t.what !== 'DEVELOPING'), ...header];
+	return [...slotItems(f, s, 'lowerThird').filter((t) => t.what !== 'DEVELOPING' && t.what !== 'tag row'), ...header];
 };
 
 test('newsroom matrix: every camera x topic x captions x push is clean (T2 (1)-(9))', () => {
@@ -265,4 +265,33 @@ test('newsroom: push and framesHero per camera (report)', () => {
 		'vertical/shortBadger: push 1, framesHero true',
 		'vertical/full: push 1, framesHero false',
 	]);
+});
+
+// --- §6.3 slot values, written out (studio px); a change needs this table and a SLOT_CHANGES entry
+const lt = (x: number, y: number, edge: 'top' | 'bottom', maxW: number, sourceAlign: 'left' | 'right', sourceMaxW: number) => ({x, y, edge, maxW, sourceAlign, sourceMaxW});
+const row = (x: number, y: number, maxW: number, align: 'left' | 'right', stack?: 'up' | 'down') => (stack ? {x, y, maxW, align, stack} : {x, y, maxW, align});
+const seg = (x: number, y: number, maxW: number) => ({x, y, maxW});
+const LANE_L = {x: 460, y: 876, w: 1000, h: 144};
+const V_ROW = row(54, 204, 500, 'left');
+const V_DEV = {right: 1026, y: 204, maxW: 440};
+const V_SEG = seg(54, 204, 500);
+/** Slots of every camera of a studio, keyed format/intent:camera id. */
+const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: CameraSpec): CameraSlots | null}) =>
+	Object.fromEntries((['landscape', 'vertical'] as Format[]).flatMap((f) => spec.cameras(f).map((c) => [`${f}/${c.intent}:${c.id}`, spec.slots(f, c)])));
+
+test('newsroom: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
+	const vert = (lower: ReturnType<typeof lt> | null, captions = {x: 130, y: 1348, w: 820, h: 188}) => ({lowerThird: lower, tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions});
+	assert.deepEqual(slotTable(NR), {
+		// two: lower third y 960 -> 1000, tag row and segment tag maxW 900/800 -> 740 (recorded); stacks down
+		'landscape/wide:two': {lowerThird: lt(96, 1000, 'bottom', 1300, 'left', 1300), tagRow: row(1824, 54, 740, 'right', 'down'), tagRowCaptioned: row(1824, 54, 740, 'right', 'down'), developingRight: null, segmentTag: seg(96, 54, 740), captions: LANE_L},
+		'landscape/zooR:zoo': {lowerThird: lt(96, 1000, 'bottom', 880, 'left', 880), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(96, 784, 880, 'left', 'up'), developingRight: null, segmentTag: seg(1000, 54, 824), captions: LANE_L},
+		'landscape/zooL:point': {lowerThird: null, tagRow: row(96, 922, 780, 'left', 'up'), tagRowCaptioned: row(96, 784, 780, 'left', 'up'), developingRight: null, segmentTag: seg(900, 54, 924), captions: LANE_L},
+		'landscape/badgerR:badger': {lowerThird: null, tagRow: row(1824, 922, 760, 'right', 'up'), tagRowCaptioned: row(1824, 784, 760, 'right', 'up'), developingRight: null, segmentTag: seg(96, 54, 500), captions: LANE_L},
+		'landscape/none:full': {lowerThird: null, tagRow: row(1824, 54, 900, 'right'), tagRowCaptioned: row(1824, 54, 900, 'right'), developingRight: null, segmentTag: seg(96, 54, 800), captions: LANE_L},
+		'vertical/two:short': vert(lt(54, 730, 'bottom', 972, 'left', 972)),
+		'vertical/zoo:shortZoo': vert(null),
+		'vertical/badger:shortBadger': vert(null),
+		'vertical/none:full': vert(null),
+	});
+	assert.equal(SLOT_CHANGES.length, 4);
 });

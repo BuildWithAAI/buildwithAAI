@@ -10,7 +10,7 @@ import type {Format, ShowScene, ShowStoryboard, Timeline} from '../types.ts';
 import {episodeSpans, shortSpans, spanAt, type ShowSpan} from '../timing.ts';
 import {lowerThirdEnvelope, tagRowEnvelope} from '../studio/checks.ts';
 import type {CameraSlots, CameraSpec, DevelopingText, FurniturePlacement, PlannedScene, SceneStaging, Staged, StudioId, TagLabelKey, TopicId} from '../studio/types.ts';
-import {developingSite, FURNITURE_ROWS, FURNITURE_TONE, lowerThirdRows, placementAt, tagRowBox, tagSite} from '../furniture/rules.ts';
+import {developingSite, FURNITURE_ROWS, FURNITURE_TONE, lowerThirdRows, placementAt, tagRowBox, tagRowLayout, tagSite} from '../furniture/rules.ts';
 
 const FPS = 30;
 
@@ -247,6 +247,13 @@ test('vertical Short: DEVELOPING at the header row right, the segment tag gives 
 	const u06 = placementAt(sb, untagged, bare, spans[3].from, false) as FurniturePlacement;
 	assert.deepEqual(u06.tagRow, V_SLOTS.tagRow);
 	assert.equal(developingSite(u06), 'tagRow');
+	// a segment-tagged scene there: DEVELOPING holds the header row's left part, so the segment tag gives way to it
+	const how = {...staged, scenes: staged.scenes.map((g, i) => (i === 1 ? {...g, tag: null, developing: DEV} : g))};
+	const h03 = placementAt(sb, how, bare, spans[1].from + 20, false) as FurniturePlacement;
+	assert.deepEqual([h03.tagRow, developingSite(h03), h03.segmentTag, h03.segmentTagSlot], [V_SLOTS.tagRow, 'tagRow', null, null]);
+	// with developingRight the row is down, and the segment tag takes the header row's left part
+	const h03r = placementAt(sb, how, planned, spans[1].from + 20, false) as FurniturePlacement;
+	assert.deepEqual([h03r.tagRow, developingSite(h03r), h03r.segmentTag, h03r.segmentTagSlot], [null, 'right', 'How it worked', V_SLOTS.segmentTag]);
 });
 
 test('FURNITURE_TONE equals each landed studio spec furnitureTone (F7)', async () => {
@@ -296,6 +303,22 @@ test('F6 geometry: worst-case rows match the U0 envelopes', () => {
 	assert.deepEqual(tagRowBox(right, true, 'landscape'), tagRowEnvelope('landscape', right));
 	assert.deepEqual(tagRowBox(right, false, 'landscape'), {x: 924, y: 54, w: 900, h: FURNITURE_ROWS.landscape.tag});
 	assert.deepEqual(tagRowBox({x: 96, y: 922, maxW: 880, align: 'left'}, true, 'landscape'), {x: 96, y: 922, w: 880, h: 84});
+	// a stacking row (TagRowSlot.stack): the tag's line plus DEVELOPING's, inside the U0 envelope
+	const up = {x: 1824, y: 922, maxW: 760, align: 'right' as const, stack: 'up' as const};
+	const down = {x: 1824, y: 54, maxW: 740, align: 'right' as const, stack: 'down' as const};
+	assert.deepEqual(tagRowBox(up, true, 'landscape', true), {x: 1064, y: 866, w: 760, h: 140});
+	assert.deepEqual(tagRowBox(down, true, 'landscape', true), {x: 1084, y: 54, w: 740, h: 140});
+	assert.deepEqual(tagRowBox(up, true, 'landscape', true), tagRowEnvelope('landscape', up));
+	assert.deepEqual(tagRowBox(down, true, 'landscape', true), tagRowEnvelope('landscape', down));
+	assert.deepEqual(tagRowBox(up, true, 'landscape', false), {x: 1064, y: 922, w: 760, h: 84});
+	// where the tag (w 360) and DEVELOPING (w 416, h 84) go: side by side, or each on its own line at the aligned edge
+	assert.deepEqual(tagRowLayout(up, 'landscape', 360, {w: 416, h: 84}, false), {tag: {x: 1036, y: 922}, dev: {x: 1408, y: 922}});
+	assert.deepEqual(tagRowLayout(up, 'landscape', 360, {w: 416, h: 84}, true), {tag: {x: 1464, y: 866}, dev: {x: 1408, y: 922}});
+	assert.deepEqual(tagRowLayout(down, 'landscape', 360, {w: 416, h: 84}, true), {tag: {x: 1464, y: 54}, dev: {x: 1408, y: 110}});
+	assert.deepEqual(tagRowLayout({x: 96, y: 922, maxW: 780, align: 'left', stack: 'up'}, 'landscape', 360, {w: 416, h: 84}, true), {tag: {x: 96, y: 866}, dev: {x: 96, y: 922}});
+	// a row without `stack` never stacks; a lone DEVELOPING sits at the aligned edge
+	assert.deepEqual(tagRowLayout(right, 'landscape', 360, {w: 416, h: 84}, true), {tag: {x: 1036, y: 54}, dev: {x: 1408, y: 54}});
+	assert.deepEqual(tagRowLayout(right, 'landscape', null, {w: 416, h: 84}, false), {tag: null, dev: {x: 1408, y: 54}});
 	// the tallest landscape lower third is §6.3's 242 px
 	assert.equal(rows.reduce((s, b) => s + b.h, 0), 242);
 });

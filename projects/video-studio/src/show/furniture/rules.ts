@@ -33,10 +33,33 @@ export const PLATE_IN = 4;
 /** Frames the plate and source take to wipe in (both together: a headline never shows without its source). */
 export const PLATE_WIPE = 8;
 
-/** The tag row at its worst case: maxW wide from its aligned edge; as tall as the DEVELOPING tab when it is up. */
-export const tagRowBox = (slot: TagRowSlot, developing: boolean, format: Format): Box => {
+/**
+ * The tag row at its worst case: maxW wide from its aligned edge; as tall as the DEVELOPING tab when it is up. A
+ * stacked row (slot.stack) is the tag's line plus the tab's line: under the tag ('down'), or with the tag above ('up').
+ */
+export const tagRowBox = (slot: TagRowSlot, developing: boolean, format: Format, stacked = false): Box => {
 	const H = FURNITURE_ROWS[format];
-	return {x: slot.align === 'left' ? slot.x : slot.x - slot.maxW, y: slot.y, w: slot.maxW, h: developing ? H.developing : H.tag};
+	const x = slot.align === 'left' ? slot.x : slot.x - slot.maxW;
+	if (!(stacked && developing && slot.stack)) return {x, y: slot.y, w: slot.maxW, h: developing ? H.developing : H.tag};
+	return {x, y: slot.stack === 'down' ? slot.y : slot.y - H.tag - H.gap, w: slot.maxW, h: H.tag + H.gap + H.developing};
+};
+
+/**
+ * Where the tag and the DEVELOPING tab of a tag row sit (left edge and top of each), given their fitted widths and the
+ * tab's height. Side by side: the tag, a gap, then the tab, from the slot's aligned edge, tops at the slot's y.
+ * Stacked: each on its own line at the aligned edge; 'down' puts the tab under the tag, 'up' keeps the tab at the
+ * slot's y and lifts the tag above it. A row without `stack` is never stacked.
+ */
+export const tagRowLayout = (slot: TagRowSlot, format: Format, tagW: number | null, dev: {w: number; h: number} | null, stacked: boolean): {tag: {x: number; y: number} | null; dev: {x: number; y: number} | null} => {
+	const H = FURNITURE_ROWS[format];
+	const at = (w: number) => (slot.align === 'left' ? slot.x : slot.x - w);
+	if (stacked && slot.stack && tagW !== null && dev) {
+		if (slot.stack === 'down') return {tag: {x: at(tagW), y: slot.y}, dev: {x: at(dev.w), y: slot.y + H.tag + H.gap}};
+		return {tag: {x: at(tagW), y: slot.y - H.tag - H.gap}, dev: {x: at(dev.w), y: slot.y}};
+	}
+	const w = (tagW ?? 0) + (tagW !== null && dev ? H.gap : 0) + (dev?.w ?? 0);
+	const x0 = at(w);
+	return {tag: tagW !== null ? {x: x0, y: slot.y} : null, dev: dev ? {x: x0 + (tagW !== null ? tagW + H.gap : 0), y: slot.y} : null};
 };
 
 /** The DEVELOPING tab's worst-case box at a vertical camera's developingRight slot. */
@@ -129,9 +152,10 @@ export const placementAt = (sb: ShowStoryboard, staged: Staged, planned: Planned
 	// which has no tag tier
 	const rowSlot = collapsed ? slots.tagRowCaptioned : slots.tagRow;
 	const tagRow = mode === 'tagRow' || (mode === 'lowerThird' && vertical && (tag || (developing && !developingRight))) ? rowSlot : null;
-	// vertical: the segment tag gives way to the topic tag (§6.3); it needs a slot
+	// vertical: the segment tag gives way to whatever the header row carries (the topic tag, or DEVELOPING when the
+	// camera has no developingRight), since both sit at its left (§6.3); it needs a slot
 	const segKey = segmentTag(span.segment, sc);
-	const segmentTagSlot = segKey && slots.segmentTag && !(vertical && tag) ? slots.segmentTag : null;
+	const segmentTagSlot = segKey && slots.segmentTag && !(vertical && tagRow) ? slots.segmentTag : null;
 	return {
 		sceneId: span.id,
 		mode,

@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "channel": "_dev",
+  "slug": "news-studios-demo",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "News studios demo: fixture stories only, not real news - dev fixture",
+  "fiction": false,
+  "news": {
+    "format": "weekly-roundup",
+    "incidentIds": [
+      "inc-a-fixtureswap-drain",
+      "inc-b-assembly-recovery-rules",
+      "inc-c-fixturechain-support-desk",
+      "inc-d-fixturechain-recovery-date",
+      "inc-e-refund-desk-messages",
+      "inc-f-assembly-wallet-checks"
+    ],
+    "stories": [
+      {"incidentId": "inc-a-fixtureswap-drain", "slot": "lead", "sceneIds": ["s03", "s04", "s05", "s06"]},
+      {"incidentId": "inc-b-assembly-recovery-rules", "slot": "story-2", "sceneIds": ["s07", "s08"]},
+      {"incidentId": "inc-c-fixturechain-support-desk", "slot": "story-3", "sceneIds": ["s09", "s10"]},
+      {"incidentId": "inc-d-fixturechain-recovery-date", "slot": "story-4", "sceneIds": ["s11", "s12"]},
+      {"incidentId": "inc-e-refund-desk-messages", "slot": "scam-of-the-week", "sceneIds": ["s14"]},
+      {"incidentId": "inc-f-assembly-wallet-checks", "slot": "story-5", "sceneIds": ["s16", "s17", "s18"]}
+    ],
+    "categories": {
+      "inc-a-fixtureswap-drain": "hack",
+      "inc-b-assembly-recovery-rules": "regulation",
+      "inc-c-fixturechain-support-desk": "company",
+      "inc-d-fixturechain-recovery-date": "launch",
+      "inc-e-refund-desk-messages": "scam",
+      "inc-f-assembly-wallet-checks": "regulation"
+    },
+    "stages": {
+      "inc-b-assembly-recovery-rules": "passed",
+      "inc-c-fixturechain-support-desk": "completed",
+      "inc-d-fixturechain-recovery-date": "announced",
+      "inc-f-assembly-wallet-checks": "proposed"
+    },
+    "developing": {
+      "label": "DEVELOPING",
+      "asOf": "2026-11-29T06:00:00Z"
+    }
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "segment": "coldOpen",
+      "narration": "This is a demo of the new news studios. Every story in it is made up, and every name is a fixture. We open in the newsroom, the home desk.",
+      "onScreen": {
+        "kicker": "Studio demo · fixture stories only"
+      },
+      "zoo": {"expression": "neutral"},
+      "badger": {"present": true},
+      "badgerBeats": [{"reaction": "lookUp"}]
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Here is the rundown. An incident, a rule that passed, a company move, a feature date, a scam warning and a proposal. Each kind of story has its own room, and the backdrop follows the story.",
+      "onScreen": {
+        "title": "In this broadcast",
+        "bullets": ["A pool drain", "Recovery rules passed", "A support desk move", "A feature date", "A proposal"]
+      }
+    },
+    {
+      "id": "s03",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "This is a developing story. Story one is an incident, so we cut to the ops desk. FixtureSwap says a leaked key was used to drain its pools, according to Example Wire [src:src-wire]. Example Security Lab counts a higher figure [src:src-lab]. The meter shows both figures, side by side.",
+      "onScreen": {
+        "title": "FixtureSwap says a leaked key drained its pools",
+        "developing": "DEVELOPING",
+        "loss": "$3.1M",
+        "lossAlt": "$3.4M"
+      },
+      "rekt": {
+        "usd": 3100000,
+        "source": "src-wire",
+        "alt": {"usd": 3400000, "source": "src-lab"}
+      },
+      "badgerBeats": [{"reaction": "earsBack", "after": 1}]
+    },
+    {
+      "id": "s04",
+      "type": "talk",
+      "segment": "howItWorked",
+      "narration": "How it worked, as FixtureSwap tells it: one deployer key could upgrade the pool contract, and the funds then left across a bridge [src:src-fs]. In the long broadcast this board sits on my left, so I glance at it instead of pointing.",
+      "onScreen": {
+        "nodes": ["Leaked deployer key", "Pool contract upgraded", "Funds bridged out"],
+        "links": ["used to upgrade", "funds out"],
+        "cues": ["key", "upgrade", "bridge"]
+      },
+      "diagram": {"nodes": ["key", "contract", "bridge"]}
+    },
+    {
+      "id": "s05",
+      "type": "talk",
+      "segment": "beat",
+      "narration": "",
+      "minDurationSec": 1.4,
+      "transitionIn": "fade",
+      "badgerBeats": [{"reaction": "judge"}]
+    },
+    {
+      "id": "s06",
+      "type": "talk",
+      "segment": "badgerRedFlag",
+      "narration": "Badger's red flag: a single key that can change the contract holding your funds, with nobody else to sign.",
+      "onScreen": {
+        "flag": "One key can change the contract that holds your funds."
+      }
+    },
+    {
+      "id": "s07",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "Story two is a rule that passed, so we cut back to the newsroom. Example Assembly passed rules that ask wallet apps to offer a recovery contact, according to Example Wire International Security Desk [src:src-assembly]. The courthouse is behind us because the rule has passed.",
+      "onScreen": {
+        "title": "Example Assembly passes wallet recovery rules"
+      }
+    },
+    {
+      "id": "s08",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "The rules cover wallet apps that hold keys for their users, the same report says [src:src-assembly].",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": ["The rules passed", "Wallet apps that hold keys", "A recovery contact option"]
+      }
+    },
+    {
+      "id": "s09",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "Story three is company news. It stays in the newsroom, so only the backdrop changes, with a wipe from the courthouse to the plain wall. FixtureChain says it has completed the move of its support desk [src:src-chain].",
+      "onScreen": {
+        "title": "FixtureChain says it has completed the move of its customer support desk"
+      }
+    },
+    {
+      "id": "s10",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Company news has no drawn picture of its own yet, so it gets the plain wall. When a story opens with a loss figure, its picture holds for a moment before the meter comes in."
+    },
+    {
+      "id": "s11",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "Story four is a feature date, so we cut to the virtual set. FixtureChain announced a date for a wallet recovery feature, according to Example Ledger [src:src-ledger]. The network picture behind us is there because a date was announced.",
+      "onScreen": {
+        "title": "FixtureChain announces a recovery feature date"
+      }
+    },
+    {
+      "id": "s12",
+      "type": "talk",
+      "segment": "howItWorked",
+      "narration": "As FixtureChain describes it, you pick a recovery contact, and that contact can confirm it is you if you lose access [src:src-chain-blog]. In the long broadcast this board sits on my right, so I can point at it.",
+      "onScreen": {
+        "nodes": ["You pick a contact", "Contact confirms you", "Access comes back"],
+        "links": ["you lose access", "restores"],
+        "cues": ["contact", "confirm", "access"]
+      },
+      "diagram": {"nodes": ["phone", "message", "wallet"]}
+    },
+    {
+      "id": "s13",
+      "type": "talk",
+      "segment": "zooOneFix",
+      "narration": "Zoo's one fix: keep your recovery phrase on paper, offline, and never type it into a site or a chat. In the long broadcast the tip gets its own backdrop, wiped in, and I point at the card.",
+      "onScreen": {
+        "fix": "Keep your recovery phrase on paper, offline",
+        "detail": "Never type it into a site or a chat."
+      }
+    },
+    {
+      "id": "s14",
+      "type": "talk",
+      "segment": "scamOfTheWeek",
+      "narration": "Scam of the week, also made up: fake refund desks. Example Security Lab warns that messages offering a refund ask people to connect their wallet [src:src-scam]. This card fills the screen, so the set stays where it was.",
+      "onScreen": {
+        "title": "Fake \"refund desk\" messages",
+        "how": "A message offers a refund and asks you to connect your wallet.",
+        "tell": "A refund you never asked for.",
+        "fix": "Ignore it. Contact the service yourself."
+      },
+      "badger": {"present": true},
+      "badgerBeats": [{"reaction": "judge"}]
+    },
+    {
+      "id": "s15",
+      "type": "talk",
+      "segment": "beat",
+      "narration": "",
+      "minDurationSec": 1.2,
+      "badgerBeats": [{"reaction": "slowBlink"}]
+    },
+    {
+      "id": "s16",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "This is a developing story. Example Assembly proposed checks for wallet apps, and it is still a proposal, according to Example Wire [src:src-proposal]. So we are back in the newsroom with the plain wall, not the courthouse.",
+      "onScreen": {
+        "title": "Example Assembly proposes wallet app checks",
+        "developing": "DEVELOPING"
+      }
+    },
+    {
+      "id": "s17",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Under the proposal, wallet apps would be checked before they reach the app stores, Example Wire reports [src:src-proposal]. Notice the picture holds for a moment before this card comes in.",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": ["A proposal, not a law", "Checks for wallet apps"]
+      },
+      "badger": {"present": true},
+      "badgerBeats": [{"reaction": "judge"}]
+    },
+    {
+      "id": "s18",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Example Wire says the assembly will discuss it next month [src:src-proposal]. The developing label stays on every frame of this story, with the time the facts were checked.",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": ["Debate set for next month", "Details may change"]
+      },
+      "badger": {"present": true},
+      "badgerBeats": [{"reaction": "judge"}]
+    },
+    {
+      "id": "s19",
+      "type": "talk",
+      "segment": "correction",
+      "narration": "A correction, also part of the fixture. Earlier we said FixtureLend lost four million dollars. Example Hack Tracker lists {$3.6M|three point six million dollars} [src:src-tracker]. Corrections stay in the newsroom and never carry the developing label.",
+      "onScreen": {
+        "wrong": "FixtureLend lost $4M",
+        "correct": "Example Hack Tracker lists FixtureLend's loss at $3.6M.",
+        "date": "Nov 28, 2026",
+        "ref": "Applies to the Nov 27 brief"
+      }
+    },
+    {
+      "id": "s20",
+      "type": "talk",
+      "segment": "sources",
+      "narration": "",
+      "minDurationSec": 5,
+      "onScreen": {
+        "title": "Sources"
+      }
+    },
+    {
+      "id": "s21",
+      "type": "cta",
+      "segment": "desk",
+      "narration": "That is the end of the studio demo. Every story in it was made up. Subscribe for the real news, checked before it airs.",
+      "minDurationSec": 8,
+      "onScreen": {
+        "button": "Subscribe"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-wire",
+      "title": "FixtureSwap says a leaked key was used to drain its pools",
+      "url": "https://news.example.com/2026/11/27/fixtureswap-pools",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-lab",
+      "title": "Alert: FixtureSwap outflows",
+      "url": "https://lab.example.org/alerts/fixtureswap-outflows",
+      "publisher": "Example Security Lab",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-fs",
+      "title": "Incident update",
+      "url": "https://fixtureswap.example/blog/incident-update",
+      "publisher": "FixtureSwap",
+      "publishedAt": "2026-11-28",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-assembly",
+      "title": "Example Assembly passes wallet recovery rules",
+      "url": "https://wire.example.net/security/assembly-recovery-rules",
+      "publisher": "Example Wire International Security Desk",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-chain",
+      "title": "Our support desk has moved",
+      "url": "https://fixturechain.example/news/support-desk",
+      "publisher": "FixtureChain",
+      "publishedAt": "2026-11-26",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-ledger",
+      "title": "FixtureChain sets a date for wallet recovery",
+      "url": "https://ledger.example.com/2026/11/28/fixturechain-recovery",
+      "publisher": "Example Ledger",
+      "publishedAt": "2026-11-28",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-chain-blog",
+      "title": "How recovery contacts will work",
+      "url": "https://fixturechain.example/blog/recovery-contacts",
+      "publisher": "FixtureChain",
+      "publishedAt": "2026-11-28",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-scam",
+      "title": "Warning: fake refund desk messages",
+      "url": "https://lab.example.org/alerts/refund-desk",
+      "publisher": "Example Security Lab",
+      "publishedAt": "2026-11-26",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-proposal",
+      "title": "Example Assembly proposes checks for wallet apps",
+      "url": "https://news.example.com/2026/11/28/assembly-wallet-checks",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-28",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    },
+    {
+      "id": "src-tracker",
+      "title": "Incidents since 2026-10-01",
+      "url": "https://tracker.example.net/incidents?since=2026-10-01",
+      "publisher": "Example Hack Tracker",
+      "accessed": "2026-11-29",
+      "status": "verified"
+    }
+  ],
+  "shorts": [
+    {
+      "id": "short-hack",
+      "sceneIds": ["s03", "s04", "s05", "s06"],
+      "title": "Studio demo: an incident at the ops desk (fixture)"
+    },
+    {
+      "id": "short-launch",
+      "sceneIds": ["s11", "s12", "s13"],
+      "title": "Studio demo: a feature date on the virtual set (fixture)"
+    },
+    {
+      "id": "short-courts",
+      "sceneIds": ["s07", "s08", "s21"],
+      "title": "Studio demo: a rule that passed, in the newsroom (fixture)"
+    }
+  ]
+}

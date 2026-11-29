@@ -17,6 +17,7 @@ import {LowerThird} from '../furniture/LowerThird';
 
 export type ProbeCase = {
 	id: string; // studio/format/camera/slot
+	format: Format;
 	lang: Lang;
 	tone: FurnitureTone;
 	tag: string | null;
@@ -38,6 +39,8 @@ const widthOf = (root: HTMLElement, kinds: string[]): number | null => {
 	return Math.round(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)));
 };
 
+const rows = (root: HTMLElement, kinds: string[]): DOMRect[] => kinds.flatMap((k) => Array.from(root.querySelectorAll<HTMLElement>(`[data-news="${k}"]`)).map((e) => e.getBoundingClientRect()));
+
 const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, format, onDone}) => {
 	const ref = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -52,6 +55,12 @@ const Case: React.FC<{c: ProbeCase; format: Format; onDone: () => void}> = ({c, 
 			plate: c.lowerThird ? {w: widthOf(root, ['headline']), maxW: c.lowerThird.maxW, h: plate ? Math.round(plate.getBoundingClientRect().height) : null} : null,
 			source: c.lowerThird ? {w: widthOf(root, ['source']), maxW: c.lowerThird.sourceMaxW} : null,
 			developingRight: c.developingRight ? {w: widthOf(root, ['developing']), maxW: c.developingRight.maxW} : null,
+			// a tag row is stacked when its tag and DEVELOPING tops differ (TagRowSlot.stack)
+			stacked: !!c.tagRow && rows(root, ['tag']).length > 0 && rows(root, ['developing']).length > 0 && Math.round(rows(root, ['tag'])[0].top) !== Math.round(rows(root, ['developing'])[0].top),
+			rects: Array.from(root.querySelectorAll<HTMLElement>('[data-news]')).map((e) => {
+				const r = e.getBoundingClientRect();
+				return {kind: e.dataset.news ?? '', r: {x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height)}};
+			}),
 		};
 		console.log(`FURNITURE_PROBE ${JSON.stringify(out)}`);
 		onDone();

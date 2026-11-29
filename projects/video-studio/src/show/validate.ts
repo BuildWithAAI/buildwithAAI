@@ -13,10 +13,9 @@ import {BADGER_REACTIONS, DIAGRAM_KINDS} from './types.ts';
 import {list, onScreenStrings, SEGMENT_SPECS, segmentOf, segmentTag, str} from './segments.ts';
 import {lossAgrees} from './money.ts';
 import {conceptProblems} from './concept.ts';
-import {citedSourceIds, sceneSourceIds} from './sources.ts';
+import {citedSourceIds, parseIso, scenePublishers, sceneSourceIds} from './sources.ts';
 import {parseMarkup, MarkupError} from '../episode/markup.ts';
 import {EN_SHOW_UI} from './ui.ts';
-import {scenePublishers, parseIso} from './sources.ts';
 import {developingOf, isNewsMode, isPlainObject, newsStories, orderSpans, resolveStaging, TIMED_CODES} from './studio/resolve.ts';
 import {HEADLINE_LONG_CHARS, NEWS_STUDIO_IDS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type TagLabelKey} from './studio/types.ts';
 import {TAG_LABEL_EN} from './studio/categories.ts';
@@ -182,12 +181,15 @@ const validateNews = (sb: ShowStoryboard, o: {short: boolean; shortId?: string},
 		if (sc.rekt?.alt && MONEY_FIGURE.test(title)) out.push(err('headline.figureWithAlt', at, 'the title states a figure while the Rekt Meter shows two outlets\' figures; drop the figure from the title'));
 		if (title.length > HEADLINE_LONG_CHARS) out.push(warn('headline.long', at, `the headline is ${title.length} characters; over ${HEADLINE_LONG_CHARS} it may not fit the lower third (render-time error)`));
 	});
+	const staged = newsStaging(sb, o.short ? (o.shortId ?? null) : null);
+	// a tag on air in this render over the budget is an error: the furniture is proven (T5b probe) for TAG_MAX_CHARS
+	// only, and a longer tag can throw at render time; an unused one is a warning
+	const onAir = new Set(staged ? staged.scenes.map((st) => st.tag) : Object.keys(TAG_LABEL_EN));
 	for (const key of Object.keys(TAG_LABEL_EN) as TagLabelKey[]) {
 		const own = sb.showUi?.[key];
 		const text = typeof own === 'string' && own.trim() ? own.trim() : TAG_LABEL_EN[key];
-		if (text.length > TAG_MAX_CHARS) out.push(warn('tag.long', `storyboard.showUi.${key}`, `tag "${text}" is ${text.length} characters; the tag row is sized for ${TAG_MAX_CHARS}`));
+		if (text.length > TAG_MAX_CHARS) out.push((onAir.has(key) ? err : warn)('tag.long', `storyboard.showUi.${key}`, `tag "${text}" is ${text.length} characters; the tag row is sized for ${TAG_MAX_CHARS}`));
 	}
-	const staged = newsStaging(sb, o.short ? (o.shortId ?? null) : null);
 	if (!staged || (o.short && !o.shortId)) return;
 	out.push(...staged.issues.filter((i) => !TIMED_CODES.has(i.code)));
 	const bare = staged.scenes.find((st) => st.developing && !st.developing.asOf);

@@ -8,14 +8,21 @@
  *  - Every scene draws the header row: its segment tag and, for a developing story (news.developing), the DEVELOPING
  *    badge, so the label is on every frame. Review badges mark silent previews, dev fixtures and unreviewed
  *    translations (never publishable).
+ *  - News studios (news.categories set): stageShow (studio/resolve.ts) picks each scene's studio, backdrop and
+ *    furniture; its spans carry the forced cuts (studio changes, backdrop wipes). The topic tag, DEVELOPING and the
+ *    headline lower third are drawn ONCE per frame by the furniture layer, outside every scene transition (F0), and
+ *    captions sit in each camera's lane. Without news.categories every scene stages on the podcast set, as before.
  */
 import React, {useEffect, useMemo, useState} from 'react';
 import {AbsoluteFill, Html5Audio, Sequence, spring, staticFile, useCurrentFrame, useDelayRender, useVideoConfig} from 'remotion';
 import type {ShowSegment} from './types';
 import type {ResolvedShow, ShowProps} from './load';
 import {resolveChannelName} from './channel';
-import {episodeSpans, shortSpans, type ShowSpan, type TransitionKind} from './timing';
+import {type ShowSpan, type TransitionKind} from './timing';
 import {planShow} from './perf/plan';
+import {stageShow} from './studio/resolve';
+import {STUDIO_SPECS} from './studio/registry';
+import {FurnitureLayer} from './furniture/Layer';
 import {loadLangFonts} from '../episode/i18n/fonts';
 import {EASE} from '../episode/motion';
 import {G} from './graphics/theme';
@@ -71,12 +78,16 @@ const ShowBody: React.FC<{r: ResolvedShow; channelName: string | null}> = ({r, c
 	const {fps} = useVideoConfig();
 	const sb = r.storyboard;
 	const format = r.format;
-	const spans = useMemo(() => (format === 'vertical' ? shortSpans(sb, r.timeline, r.shortId as string, fps) : episodeSpans(sb, r.timeline, fps)), [r, sb, format, fps]);
+	// podcast mode: the spans are episodeSpans / shortSpans unchanged
+	const staged = useMemo(() => stageShow(sb, r.timeline, format, format === 'vertical' ? (r.shortId as string) : null, fps), [r, sb, format, fps]);
+	const spans = staged.spans;
 	const plan = useMemo(
-		() => planShow({sb, tl: r.timeline, spans, format, fps, frames: r.durationInFrames, seed: `${sb.slug}:${sb.lang}:${format}:${r.shortId ?? 'episode'}`}),
-		[sb, r, spans, format, fps],
+		() => planShow({sb, tl: r.timeline, spans, format, fps, frames: r.durationInFrames, seed: `${sb.slug}:${sb.lang}:${format}:${r.shortId ?? 'episode'}`, staged}),
+		[sb, r, spans, format, fps, staged],
 	);
 	const pages = useMemo(() => (r.captions ? captionPages(spans, r.timeline, sb.lang, fps) : []), [r, spans, sb.lang, fps]);
+	// news: each scene's camera has its own caption lane; podcast: today's band
+	const lanes = useMemo(() => (staged.news ? plan.scenes.map((p) => STUDIO_SPECS[p.cam.studio].captionBand(format, p.cam)) : undefined), [staged, plan, format]);
 	const machine = sb.lang !== sb.sourceLang && sb.translation?.status !== 'native-reviewed';
 	const review = [
 		...(r.timeline.mock ? ['SILENT PREVIEW · mock timeline, not lip-synced'] : []),
@@ -99,6 +110,10 @@ const ShowBody: React.FC<{r: ResolvedShow; channelName: string | null}> = ({r, c
 					plan,
 					channelName,
 					segmentStart: opensSegment(spans, k),
+					staging: plan.scenes[k].staging,
+					cam: plan.scenes[k].cam,
+					staged,
+					captions: r.captions,
 				};
 				const Scene = SEGMENTS[s.segment];
 				return (
@@ -109,7 +124,8 @@ const ShowBody: React.FC<{r: ResolvedShow; channelName: string | null}> = ({r, c
 					</Sequence>
 				);
 			})}
-			{r.captions ? <ShowCaptions pages={pages} format={format} lang={sb.lang} /> : null}
+			{staged.news ? <FurnitureLayer sb={sb} staged={staged} planned={plan.scenes} captions={r.captions} drawSegmentTag={false} /> : null}
+			{r.captions ? <ShowCaptions pages={pages} format={format} lang={sb.lang} spans={lanes ? spans : undefined} lanes={lanes} /> : null}
 			<ReviewBadges items={review} right={REVIEW_POS[format].right} bottom={REVIEW_POS[format].bottom} frameWidth={width} />
 			{r.narration && format === 'landscape' ? <Html5Audio src={staticFile(r.narration)} name="narration" /> : null}
 			{r.narration && format === 'vertical'

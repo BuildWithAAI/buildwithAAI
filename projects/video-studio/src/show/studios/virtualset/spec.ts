@@ -153,11 +153,15 @@ const vsBoxes = (format: Format, seg: ShowSegment, cam: CameraSpec): SegmentBoxe
  *  - wide tagRow/tagRowCaptioned.maxW 900 -> 880: at 900 the row starts at x 924, inside Zoo's clear zone (to 943.7).
  *  - wide/two segmentTag {96, 54, 800} -> null: no news segment draws a segment tag on a two-shot (§7.1), and at
  *    y 54-114 it would enter Zoo's clear zone in `two` (from y 108.9) and in `wide` pushed in (from y 106.9).
+ *  - short lowerThird source right, sourceMaxW 440 -> source left, sourceMaxW 972: a 400 px text box cannot hold a
+ *    40-character publisher at the 24 px floor (T5b probe), and attribution is never shortened (F3, F5). Left-aligned
+ *    under the plate the tier spans y 746-790, which ends above Zoo's clear zone (from y 804.8).
  */
 export const SLOT_CHANGES = [
 	'wide/two/anchor lowerThird.y 1010 -> 1026 (lower third on the desk top in wide)',
 	'wide tagRow.maxW 900 -> 880 (Zoo clear zone)',
 	'wide/two segmentTag -> null (never drawn on a two-shot; Zoo clear zone)',
+	'short lowerThird source right 440 -> left 972 (the source tier must hold a 40-character publisher)',
 ] as const;
 
 const LANE_L = CAPTION_LANE.landscape;
@@ -182,16 +186,16 @@ const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 	},
 	anchor: {
 		lowerThird: {x: 96, y: 1026, edge: 'bottom', maxW: 880, sourceAlign: 'left', sourceMaxW: 880},
-		tagRow: {x: 96, y: 922, maxW: 880, align: 'left'},
-		tagRowCaptioned: {x: 96, y: 784, maxW: 880, align: 'left'},
+		tagRow: {x: 96, y: 922, maxW: 880, align: 'left', stack: 'up'},
+		tagRowCaptioned: {x: 96, y: 784, maxW: 880, align: 'left', stack: 'up'},
 		developingRight: null,
 		segmentTag: {x: 1000, y: 54, maxW: 824},
 		captions: LANE_L,
 	},
 	badger: {
 		lowerThird: null,
-		tagRow: {x: 96, y: 922, maxW: 1000, align: 'left'},
-		tagRowCaptioned: {x: 96, y: 784, maxW: 1000, align: 'left'},
+		tagRow: {x: 96, y: 922, maxW: 1000, align: 'left', stack: 'up'},
+		tagRowCaptioned: {x: 96, y: 784, maxW: 1000, align: 'left', stack: 'up'},
 		developingRight: null,
 		segmentTag: {x: 1190, y: 54, maxW: 634},
 		captions: LANE_L,
@@ -205,9 +209,9 @@ const SLOTS: Record<CamId | 'fullL' | 'fullV', CameraSlots | null> = {
 		segmentTag: null,
 		captions: LANE_L,
 	},
-	// the source tier stays right of Zoo's clear zone (x 583)
+	// the lower third ends at y 790, above Zoo's clear zone (from y 804.8), so its source tier can take the full width
 	short: {
-		lowerThird: {x: 54, y: 596, edge: 'top', maxW: 972, sourceAlign: 'right', sourceMaxW: 440},
+		lowerThird: {x: 54, y: 596, edge: 'top', maxW: 972, sourceAlign: 'left', sourceMaxW: 972},
 		tagRow: {x: 54, y: 204, maxW: 500, align: 'left'},
 		tagRowCaptioned: {x: 54, y: 204, maxW: 500, align: 'left'},
 		developingRight: {right: 1026, y: 204, maxW: 440},

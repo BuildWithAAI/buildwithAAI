@@ -3,6 +3,8 @@
  * "four point two million dollars"). Pages of 2-4 words from the episode engine's pager (src/episode/captions/pages.ts),
  * on an off-white plate with the house outline, the spoken word on a slate chip. The band sits below every face and,
  * in Shorts, inside the safe area and left of the action buttons (layout/boxes.ts CAPTION_BAND; tests check it).
+ * News studios pass `lanes`, one band per span (the camera's caption lane); a page sits in the lane of the scene on
+ * screen. Without them every page uses CAPTION_BAND, as before.
  */
 import React, {useMemo} from 'react';
 import {useCurrentFrame, useVideoConfig} from 'remotion';
@@ -13,6 +15,8 @@ import {UNSPACED} from '../../episode/markup';
 import {fontFor} from '../../episode/i18n/fonts';
 import {useFit, t} from '../graphics/text';
 import {CAPTION_BAND} from '../layout/boxes';
+import type {Box} from '../diagram/layout';
+import {spanAt, type ShowSpan} from '../timing';
 import {G, OUTLINE, R} from '../graphics/theme';
 
 const PAD = {x: 28, y: 12};
@@ -21,8 +25,7 @@ export {captionPages};
 
 const spec = (format: Format) => (format === 'vertical' ? t('heading', 900, 62, 44, 2, 1.12, {balance: true}) : t('heading', 900, 50, 36, 2, 1.12, {balance: true}));
 
-const Page: React.FC<{page: CaptionPage; format: Format; lang: Lang; nowMs: number}> = ({page, format, lang, nowMs}) => {
-	const band = CAPTION_BAND[format];
+const Page: React.FC<{page: CaptionPage; format: Format; lang: Lang; nowMs: number; band: Box}> = ({page, format, lang, nowMs, band}) => {
 	const s = spec(format);
 	const fit = useFit(page.text, s, lang, band.w - 2 * PAD.x, band.h - 2 * PAD.y, 'caption');
 	const font = fontFor(lang, s.role, s.weight);
@@ -61,11 +64,14 @@ const Page: React.FC<{page: CaptionPage; format: Format; lang: Lang; nowMs: numb
 	);
 };
 
-export const ShowCaptions: React.FC<{pages: CaptionPage[]; format: Format; lang: Lang}> = ({pages, format, lang}) => {
+/** `lanes` (optional) is parallel to `spans`: the caption band of each scene. */
+export const ShowCaptions: React.FC<{pages: CaptionPage[]; format: Format; lang: Lang; spans?: ShowSpan[]; lanes?: Box[]}> = ({pages, format, lang, spans, lanes}) => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
 	const nowMs = frameToMs(frame, fps);
 	const page = useMemo(() => pages.find((p) => nowMs >= p.startMs && nowMs < p.endMs) ?? null, [pages, nowMs]);
 	if (!page) return null;
-	return <Page key={page.startMs} page={page} format={format} lang={lang} nowMs={nowMs} />;
+	const span = spans && lanes ? spanAt(spans, frame) : null;
+	const band = (span && lanes?.[(spans as ShowSpan[]).indexOf(span)]) || CAPTION_BAND[format];
+	return <Page key={`${page.startMs}:${band.x},${band.y}`} page={page} format={format} lang={lang} nowMs={nowMs} band={band} />;
 };

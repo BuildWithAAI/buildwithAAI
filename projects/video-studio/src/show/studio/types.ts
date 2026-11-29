@@ -90,7 +90,13 @@ export type CameraSpec = {
 export type CameraCtx = {seg: ShowSegment; topic: TopicId; hasCard: boolean};
 
 /** Furniture slots of one news camera (screen px, before push-in; furniture is never pushed). */
-export type TagRowSlot = {x: number; y: number; maxW: number; align: 'left' | 'right'}; // x = the aligned edge; y = top of the row
+/**
+ * x = the aligned edge; y = top of the row. `stack`: where the row puts DEVELOPING on its own line when the tag and
+ * DEVELOPING do not fit side by side (measured at render): 'down' under the tag, 'up' at y with the tag lifted above
+ * it. Without `stack` the row never stacks, so the T5b probe must show a TAG_MAX_CHARS tag beside the longest
+ * DEVELOPING fits it (en, es); a row that holds no DEVELOPING (vertical: it is at developingRight) needs none.
+ */
+export type TagRowSlot = {x: number; y: number; maxW: number; align: 'left' | 'right'; stack?: 'up' | 'down'};
 /** y is the lower third's edge named by `edge` (bottom: the source tier ends at y; top: the first tier starts at y); x is its left edge. */
 export type LowerThirdSlot = {x: number; y: number; edge: 'top' | 'bottom'; maxW: number; sourceAlign: 'left' | 'right'; sourceMaxW: number};
 /** Vertical only: DEVELOPING right-aligned at `right`, top at y. */
@@ -128,7 +134,12 @@ export type SetFrame = {
 	backdrop: BackdropState;
 	heroHidden: boolean; // = planned.heroHidden (decided per scene, never per frame)
 	onAir: boolean; // g >= plan.onAirFrom
-	deskSigns: boolean; // newsroom two-shot name supers/plaque: no lower third and no card in this scene
+	/**
+	 * This scene shows no lower third and no card (decided per scene, never per frame). Every studio may read it for
+	 * desk dressing that sits where the lower third goes: the newsroom's two-shot name supers and plaque, the ops
+	 * desk's console name plates and key panels. The engine sets it for every news scene, whatever the studio.
+	 */
+	deskSigns: boolean;
 	frame: number; // global frame
 	channelName: string | null;
 	lang: string;
@@ -165,7 +176,7 @@ export type SceneStaging = {
 	wipeFrom: TopicId | null; // landscape backdrop wipe from this topic (§4.3 step 7); null = none
 	studioChange: boolean; // this span's studio differs from the previous span's
 	forceCut: boolean; // the authored transition is replaced by a cut (studio change or wipe)
-	developing: DevelopingText | null; // label already resolved (D18 text rule)
+	developing: DevelopingText | null; // label already resolved (D18 text rule); null in podcast mode (HeaderRow reads developingOf)
 	rule: StagingRule;
 };
 /** stageShow's result: `spans` already carry the forced cuts (timing.ts applyForcedCuts); `scenes` is parallel to it. */

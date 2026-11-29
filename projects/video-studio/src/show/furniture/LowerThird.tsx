@@ -1,45 +1,29 @@
 /**
  * The lower third of a news headline scene (D9, D19, F3, F6, F7): the tag tier (landscape only: topic tag and the
  * DEVELOPING tab, sitting on the plate), the headline plate and its source tier, stacked from the slot's edge.
- *  - The plate tries one line (landscape 46 -> 40 px, vertical 54 -> 48 px) and otherwise takes two lines (38 -> 36 px,
+ *  - The plate tries one line (landscape 46 -> 40 px, vertical 54 px, F6) and otherwise takes two lines (38 -> 36 px,
  *    vertical 54 -> 42 px). The two-line fit goes through useFit, so a title that cannot fit throws (headline.long).
  *  - The plate and the source wipe in together at `enterAt` (local frame): a headline never shows without its source.
  *    The tag tier is static, so the tag and DEVELOPING are on every frame.
  *  - onLight: slate plate, off-white text. onDark: off-white plate, ink text.
  */
-import React, {useMemo} from 'react';
+import React from 'react';
 import type {Format, Lang} from '../types';
 import type {DevelopingText, FurnitureTone, LowerThirdSlot} from '../studio/types';
 import {G, OUTLINE, R} from '../graphics/theme';
 import {t, useFit, type TextSpec} from '../graphics/text';
 import {enter} from '../graphics/parts';
-import {fitText, prepText} from '../../episode/text/fit';
-import {measureFor} from '../../episode/text/measure';
-import {fontFor, lineFactor} from '../../episode/i18n/fonts';
-import {UNSPACED} from '../../episode/markup';
+import {fontFor} from '../../episode/i18n/fonts';
 import {DevelopingTabAt, useDevelopingFit} from './DevelopingTab';
 import {ROW_GAP, TopicTagAt, useTagFit} from './TagRow';
 import {SourceTier, sourceText} from './SourceTier';
 import {FURNITURE_ROWS, lowerThirdLayout, PLATE_WIPE, tagTierH} from './rules';
+import {useFits} from './trialFit';
 
 const PAD = 28; // plate side inset
 const PLATE: Record<Format, {one: TextSpec; two: TextSpec}> = {
 	landscape: {one: t('heading', 800, 46, 40, 1, 1.1), two: t('heading', 800, 38, 36, 2, 1.1, {balance: true})},
-	vertical: {one: t('heading', 800, 54, 48, 1, 1.1), two: t('heading', 800, 54, 42, 2, 1.1, {balance: true})},
-};
-
-/** True when the title fits the plate on one line (a trial fit that never throws; the drawn fit is useFit's). */
-const useFitsOneLine = (text: string, spec: TextSpec, lang: Lang, w: number, h: number): boolean => {
-	const font = fontFor(lang, spec.role, spec.weight);
-	return useMemo(() => {
-		const r = fitText(
-			prepText(text, spec, lang),
-			{maxWidth: w, maxHeight: h, maxSize: spec.maxSize, minSize: spec.minSize, maxLines: 1, lineHeight: spec.lineHeight * lineFactor(lang), unspaced: UNSPACED.has(lang), lang},
-			measureFor(font),
-		);
-		return !r.overflow && r.lines.length <= 1;
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [text, lang, w, h, spec.maxSize, spec.minSize, spec.lineHeight, font.fontFamily, font.fontWeight]);
+	vertical: {one: t('heading', 800, 54, 54, 1, 1.1), two: t('heading', 800, 54, 42, 2, 1.1, {balance: true})},
 };
 
 export const plateColors = (tone: FurnitureTone): {fill: string; text: string} => (tone === 'onLight' ? {fill: G.slate, text: G.onDark} : {fill: G.card, text: G.ink});
@@ -58,7 +42,7 @@ export const LowerThird: React.FC<{
 }> = ({slot, tag, developing, headline, sourceLabel, tone, format, lang, local, enterAt}) => {
 	const H = FURNITURE_ROWS[format];
 	const textW = slot.maxW - 2 * PAD;
-	const one = useFitsOneLine(headline.text, PLATE[format].one, lang, textW, H.plate1 - 2 * OUTLINE);
+	const one = useFits(headline.text, PLATE[format].one, lang, textW, H.plate1 - 2 * OUTLINE);
 	const oneFit = useFit(one ? headline.text : '', PLATE[format].one, lang, textW, H.plate1 - 2 * OUTLINE, 'lower-third headline');
 	const twoFit = useFit(one ? '' : headline.text, PLATE[format].two, lang, textW, H.plate2 - 2 * OUTLINE, 'lower-third headline');
 	const fit = one ? oneFit : twoFit;

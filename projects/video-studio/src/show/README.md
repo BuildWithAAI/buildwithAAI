@@ -143,3 +143,28 @@ storyboard, is mock outside `_dev`, or is not voiced with im_nicola.
 ## Weekly broadcast and crypto-news stories (2026-11-29)
 
 The weekly broadcast is a `ShowEpisode` storyboard with the existing segments and no `shorts` key (`news.format: weekly-roundup`, `news.stories` for the claim gate; the validator ignores both). A crypto-news story uses a `headline` scene without `loss` or `rekt` (no Rekt Meter, no tag) and `desk` scenes; there is no diagram icon for regulators, courts or companies yet. `news.developing` still draws one badge on every frame: a developing story in a broadcast keeps "developing" in the title and every thumbnail. One test pins this (`tests/validate.test.ts`, the weekly broadcast). No set or layout code changed.
+
+## News studios (wired 2026-11-29)
+
+A storyboard with `news.categories` (an object, even `{}`) renders in the three news studios: the newsroom, the
+virtual set and the security operations desk (`src/show/studios/`). Without it nothing changes: every scene stages on
+the podcast set, the plan equals the pre-studio snapshots and the 173-frame pixel baseline is identical.
+
+- **Staging** (`studio/resolve.ts`, `stageShow`): each scene's studio, backdrop, topic tag and DEVELOPING from its
+  story's category and stage; forced hard cuts at studio changes and backdrop wipes. `Show.tsx` renders its spans.
+- **Registry** (`studio/registry.ts` pure, `studio/layers.tsx` React): every studio's spec and layers. The plan and
+  the scenes read cameras, boxes, slots and caption lanes only through it.
+- **Plan** (`perf/plan.ts`): each scene gets `cam`, `staging`, `slots`, `cardEnterAt` and `heroHidden`. Gestures,
+  glances, push-ins and Badger's visibility follow the camera's flags (`point`, `graphic`, `cast`, `full`, `push`).
+  In news mode a headline has a card only with `rekt`. On held scenes (§4.3 step 9) the card enters at
+  `cardEnterAt` (36 frames, 48 after a wipe), so the story picture shows first. `plan.issues` carries
+  `staging.heroShort` (`studio/heroTime.ts`) when a story's picture never shows for 30 frames in a row.
+- **Furniture** (`furniture/`): the topic tag, the one DEVELOPING and the headline lower third with its source are
+  drawn once per frame by `FurnitureLayer` in `ShowBody`, outside every scene transition. In news mode `HeaderRow`
+  draws only the segment tag, at the camera's slot.
+- **Headline** (D9): in news mode no title card and no pill. Landscape with `rekt` shows the Rekt Meter alone; vertical
+  with `rekt` keeps the full card; without `rekt` there is no card.
+- **Captions** sit in each camera's caption lane (`ShowCaptions` `lanes`).
+- Tests: `tests/studio-*.test.ts` and `tests/furniture.test.ts`, all in `tests/run.ts`; `dev/planSnapshot.ts --check`
+  compares podcast plans with the T0 snapshots.
+- The pipeline does not write `news.categories` yet, so generated storyboards still render on the podcast set.

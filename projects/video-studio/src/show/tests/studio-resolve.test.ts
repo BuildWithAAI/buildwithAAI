@@ -478,11 +478,9 @@ test('resolve: a one-story daily without stories keeps the global label on every
 		assert.equal(st.news, false);
 		assert.deepEqual(st.spans, shortId ? shortSpans(sb, tl, shortId, 30) : episodeSpans(sb, tl, 30));
 		assert.deepEqual(st.issues, []);
+		// developing is null too: HeaderRow draws the global label itself in podcast mode (T7: podcast / neutral / no wipe / null)
 		for (const x of st.scenes)
-			assert.deepEqual(
-				{...x, developing: null},
-				{sceneId: x.sceneId, studio: 'podcast', topic: 'neutral', category: null, tag: null, storyKey: null, intent: null, holdHero: false, wipeFrom: null, studioChange: false, forceCut: false, developing: null, rule: 'podcast'},
-			);
+			assert.deepEqual(x, {sceneId: x.sceneId, studio: 'podcast', topic: 'neutral', category: null, tag: null, storyKey: null, intent: null, holdHero: false, wipeFrom: null, studioChange: false, forceCut: false, developing: null, rule: 'podcast'});
 	}
 });
 
@@ -555,9 +553,15 @@ test('validate: a good news storyboard raises no news issue; each §4.2 code fir
 	for (const [code, issues, want] of cases) {
 		assert.deepEqual(msgs(issues, code), want, code);
 		// errors refuse the render, warnings do not
-		const level = ['categories.missing', 'stages.value', 'staging.fallbackBackdrop', 'staging.override', 'staging.short', 'staging.shortHeadlineLate', 'staging.split', 'staging.entryShot', 'staging.sideFlip', 'headline.long', 'tag.long', 'developing.unassigned'].includes(code) ? 'warning' : 'error';
+		const level = ['categories.missing', 'stages.value', 'staging.fallbackBackdrop', 'staging.override', 'staging.short', 'staging.shortHeadlineLate', 'staging.split', 'staging.entryShot', 'staging.sideFlip', 'headline.long', 'developing.unassigned'].includes(code) ? 'warning' : 'error';
 		assert.ok(issues.filter((i) => i.code === code).every((i) => i.level === level), `${code} is a ${level}`);
 	}
+	// tag.long: an error for a tag on air in this render (above: tagHack), a warning for one that is not
+	const unused = bad((sb) => (sb.showUi = {tagScam: 'SCAMS AND FRAUD'})).filter((i) => i.code === 'tag.long');
+	assert.deepEqual(unused, [{level: 'warning', code: 'tag.long', where: 'storyboard.showUi.tagScam', msg: 'tag "SCAMS AND FRAUD" is 15 characters; the tag row is sized for 12'}]);
+	// categories.missing: every on-air incident, also one that staging never routes (news.incidentIds only)
+	const unrouted = bad((sb) => news(sb).incidentIds = [...(news(sb).incidentIds as string[]), 'inc-x']);
+	assert.deepEqual(msgs(unrouted, 'categories.missing'), ['storyboard.news.categories inc-x: incident "inc-x" is on air but has no category; it renders as neutral in the home studio']);
 	// the timed codes are stageShow's (tested above): staging.changes, staging.transition
 });
 

@@ -2,24 +2,28 @@
  * T5b furniture width probe runner (dev tool; SPEC §9, risk K1). Bundles src/show/dev/furnitureProbeIndex.ts once and
  * renders one still per case: every studio camera slot (tag row, captioned tag row, lower third, vertical
  * developingRight) with the longest tag label, DEVELOPING and the longest "as of", a 70-character headline and a
- * 40-character source, in en and es, at the kit's 24 px floors. A useFit throw fails that case. It prints each
- * measured width against its slot's maxW and exits 1 when a case threw or a width is over its slot.
+ * 40-character source, in en and es, at the kit's 24 px floors. Stress rows put a TAG_MAX_CHARS tag of the widest
+ * capital beside DEVELOPING in every tag row and lower-third tag tier. A useFit throw fails the case, stress rows
+ * included. It prints each measured width against its slot's maxW, checks every drawn element lies inside the
+ * slot's worst-case envelope (studio/checks.ts, the boxes the T2 matrices check), and exits 1 on any throw, width
+ * over a slot, element outside its envelope or missing still.
  *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/show/dev/furnitureProbe.ts --out <dir> [--bundle <dir>]
- * Slots come from src/show/studios/<id>/spec.ts when a studio unit has landed, else from the SPEC §6.3 values below.
- * Writes <out>/widths.txt, <out>/widths.json and the stills. Needs the preinstalled browser; no network.
+ * Slots come from src/show/studios/<id>/spec.ts. Writes <out>/widths.txt, <out>/widths.json and the stills. Needs
+ * the preinstalled browser; no network.
  */
-import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {bundle} from '@remotion/bundler';
 import {openBrowser, renderStill, selectComposition} from '@remotion/renderer';
 import type {Format, Lang} from '../types.ts';
+import type {Box} from '../diagram/layout.ts';
 import type {CameraSlots, DevelopingText, FurnitureTone, NewsStudioId, StudioSpec} from '../studio/types.ts';
 import {NEWS_STUDIO_IDS, TAG_MAX_CHARS} from '../studio/types.ts';
 import {TAG_LABEL_EN} from '../studio/categories.ts';
 import {formatAsOf} from '../sources.ts';
-import {FURNITURE_TONE} from '../furniture/rules.ts';
+import {developingRightBox, lowerThirdEnvelope, tagRowEnvelope} from '../studio/checks.ts';
 import type {ProbeCase} from './furnitureProbe.tsx';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -65,121 +69,94 @@ const WORDS: Record<'en' | 'es', Words> = {
 	},
 };
 const PUBLISHERS = ['Example Wire International Security Desk', 'Example Ledger']; // the first is the 40-character stress name
+/** The stress tag: TAG_MAX_CHARS of the widest capital (wider than M in the heading face), the tag.long budget. */
+const STRESS_TAG = 'W'.repeat(TAG_MAX_CHARS);
 
-// ---- slots: SPEC §6.3 starting values, used for a studio whose spec.ts has not landed
-type SlotSet = {studio: NewsStudioId; format: Format; camera: string; slots: CameraSlots};
-const LANE_L = {x: 460, y: 876, w: 1000, h: 144};
-const lt = (x: number, y: number, maxW: number, edge: 'top' | 'bottom' = 'bottom', sourceAlign: 'left' | 'right' = 'left', sourceMaxW = maxW) => ({x, y, edge, maxW, sourceAlign, sourceMaxW});
-const row = (x: number, y: number, maxW: number, align: 'left' | 'right') => ({x, y, maxW, align});
-const land = (studio: NewsStudioId, camera: string, lower: CameraSlots['lowerThird'], tagRow: CameraSlots['tagRow'], captioned: CameraSlots['tagRow'] = tagRow): SlotSet => ({
-	studio, format: 'landscape', camera, slots: {lowerThird: lower, tagRow, tagRowCaptioned: captioned, developingRight: null, segmentTag: null, captions: LANE_L},
-});
-const VROW = row(54, 204, 500, 'left');
-const vert = (studio: NewsStudioId, camera: string, lower: CameraSlots['lowerThird']): SlotSet => ({
-	studio, format: 'vertical', camera, slots: {lowerThird: lower, tagRow: VROW, tagRowCaptioned: VROW, developingRight: {right: 1026, y: 204, maxW: 440}, segmentTag: null, captions: {x: 130, y: 1312, w: 820, h: 188}},
-});
-const TOP_RIGHT = row(1824, 54, 900, 'right');
-const SPEC_SLOTS: Record<NewsStudioId, SlotSet[]> = {
-	newsroom: [
-		land('newsroom', 'two', lt(96, 960, 1300), TOP_RIGHT),
-		land('newsroom', 'zoo', lt(96, 1000, 880), row(96, 922, 880, 'left'), row(96, 784, 880, 'left')),
-		land('newsroom', 'point', null, row(96, 922, 780, 'left'), row(96, 784, 780, 'left')),
-		land('newsroom', 'badger', null, row(1824, 922, 760, 'right'), row(1824, 784, 760, 'right')),
-		land('newsroom', 'full', null, TOP_RIGHT),
-		vert('newsroom', 'short', lt(54, 730, 972)),
-		vert('newsroom', 'shortZoo', null),
-		vert('newsroom', 'full', null),
-	],
-	virtualset: [
-		land('virtualset', 'two', lt(96, 1010, 1196), TOP_RIGHT),
-		land('virtualset', 'anchor', lt(96, 1010, 880), row(96, 922, 880, 'left'), row(96, 784, 880, 'left')),
-		land('virtualset', 'badger', null, row(96, 922, 1000, 'left'), row(96, 784, 1000, 'left')),
-		land('virtualset', 'wideL', null, row(1824, 54, 792, 'right')),
-		land('virtualset', 'full', null, TOP_RIGHT),
-		vert('virtualset', 'short', lt(54, 596, 972, 'top', 'right', 440)),
-		vert('virtualset', 'full', null),
-	],
-	opsroom: [
-		land('opsroom', 'wide', lt(96, 958, 1150), TOP_RIGHT),
-		land('opsroom', 'anchor', lt(96, 1000, 900), row(1824, 922, 760, 'right'), row(1824, 784, 760, 'right')),
-		land('opsroom', 'badger', null, row(96, 922, 1000, 'left'), row(96, 784, 1000, 'left')),
-		land('opsroom', 'full', null, TOP_RIGHT),
-		vert('opsroom', 'short', lt(66, 746, 948)),
-		vert('opsroom', 'full', null),
-	],
-};
+// ---- slots: every camera of every studio's spec.ts
+type SlotSet = {studio: NewsStudioId; format: Format; camera: string; intents: string[]; slots: CameraSlots};
 
 const isSpec = (v: unknown): v is StudioSpec => typeof v === 'object' && v !== null && typeof (v as StudioSpec).slots === 'function' && typeof (v as StudioSpec).cameras === 'function';
 
-/** A landed studio's slots (every camera of both formats), or null when its spec.ts is not there or does not load. */
-const studioSlots = async (id: NewsStudioId): Promise<{sets: SlotSet[]; tone: FurnitureTone; from: string} | null> => {
+/** A studio's slots (every camera of both formats) and tone, from its spec.ts. */
+const studioSlots = async (id: NewsStudioId): Promise<{sets: SlotSet[]; tone: FurnitureTone}> => {
 	const file = join(ROOT, 'src', 'show', 'studios', id, 'spec.ts');
-	if (!existsSync(file)) return null;
-	try {
-		const mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-		const spec = Object.values(mod).find((v): v is StudioSpec => isSpec(v) && v.id === id);
-		if (!spec) return null;
-		const sets: SlotSet[] = [];
-		// several intents share one camera id (every vertical intent takes `short`): probe each distinct slot set once,
-		// and name a camera whose intents give different slots by its intent too, so case ids and stills never collide
-		const seen = new Map<string, string[]>();
-		for (const format of ['landscape', 'vertical'] as Format[])
-			for (const cam of spec.cameras(format)) {
-				const slots = spec.slots(format, cam);
-				if (!slots) continue;
-				const key = `${format}/${cam.id}`;
-				const json = JSON.stringify(slots);
-				const prior = seen.get(key) ?? [];
-				if (prior.includes(json)) continue;
-				seen.set(key, [...prior, json]);
-				sets.push({studio: id, format, camera: prior.length ? `${cam.id}.${cam.intent}` : cam.id, slots});
-			}
-		return {sets, tone: spec.furnitureTone, from: `src/show/studios/${id}/spec.ts`};
-	} catch (e) {
-		console.warn(`${id}: spec.ts did not load (${(e as Error).message.split('\n')[0]}); using the SPEC §6.3 values`);
-		return null;
-	}
+	const mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
+	const spec = Object.values(mod).find((v): v is StudioSpec => isSpec(v) && v.id === id);
+	if (!spec) throw new Error(`${file} exports no StudioSpec with id ${id}`);
+	// several intents share one camera id (every vertical intent takes `short`): one case per distinct slot set,
+	// named by the camera id and, where one id has several slot sets, by the intents that give each
+	const byId = new Map<string, SlotSet[]>();
+	for (const format of ['landscape', 'vertical'] as Format[])
+		for (const cam of spec.cameras(format)) {
+			const slots = spec.slots(format, cam);
+			if (!slots) continue;
+			const key = `${format}/${cam.id}`;
+			const list = byId.get(key) ?? [];
+			const same = list.find((x) => JSON.stringify(x.slots) === JSON.stringify(slots));
+			if (same) same.intents.push(cam.intent);
+			else list.push({studio: id, format, camera: cam.id, intents: [cam.intent], slots});
+			byId.set(key, list);
+		}
+	const sets = [...byId.values()].flatMap((list) => (list.length > 1 ? list.map((x) => ({...x, camera: `${x.camera}.${x.intents.join('+')}`})) : list));
+	return {sets, tone: spec.furnitureTone};
 };
+
+/** R5: the end-screen camera (intent wideL) only ever shows the outro, which has no topic tag. */
+const carriesTag = (set: SlotSet): boolean => !set.intents.every((i) => i === 'wideL');
 
 const casesFor = (set: SlotSet, tone: FurnitureTone, lang: 'en' | 'es'): ProbeCase[] => {
 	const w = WORDS[lang];
 	const dev: DevelopingText = {label: w.developing, asOf: w.asOf};
-	const base = {lang: lang as Lang, tone, tag: longest(w.tags), developing: dev, sourceLabel: w.source, headline: null};
+	const tag = carriesTag(set) ? longest(w.tags) : null;
+	const base = {lang: lang as Lang, tone, tag, developing: dev, sourceLabel: w.source, headline: null, format: set.format};
 	const id = `${set.studio}/${set.format}/${set.camera}`;
 	const s = set.slots;
 	const out: ProbeCase[] = [];
 	const vertical = set.format === 'vertical';
-	out.push({...base, id: `${id}/tagRow`, tagRow: s.tagRow, ...(vertical && s.developingRight ? {developingRight: s.developingRight} : {})});
+	const right = vertical && s.developingRight ? {developingRight: s.developingRight} : {};
+	const headline = {text: w.headline, publishers: PUBLISHERS};
+	out.push({...base, id: `${id}/tagRow`, tagRow: s.tagRow, ...right});
 	if (!vertical && JSON.stringify(s.tagRowCaptioned) !== JSON.stringify(s.tagRow)) out.push({...base, id: `${id}/tagRowCaptioned`, tagRow: s.tagRowCaptioned});
-	if (s.lowerThird) out.push({...base, id: `${id}/lowerThird`, lowerThird: s.lowerThird, headline: {text: w.headline, publishers: PUBLISHERS}, ...(vertical ? {tag: null, developing: null} : {})});
-	// TAG_MAX_CHARS stress: twelve wide capitals (informational; the tag.long budget, not a real label)
-	out.push({...base, id: `${id}/tagRow-stress`, tag: 'M'.repeat(TAG_MAX_CHARS), tagRow: s.tagRow, ...(vertical && s.developingRight ? {developingRight: s.developingRight} : {})});
+	if (s.lowerThird) out.push({...base, id: `${id}/lowerThird`, lowerThird: s.lowerThird, headline, ...(vertical ? {tag: null, developing: null} : {})});
+	// stress: a TAG_MAX_CHARS tag of the widest capital beside DEVELOPING, in each row and tag tier that carries a tag
+	if (tag) {
+		out.push({...base, id: `${id}/tagRow-stress`, tag: STRESS_TAG, tagRow: s.tagRow, ...right});
+		if (!vertical && JSON.stringify(s.tagRowCaptioned) !== JSON.stringify(s.tagRow)) out.push({...base, id: `${id}/tagRowCaptioned-stress`, tag: STRESS_TAG, tagRow: s.tagRowCaptioned});
+		if (s.lowerThird && !vertical) out.push({...base, id: `${id}/lowerThird-stress`, tag: STRESS_TAG, lowerThird: s.lowerThird, headline});
+	}
 	return out;
 };
 
-type Measured = {id: string; lang: string; row: M; tier: M; plate: (NonNullable<M> & {h: number | null}) | null; source: M; developingRight: M};
+type Rect = {x: number; y: number; w: number; h: number};
 type M = {w: number | null; maxW: number} | null;
+type Measured = {id: string; lang: string; row: M; tier: M; plate: (NonNullable<M> & {h: number | null}) | null; source: M; developingRight: M; stacked: boolean; rects: Array<{kind: string; r: Rect}>};
+
+/** The worst-case envelopes (T2's boxes) a case's elements must lie inside. */
+const envelopes = (c: ProbeCase, format: Format): Box[] => [
+	...(c.tagRow ? [tagRowEnvelope(format, c.tagRow)] : []),
+	...(c.developingRight ? [developingRightBox(format, c.developingRight)] : []),
+	...(c.lowerThird ? lowerThirdEnvelope(format, c.lowerThird).map((l) => l.box) : []),
+];
+const within = (r: Rect, b: Box): boolean => r.x >= b.x - 0.5 && r.y >= b.y - 0.5 && r.x + r.w <= b.x + b.w + 0.5 && r.y + r.h <= b.y + b.h + 0.5;
 
 const main = async () => {
 	const out = resolve(arg('out', join(tmpdir(), 'furniture-probe')) as string);
+	rmSync(join(out, 'stills'), {recursive: true, force: true}); // a still left by an earlier run never counts
 	mkdirSync(join(out, 'stills'), {recursive: true});
 	const sets: SlotSet[] = [];
 	const tones: Record<string, FurnitureTone> = {};
-	const origin: string[] = [];
 	for (const id of NEWS_STUDIO_IDS) {
 		const landed = await studioSlots(id);
-		if (landed) {
-			sets.push(...landed.sets);
-			tones[id] = landed.tone;
-			origin.push(`${id}: ${landed.from}`);
-		} else {
-			sets.push(...SPEC_SLOTS[id]);
-			tones[id] = FURNITURE_TONE[id];
-			origin.push(`${id}: SPEC §6.3 values (no spec.ts yet)`);
-		}
+		sets.push(...landed.sets);
+		tones[id] = landed.tone;
 	}
 	const cases: Record<Format, ProbeCase[]> = {landscape: [], vertical: []};
 	for (const set of sets) for (const lang of ['en', 'es'] as const) cases[set.format].push(...casesFor(set, tones[set.studio], lang));
+	const all = [...cases.landscape, ...cases.vertical];
+	const still = (c: ProbeCase) => join(out, 'stills', `${c.id.replace(/\//g, '_')}_${c.lang}.png`);
+	const names = all.map(still);
+	const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+	if (dupes.length) throw new Error(`furniture probe: case ids collide, so stills would overwrite each other: ${[...new Set(dupes)].join(', ')}`);
 	const bundleDir = arg('bundle');
 	const serveUrl = bundleDir && existsSync(join(bundleDir, 'index.html')) ? bundleDir : await bundle({entryPoint: join(ROOT, 'src', 'show', 'dev', 'furnitureProbeIndex.ts'), outDir: bundleDir});
 	const browserExecutable = browserPath();
@@ -197,7 +174,7 @@ const main = async () => {
 			try {
 				await renderStill({
 					composition, serveUrl, frame: i, inputProps, imageFormat: 'png', puppeteerInstance: browser, browserExecutable, overwrite: true,
-					output: join(out, 'stills', `${list[i].id.replace(/\//g, '_')}_${list[i].lang}.png`),
+					output: still(list[i]),
 					onBrowserLog: (log) => {
 						const hit = /FURNITURE_PROBE (\{.*\})/.exec(log.text);
 						if (hit) m = JSON.parse(hit[1]) as Measured;
@@ -213,18 +190,17 @@ const main = async () => {
 	await browser.close({silent: true});
 	process.stdout.write('\n');
 	// the table: one line per measured element, OVER where it is wider than its slot
-	const lines: string[] = [`furniture width probe (T5b), ${new Date().toISOString()}`, ...origin.map((o) => `slots  ${o}`), ''];
+	const lines: string[] = [`furniture width probe (T5b), ${new Date().toISOString()}`, ...NEWS_STUDIO_IDS.map((o) => `slots  ${o}: src/show/studios/${o}/spec.ts`), `stress tag "${STRESS_TAG}" (TAG_MAX_CHARS ${TAG_MAX_CHARS}); stacked = DEVELOPING on its own line (TagRowSlot.stack)`, ''];
 	const over: string[] = [];
 	const throws: string[] = [];
-	const stress: string[] = []; // informational: the TAG_MAX_CHARS budget is not a guaranteed fit (K1)
-	lines.push(['case'.padEnd(46), 'lang', 'part'.padEnd(16), 'width', 'maxW', 'verdict'].join('  '));
+	const outside: string[] = [];
+	lines.push(['case'.padEnd(52), 'lang', 'part'.padEnd(16), 'width', 'maxW', 'verdict'].join('  '));
 	for (const r of results) {
-		const name = r.c.id.padEnd(46);
+		const name = r.c.id.padEnd(52);
 		if (r.error || !r.m) {
 			const msg = r.error ?? 'no measurement logged';
 			lines.push(`${name}  ${r.c.lang.padEnd(4)}  THROW ${msg}`);
-			if (!r.c.id.endsWith('-stress')) throws.push(`${r.c.id} ${r.c.lang}: ${msg}`);
-			else stress.push(`${r.c.id} ${r.c.lang}: ${msg}`);
+			throws.push(`${r.c.id} ${r.c.lang}: ${msg}`);
 			continue;
 		}
 		const parts: Array<[string, M]> = [['tag row', r.m.row], ['tag tier', r.m.tier], ['headline plate', r.m.plate], ['source tier', r.m.source], ['developingRight', r.m.developingRight]];
@@ -232,22 +208,25 @@ const main = async () => {
 			if (!v) continue;
 			const fits = v.w !== null && v.w <= v.maxW;
 			const verdict = v.w === null ? 'none drawn' : fits ? 'ok' : `OVER by ${v.w - v.maxW}`;
-			const extra = part === 'headline plate' && r.m.plate?.h ? ` (h ${r.m.plate.h})` : '';
+			const extra = part === 'headline plate' && r.m.plate?.h ? ` (h ${r.m.plate.h})` : part === 'tag row' && r.m.stacked ? ' (stacked)' : '';
 			lines.push(`${name}  ${r.c.lang.padEnd(4)}  ${part.padEnd(16)}  ${String(v.w ?? '-').padStart(5)}  ${String(v.maxW).padStart(4)}  ${verdict}${extra}`);
-			if (v.w !== null && !fits && !r.c.id.endsWith('-stress')) over.push(`${r.c.id} ${r.c.lang} ${part}: ${v.w} > ${v.maxW}`);
+			if (v.w !== null && !fits) over.push(`${r.c.id} ${r.c.lang} ${part}: ${v.w} > ${v.maxW}`);
 		}
+		const env = envelopes(r.c, r.c.format);
+		for (const e of r.m.rects) if (!env.some((b) => within(e.r, b))) outside.push(`${r.c.id} ${r.c.lang} ${e.kind} ${JSON.stringify(e.r)} is outside its worst-case envelope`);
 	}
-	lines.push('', `cases ${results.length}, throws ${throws.length} (stress rows excluded), over ${over.length}`);
-	for (const t of throws) lines.push(`THROW  ${t}`);
-	for (const o of over) lines.push(`OVER   ${o}`);
-	if (stress.length) {
-		lines.push('', `stress (informational, not failures): ${stress.length} rows where ${TAG_MAX_CHARS} wide capitals throw. Every real label fits, but a dubbed tag at the TAG_MAX_CHARS budget can throw beside DEVELOPING in these rows.`);
-		for (const t of stress) lines.push(`STRESS ${t}`);
-	}
+	const missing = all.filter((c) => !existsSync(still(c))).map((c) => `${c.id} ${c.lang}`);
+	const stacked = results.filter((r) => r.m?.stacked).map((r) => `${r.c.id} ${r.c.lang}`);
+	lines.push('', `cases ${results.length} (stress rows included), throws ${throws.length}, over ${over.length}, outside envelope ${outside.length}, stills ${all.length - missing.length} of ${all.length}, stacked ${stacked.length}`);
+	for (const t of throws) lines.push(`THROW    ${t}`);
+	for (const o of over) lines.push(`OVER     ${o}`);
+	for (const o of outside) lines.push(`OUTSIDE  ${o}`);
+	for (const m of missing) lines.push(`NOSTILL  ${m}`);
+	for (const st of stacked) lines.push(`STACKED  ${st}`);
 	writeFileSync(join(out, 'widths.txt'), lines.join('\n') + '\n');
 	writeFileSync(join(out, 'widths.json'), JSON.stringify(results.map((r) => ({id: r.c.id, lang: r.c.lang, error: r.error, m: r.m})), null, 1));
 	console.log(lines.join('\n'));
-	process.exit(throws.length || over.length ? 1 : 0);
+	process.exit(throws.length || over.length || outside.length || missing.length ? 1 : 0);
 };
 
 main().catch((e) => {

@@ -1,7 +1,9 @@
 /**
  * Card building blocks for the segment scenes: a card (with a slate header strip only when the scene has its own
  * title: the segment's name is already in the header row's tag), a label pill, and the header row (segment tag +
- * the persistent DEVELOPING badge, placed away from the on-camera face).
+ * the persistent DEVELOPING badge, placed away from the on-camera face). In news mode the header row draws only the
+ * segment tag, at the camera's slot (or not at all where the furniture rules give that place to the topic tag): the
+ * topic tag and the one DEVELOPING are the furniture layer's, drawn once per frame outside the transitions (F0, F2).
  */
 import React from 'react';
 import type {Lang} from '../types';
@@ -14,7 +16,7 @@ import {segmentTag} from '../segments';
 import {showLabel} from '../ui';
 import {developingOf} from '../validate';
 import {formatAsOf} from '../sources';
-import type {SceneCtx} from './common';
+import {scenePlacement, type SceneCtx} from './common';
 
 export const headerH = (format: 'landscape' | 'vertical') => (format === 'landscape' ? 84 : 72);
 
@@ -63,6 +65,7 @@ export const Pill: React.FC<{text: string; x: number; y: number; lang: Lang; h?:
 
 /** The header row: the segment's recurring name (entering when the segment starts) and the DEVELOPING badge. */
 export const HeaderRow: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
+	if (ctx.staged.news) return <NewsSegmentTag ctx={ctx} />;
 	const shot = ctx.plan.scenes[ctx.k].shot;
 	const slots = headerSlots(ctx.format, shot);
 	const key = segmentTag(ctx.seg, ctx.sc);
@@ -80,5 +83,17 @@ export const HeaderRow: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
 				/>
 			) : null}
 		</>
+	);
+};
+
+/** News mode: the segment's recurring name at the camera's slot (furniture rules decide whether it shows). */
+const NewsSegmentTag: React.FC<{ctx: SceneCtx}> = ({ctx}) => {
+	const p = scenePlacement(ctx);
+	if (!p?.segmentTag || !p.segmentTagSlot) return null;
+	const slot = p.segmentTagSlot;
+	return (
+		<div data-news="segment">
+			<SegmentTag label={p.segmentTag} x={slot.x} y={slot.y} lang={ctx.lang} at={ctx.segmentStart ? 2 : -100} maxW={slot.maxW} />
+		</div>
 	);
 };

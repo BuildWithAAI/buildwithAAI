@@ -11,6 +11,7 @@ import {SHOW_SEGMENTS, type Format} from '../types.ts';
 import {camFaces, checkBoxes, checkCamera, checkSlots, lowerThirdEnvelope, slotItems, tagRowEnvelope, tokenLightness} from '../studio/checks.ts';
 import {NEWS_STUDIO_IDS, STORY_CATEGORIES, STORY_STAGES, TAG_MAX_CHARS, TOPIC_IDS, type CameraSlots, type CameraSpec, type StoryCategory} from '../studio/types.ts';
 import {CATEGORY_DEFAULTS, categoryFromIncident, TAG_LABEL_EN, topicFor} from '../studio/categories.ts';
+import {EN_SHOW_UI} from '../ui.ts';
 import {CARD_MIN_UP, HERO_HOLD, monitorSwitchFrame, panelProgress, WIPE_FRAMES, wipeProgress} from '../studio/wipe.ts';
 
 const FORMATS: Format[] = ['landscape', 'vertical'];
@@ -115,6 +116,12 @@ test('studio checks: furniture envelopes follow the slot anchors', () => {
 		{what: 'lower third', box: {x: 54, y: 596, w: 972, h: 150}},
 		{what: 'lower-third source', box: {x: 586, y: 746, w: 440, h: 44}},
 	]);
+	// a row that may stack (TagRowSlot.stack) also covers the tag's own line: under it ('down') or above it ('up')
+	assert.deepEqual(tagRowEnvelope('landscape', {x: 1824, y: 54, maxW: 740, align: 'right', stack: 'down'}), {x: 1084, y: 54, w: 740, h: 140});
+	assert.deepEqual(tagRowEnvelope('landscape', {x: 96, y: 922, maxW: 780, align: 'left', stack: 'up'}), {x: 96, y: 866, w: 780, h: 140});
+	assert.deepEqual(tagRowEnvelope('vertical', {x: 54, y: 204, maxW: 500, align: 'left', stack: 'down'}), {x: 54, y: 204, w: 500, h: 144});
+	// the vertical lower third has no tag tier: the header row is drawn with it
+	assert.deepEqual(slotItems('vertical', {...V_SLOTS, developingRight: null}, 'lowerThird').map((t) => t.what), ['lower third', 'lower-third source', 'tag row']);
 	assert.deepEqual(slotItems('landscape', L_SLOTS, 'captioned', true), [
 		{what: 'tag row', box: {x: 96, y: 784, w: 880, h: 84}},
 		{what: 'segment tag', box: {x: 96, y: 54, w: 800, h: 60}},
@@ -171,6 +178,33 @@ test('studio checks: tokenLightness gives CIE L* of a palette token', () => {
 test('studio contract: the §3 table, categoryFromIncident, topicFor and the wipe timing', () => {
 	for (const c of STORY_CATEGORIES) assert.ok((NEWS_STUDIO_IDS as readonly string[]).includes(CATEGORY_DEFAULTS[c].studio), `${c}: a news studio, never the podcast set`);
 	for (const [k, w] of Object.entries(TAG_LABEL_EN)) assert.ok(w.length <= TAG_MAX_CHARS, `${k}: "${w}" fits the tag budget`);
+	// the §3 table, written out: category -> studio, backdrop at a final stage, tag key, drawn, final stages
+	const table = Object.fromEntries(STORY_CATEGORIES.map((c) => [c, [CATEGORY_DEFAULTS[c].studio, CATEGORY_DEFAULTS[c].topic, CATEGORY_DEFAULTS[c].tag, CATEGORY_DEFAULTS[c].drawn, CATEGORY_DEFAULTS[c].finalStages ?? null]]));
+	assert.deepEqual(table, {
+		hack: ['opsroom', 'hack', 'tagHack', true, null],
+		scam: ['opsroom', 'neutral', 'tagScam', false, null],
+		'ai-security': ['opsroom', 'neutral', 'tagAiSecurity', false, null],
+		'opsec-tip': ['virtualset', 'opsec', 'tagOpsecTip', true, null],
+		regulation: ['newsroom', 'courts', 'tagRegulation', true, ['passed', 'in-force']],
+		enforcement: ['newsroom', 'courts', 'tagEnforcement', true, ['decided', 'settled']],
+		launch: ['virtualset', 'launch', 'tagLaunch', true, ['announced', 'live']],
+		company: ['newsroom', 'neutral', 'tagCompany', false, null],
+		correction: ['newsroom', 'neutral', 'tagCorrection', false, null],
+		neutral: ['newsroom', 'neutral', null, true, null],
+	});
+	// the English tag words (D15: the kind of story, never a verdict), and EN_SHOW_UI carries the same words
+	assert.deepEqual(TAG_LABEL_EN, {
+		tagHack: 'INCIDENT',
+		tagScam: 'SCAM WATCH',
+		tagAiSecurity: 'AI SECURITY',
+		tagOpsecTip: 'OPSEC TIP',
+		tagRegulation: 'REGULATION',
+		tagEnforcement: 'ENFORCEMENT',
+		tagLaunch: 'LAUNCHES',
+		tagCompany: 'INDUSTRY',
+		tagCorrection: 'CORRECTION',
+	});
+	for (const [k, w] of Object.entries(TAG_LABEL_EN)) assert.equal(EN_SHOW_UI[k as keyof typeof EN_SHOW_UI], w, k);
 	// a rug is an INCIDENT, never SCAM WATCH (D15)
 	const crypto = {exploit: 'hack', 'key-compromise': 'hack', bridge: 'hack', oracle: 'hack', governance: 'hack', rug: 'hack', other: 'hack', phishing: 'scam', drainer: 'scam', 'social-engineering': 'scam'};
 	const ai = {'ai-phishing': 'scam', 'deepfake-fraud': 'scam', 'prompt-injection': 'ai-security', 'ai-agent-exploit': 'ai-security', 'malicious-ai-tool': 'ai-security', 'model-supply-chain': 'ai-security', 'ai-data-exposure': 'ai-security', 'ai-assisted-attack': 'ai-security', 'ai-washing': 'company'};
@@ -181,10 +215,9 @@ test('studio contract: the §3 table, categoryFromIncident, topicFor and the wip
 	assert.equal(categoryFromIncident({lane: 'crypto', type: 'toString'}), 'neutral');
 	assert.equal(categoryFromIncident({}), 'neutral');
 	// courts and launch art only at a final stage; a missing or unknown stage is the least final
-	const final: Record<string, string[]> = {regulation: ['passed', 'in-force'], enforcement: ['decided', 'settled'], launch: ['announced', 'live']};
-	for (const [cat, stages] of Object.entries(final))
-		for (const s of [...STORY_STAGES, undefined, 'soon'])
-			assert.equal(topicFor(cat as StoryCategory, s), s && stages.includes(s) ? CATEGORY_DEFAULTS[cat as StoryCategory].topic : 'neutral', `${cat}/${s}`);
+	const final: Record<string, [string[], string]> = {regulation: [['passed', 'in-force'], 'courts'], enforcement: [['decided', 'settled'], 'courts'], launch: [['announced', 'live'], 'launch']};
+	for (const [cat, [stages, art]] of Object.entries(final))
+		for (const s of [...STORY_STAGES, undefined, 'soon']) assert.equal(topicFor(cat as StoryCategory, s), s && stages.includes(s) ? art : 'neutral', `${cat}/${s}`);
 	assert.equal(topicFor('hack'), 'hack');
 	assert.equal(topicFor('opsec-tip', 'proposed'), 'opsec');
 	for (const c of ['scam', 'ai-security', 'company', 'correction', 'neutral'] as const) assert.equal(topicFor(c, 'live'), 'neutral', c);

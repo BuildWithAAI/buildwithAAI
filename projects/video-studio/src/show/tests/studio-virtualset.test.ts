@@ -15,7 +15,7 @@ import {BADGER_HEAD, STAGE, ZOO_HEAD} from '../layout/stage.ts';
 import {BASE_SHOT} from '../perf/plan.ts';
 import {checkBoxes, checkCamera, checkSlots, lowerThirdEnvelope, slotItems, segmentTagBox, developingRightBox, tokenLightness, type Labeled} from '../studio/checks.ts';
 import {TOPIC_IDS, ZOO_SINGLE_SIDE, type CameraSlots, type CameraSpec, type TopicId} from '../studio/types.ts';
-import {deskSurfaceBottom, FRAMES_HERO, PUSH, torsoProblems, virtualsetSpec as spec, vsCamera} from '../studios/virtualset/spec.ts';
+import {deskSurfaceBottom, FRAMES_HERO, PUSH, SLOT_CHANGES, torsoProblems, virtualsetSpec as spec, vsCamera} from '../studios/virtualset/spec.ts';
 import {CAMS, CAM_IDS} from '../studios/virtualset/cameras.ts';
 import {WALLS} from '../studios/virtualset/walls.ts';
 import {HERO_ART, placeHero} from '../studios/virtualset/backdrops/heroArt.ts';
@@ -237,4 +237,41 @@ test('virtualset: planted defects fail with exact messages', () => {
 	// CV4b: a post moved behind Zoo on the end-screen wall
 	const wideL = spec.camera('landscape', 'wideL', {seg: 'outroEndScreen', topic: 'neutral', hasCard: true});
 	assert.deepEqual(torsoProblems(wideL, 'neutral', {...WALLS.wideL, posts: [228]}), [`virtualset/landscape/wideL/neutral: Zoo's torso stands in front of ${T.ink} (L* ${tokenLightness(T.ink).toFixed(1)}) at 5 of 45 points (CV4b keeps L* >= 60)`]);
+});
+
+// --- §6.3 slot values, written out (studio px); a change needs this table and a SLOT_CHANGES entry
+const lt = (x: number, y: number, edge: 'top' | 'bottom', maxW: number, sourceAlign: 'left' | 'right', sourceMaxW: number) => ({x, y, edge, maxW, sourceAlign, sourceMaxW});
+const row = (x: number, y: number, maxW: number, align: 'left' | 'right', stack?: 'up' | 'down') => (stack ? {x, y, maxW, align, stack} : {x, y, maxW, align});
+const seg = (x: number, y: number, maxW: number) => ({x, y, maxW});
+const LANE_L = {x: 460, y: 876, w: 1000, h: 144};
+const V_ROW = row(54, 204, 500, 'left');
+const V_DEV = {right: 1026, y: 204, maxW: 440};
+const V_SEG = seg(54, 204, 500);
+/** Slots of every camera of a studio, keyed format/intent:camera id. */
+const slotTable = (spec: {cameras(f: Format): CameraSpec[]; slots(f: Format, c: CameraSpec): CameraSlots | null}) =>
+	Object.fromEntries((['landscape', 'vertical'] as Format[]).flatMap((f) => spec.cameras(f).map((c) => [`${f}/${c.intent}:${c.id}`, spec.slots(f, c)])));
+
+test('virtualset: slots equal §6.3 with the recorded changes (SLOT_CHANGES) and the stacking rows', () => {
+	const two = (maxW: number) => ({lowerThird: lt(96, 1026, 'bottom', 1196, 'left', 1196), tagRow: row(1824, 54, maxW, 'right'), tagRowCaptioned: row(1824, 54, maxW, 'right'), developingRight: null, segmentTag: null, captions: LANE_L});
+	const anchor = {lowerThird: lt(96, 1026, 'bottom', 880, 'left', 880), tagRow: row(96, 922, 880, 'left', 'up'), tagRowCaptioned: row(96, 784, 880, 'left', 'up'), developingRight: null, segmentTag: seg(1000, 54, 824), captions: LANE_L};
+	const badger = {lowerThird: null, tagRow: row(96, 922, 1000, 'left', 'up'), tagRowCaptioned: row(96, 784, 1000, 'left', 'up'), developingRight: null, segmentTag: seg(1190, 54, 634), captions: LANE_L};
+	const lane = {x: 130, y: 1312, w: 820, h: 188};
+	// short: source right 440 -> left 972 (recorded): the source tier must hold a 40-character publisher
+	const short = {lowerThird: lt(54, 596, 'top', 972, 'left', 972), tagRow: V_ROW, tagRowCaptioned: V_ROW, developingRight: V_DEV, segmentTag: V_SEG, captions: lane};
+	assert.deepEqual(slotTable(spec), {
+		// wide/two: lower third y 1010 -> 1026, wide tag row maxW 900 -> 880, segment tag -> null (recorded)
+		'landscape/wide:wide': two(880),
+		'landscape/wide:two': two(900),
+		'landscape/zooR:anchor': anchor,
+		'landscape/zooL:anchor': anchor,
+		'landscape/badgerR:badger': badger,
+		'landscape/badgerC:badger': badger,
+		'landscape/wideL:wideL': {lowerThird: null, tagRow: row(1824, 54, 792, 'right'), tagRowCaptioned: row(1824, 54, 792, 'right'), developingRight: null, segmentTag: null, captions: LANE_L},
+		'landscape/none:full': {lowerThird: null, tagRow: row(1824, 54, 900, 'right'), tagRowCaptioned: row(1824, 54, 900, 'right'), developingRight: null, segmentTag: seg(96, 54, 800), captions: LANE_L},
+		'vertical/two:short': short,
+		'vertical/zoo:short': short,
+		'vertical/badger:short': short,
+		'vertical/none:full': {...short, lowerThird: null},
+	});
+	assert.equal(SLOT_CHANGES.length, 4);
 });

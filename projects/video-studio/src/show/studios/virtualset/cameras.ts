@@ -16,7 +16,7 @@
  * on the right (key light upper left, shadows on the right). Right-side singles (the show's zooR and badgerR),
  * vertical singles and full-frame graphics are NOT part of this look yet.
  *
- * Pure data (node can load it): tests/layout.test.ts checks every backdrop in every camera.
+ * Pure data (node can load it): src/show/tests/studio-virtualset.test.ts checks every backdrop in every camera.
  */
 import {BADGER_EYES, BADGER_HEAD, STAGE, ZOO_EYES, ZOO_HEAD, type Rect} from '../../layout/stage.ts';
 import {SAFE} from '../../layout/shots.ts';

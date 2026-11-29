@@ -1,6 +1,7 @@
 /**
  * Where the graphics of the virtual set sit (pure data, px): the lower third per format, the Short's head column and
- * the caption lanes. One place, so the stills, the walls (walls.ts) and the layout test (tests/layout.test.ts) agree.
+ * the caption lanes. One place, so the stills, the walls (walls.ts) and the layout test
+ * (src/show/tests/studio-virtualset.test.ts) agree.
  *
  * Landscape lower third: on the desk front, 12 px or more under its edge line, down to the safe bottom (y 1026).
  *   Rows: topic tab + DEVELOPING (46) / headline plate (112) / source line (40), 8 px apart.

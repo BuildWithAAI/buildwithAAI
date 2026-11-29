@@ -5,3 +5,14 @@ import './validate.test.ts';
 import './timing.test.ts';
 import './perf.test.ts';
 import './layout.test.ts';
+// News studios (SPEC §9). studio-podcast runs after layout.test.ts: a copied layout constant would be caught (T3).
+import './studio-checks.test.ts';
+import './studio-podcast.test.ts';
+import './studio-resolve.test.ts';
+import './furniture.test.ts';
+import './studio-newsroom.test.ts';
+import './studio-virtualset.test.ts';
+import './studio-opsroom.test.ts';
+import './studio-contract.test.ts';
+import './studio-plan.test.ts';
+import './studio-lint.test.ts';
