@@ -421,8 +421,10 @@ class OfflineAiLane(unittest.TestCase):
         cyber = self.incidents["2026-11-21-cyber-bridge"]
         self.assertEqual(cyber["lane"], "crypto")
         self.assertNotIn("therecord", {s["id"] for s in cyber["sources"]})
-        self.assertIn("UK cyber agency seeing ‘marked rise’ in AI-driven attacks",
-                      [u["title"] for u in self.doc["unclustered"]])
+        # repair round 5: an unclustered item is listed by outlet, date and reason only (no headline)
+        self.assertIn("therecord", [u["sourceId"] for u in self.doc["unclustered"]])
+        self.assertNotIn("UK cyber agency seeing ‘marked rise’ in AI-driven attacks", json.dumps(self.doc["unclustered"],
+                                                                                              ensure_ascii=False))
 
     # every crypto incident of the recorded fixtures as the radar before the AI lane (d8dee9a) built it: status, the
     # reason for it and the title (where "reported" and "(developing)" live)

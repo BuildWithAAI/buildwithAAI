@@ -65,6 +65,14 @@ export type RadarSource = {
 	urlRef?: string;
 	/** A single researcher's blog: one outlet's vote, never a confirmation on its own. */
 	confirmsAlone?: boolean;
+	/** The organisation whose own statement this outlet relays (radar status rule), or null. */
+	statement?: string | null;
+	/** Who the outlet relays (used only to tell outlets apart): two outlets with one origin are one vote. */
+	origin?: string | null;
+	/** A newsletter round-up of several stories: never counts for a status. */
+	roundup?: boolean;
+	/** The crypto-news lane: an item from a markets section, let in as a business event (radar general.py). */
+	priceSection?: boolean;
 	// ---- the crypto-news lane (radar general block) ----
 	/** Does this source vote for the story's status (tier A/B, not a rumour, not hedged)? */
 	votes?: boolean;
@@ -107,6 +115,16 @@ export type GeneralInfo = {
 	followUp: boolean;
 	firstRadarDate: string | null;
 	stageHistory: Array<{stage: string; radarDate: string}>;
+	/**
+	 * The stage each outlet gives the act (the radar's stageBySource), outlet and stage only: the radar's quotes are
+	 * left out, since a quote can come from an outlet whose wording was withheld.
+	 */
+	stageBySource: Array<{publisher: string; stage: string; stageLabel: string}>;
+	/**
+	 * The outlets give different stages (the radar's "sources disagree on the stage"). The story is then told at no
+	 * single stage: stageLabel says so, stageClass is provisional, and it is never picked automatically.
+	 */
+	stageDisputed: boolean;
 };
 
 /** A held story (a person as the subject or target, tier C only, a rumour): category, stage, outlet and reason only. */
@@ -171,7 +189,8 @@ export type RadarFile = {
 	userAgent?: string;
 	top: RadarIncident[];
 	alsoSeen: RadarIncident[];
-	unclustered?: Array<{sourceId: string; tier: string; title: string; url: string; publishedUtc?: string | null; excerpt?: string; reason?: string}>;
+	// repair round 5: the radar lists an unclustered item by outlet, date and reason only (no title, excerpt or link)
+	unclustered?: Array<{sourceId: string; tier: string; title?: string; url?: string; urlRef?: string; publishedUtc?: string | null; excerpt?: string; reason?: string; wordsWithheld?: boolean}>;
 	corrections?: RadarCorrection[];
 	sources?: Array<{id: string; name?: string; tier?: string; status?: string; httpStatus?: number | null; fetchedUtc?: string | null; items?: number; warnings?: string[]}>;
 	counts?: Record<string, number>;

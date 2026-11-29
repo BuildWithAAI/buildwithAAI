@@ -131,6 +131,15 @@ export const storyAsIncident = (rawStory: unknown): RadarIncident | null => {
 	const figures: GeneralFigure[] = (Array.isArray(x.figures) ? x.figures : []).filter(isRecord).filter((f) => typeof f.amount === 'number' && typeof f.role === 'string' && typeof f.by === 'string' && typeof f.quote === 'string') as unknown as GeneralFigure[];
 	const timing = isRecord(x.timing) ? x.timing : {};
 	const headline = isRecord(x.headline) && typeof x.headline.text === 'string' ? {text: x.headline.text, publisher: typeof x.headline.publisher === 'string' ? x.headline.publisher : undefined, generated: x.headline.generated === true} : null;
+	const missing = strs(x.shortReady.missing);
+	// the stage per outlet, without the radar's quotes (a quote can come from an outlet whose wording was withheld)
+	const stageBySource = (Array.isArray(x.stageBySource) ? x.stageBySource : [])
+		.filter(isRecord)
+		.filter((b) => typeof b.stage === 'string' && b.stage)
+		.map((b) => ({publisher: typeof b.publisher === 'string' && b.publisher ? b.publisher : typeof b.sourceId === 'string' ? b.sourceId : 'an outlet', stage: String(b.stage), stageLabel: typeof b.stageLabel === 'string' && b.stageLabel ? b.stageLabel : String(b.stage)}));
+	// outlets that disagree on the stage: the story has no single stage (the radar's own flag, or its stage per outlet)
+	const statedStages = new Set(stageBySource.map((b) => b.stage).filter((st) => st !== 'unstated'));
+	const stageDisputed = missing.includes('sources disagree on the stage') || (typeof x.stageNote === 'string' && /sources disagree on the stage/i.test(x.stageNote)) || statedStages.size > 1;
 	return {
 		id: x.id,
 		title: x.title,
@@ -152,13 +161,15 @@ export const storyAsIncident = (rawStory: unknown): RadarIncident | null => {
 		firstSeenUtc: isDate(x.firstRadarDate) ? x.firstRadarDate : undefined,
 		facts: (x.facts as unknown[]).filter((f): f is RadarIncident['facts'][number] => isRecord(f) && typeof f.text === 'string' && typeof f.sourceId === 'string' && typeof f.quote === 'string'),
 		score: x.score as RadarIncident['score'],
-		shortReady: {ready: x.shortReady.ready === true, missing: strs(x.shortReady.missing)},
+		shortReady: stageDisputed && !missing.includes('sources disagree on the stage') ? {ready: false, missing: [...missing, 'sources disagree on the stage']} : {ready: x.shortReady.ready === true, missing},
 		general: {
 			category: x.category,
 			categoryLabel: typeof x.categoryLabel === 'string' ? x.categoryLabel : x.category,
 			stage: x.stage,
-			stageLabel: typeof x.stageLabel === 'string' ? x.stageLabel : x.stage,
-			stageClass: x.stageClass === 'final' ? 'final' : 'provisional',
+			stageLabel: stageDisputed ? 'sources disagree on the stage' : typeof x.stageLabel === 'string' ? x.stageLabel : x.stage,
+			stageClass: !stageDisputed && x.stageClass === 'final' ? 'final' : 'provisional',
+			stageBySource,
+			stageDisputed,
 			stageNote: typeof x.stageNote === 'string' ? x.stageNote : null,
 			outcome: typeof x.outcome === 'string' ? x.outcome : null,
 			actors: actorsKnown ? actors : [],

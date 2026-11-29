@@ -161,3 +161,63 @@ export const scrubEnv = (env: NodeJS.ProcessEnv, extra: string[] = []): NodeJS.P
 	}
 	return out;
 };
+
+const SCALE: Record<string, number> = {k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, mm: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, tn: 1e12, trillion: 1e12};
+
+/**
+ * The unit a quoted figure states, where every digit written counts: "$10 million" is good to $1M, "$10.39 million" to
+ * $10,000, "$6.4B" to $100M; a whole dollar amount ("$10,393,057", "$1,400,000", "$500") is exact (unit 1). A quote
+ * whose number does not give the amount is read as exact, so it never merges with another figure.
+ */
+export const statedUnit = (quote: string, amount: number): number => {
+	if (!(amount > 0)) return 1;
+	const re = /(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(thousand|million|billion|trillion|mn|mm|bn|tn|k|m|b|t)?(?![a-z])/gi;
+	for (const m of (quote ?? '').matchAll(re)) {
+		const scale = m[3] ? SCALE[m[3].toLowerCase()] : 1;
+		const decimals = m[2] ?? '';
+		const value = Number(`${m[1].replace(/,/g, '')}${decimals ? `.${decimals}` : ''}`) * scale;
+		if (Math.abs(value - amount) > Math.max(1e-6 * amount, 0.5)) continue;
+		return Math.max(1, scale / 10 ** decimals.length);
+	}
+	return 1;
+};
+
+const roundTo = (amount: number, unit: number): number => Math.round(amount / unit) * unit;
+const sameAmount = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(1e-9 * Math.max(a, b), 0.5);
+
+/**
+ * The groups of loss figures that are really different, each a list of the original entries. Narrowed in repair round 4
+ * (the round-2 rule called "$10 million" and "$14 million" one figure, and depended on the order of the sources):
+ * - identical amounts are one figure;
+ * - a rounded quote is the same figure as a more precise one only when the precise amount, rounded to the rounded
+ *   quote's own stated unit, equals it AND the two differ by at most 0.5% ("$10.39 million" = "$10,393,057";
+ *   "$6 billion" != "$6.36 billion"; "$6.4B" != "$6.36B");
+ * - groups are built from the most precise quotes outward, and a rounded quote joins a group only when it matches
+ *   exactly one group; otherwise it stands alone. The result does not depend on the order of the entries.
+ */
+export const figureGroups = <T extends {amount: number; quote: string}>(entries: T[]): T[][] => {
+	type G = {amount: number; unit: number; members: T[]};
+	const base: G[] = [];
+	for (const e of entries) {
+		const unit = statedUnit(e.quote, e.amount);
+		const g = base.find((x) => sameAmount(x.amount, e.amount));
+		if (g) {
+			g.members.push(e);
+			g.unit = Math.min(g.unit, unit);
+		} else base.push({amount: e.amount, unit, members: [e]});
+	}
+	base.sort((x, y) => x.unit - y.unit || x.amount - y.amount);
+	const done: Array<{amounts: number[]; members: T[]}> = [];
+	for (const g of base) {
+		const matches = done.filter((d) => d.amounts.every((a) => sameAmount(roundTo(a, g.unit), g.amount) && Math.abs(a - g.amount) <= 0.005 * Math.max(a, g.amount)));
+		if (matches.length === 1) {
+			matches[0].amounts.push(g.amount);
+			matches[0].members.push(...g.members);
+		} else done.push({amounts: [g.amount], members: [...g.members]});
+	}
+	return done.map((d) => d.members);
+};
+
+/** The one count of distinct loss figures: the brief's must-not-say, the radar note it carries, the figures comparison and the weekly all use it. */
+export const lossFigureGroups = <L extends {amountUsd: number; quote?: string | null}>(losses: L[]): L[][] =>
+	figureGroups(losses.map((l) => ({amount: l.amountUsd, quote: l.quote ?? '', l}))).map((g) => g.map((x) => x.l));

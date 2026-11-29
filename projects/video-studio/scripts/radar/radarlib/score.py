@@ -177,6 +177,9 @@ def novelty_factor(incident, previous, run_date, window_start, type_counts):
             return 0.5, f"in the {previous['radarDate']} radar ({where}); {len(new)} new source item(s) since" + pattern
         return 0.1, f"already in the {previous['radarDate']} radar ({where}); no new source items" + pattern
     if date >= window_start:
+        if not incident.get("dateUtc"):
+            # only the first coverage is dated: never call it the incident's date (repair round 4)
+            return 1.0, "first seen inside the fresh window (incident date not stated)" + pattern
         return 1.0, "incident date inside the fresh window" + pattern
     age = (run_date - date).days
     if age <= 14:

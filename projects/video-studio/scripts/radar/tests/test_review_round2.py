@@ -17,6 +17,7 @@ that failed before its fix.
 
 import datetime as dt
 import json
+import re
 import os
 import unittest
 
@@ -194,7 +195,10 @@ class SubjectPipelines(Scenario):
                                   "https://www.securityweek.com/shinyhunters-ai-startup-chats/", "2026-11-23",
                                   "The group stole customer chat logs from the AI startup's chatbot database.", 14)]})
         self.assertEqual([i["protocol"] for i in self.incidents(doc)], [])
-        self.assertEqual(len(doc["unclustered"]), 2)
+        # repair round 4: the item whose headline subject is a hacker's handle is held for the owner (the incident
+        # path's person test now runs before the unclustered list); the group's item is still listed
+        self.assertEqual([u["sourceId"] for u in doc["unclustered"]], ["securityweek"])
+        self.assertEqual([(r["sourceId"], r["held"]) for r in doc["ownerReview"]], [("bleepingcomputer", "person-subject")])
 
 
 
@@ -322,8 +326,9 @@ class SlugPipelines(Scenario):
                                 "Police arrested a promoter of the Hyperverse crypto scheme.")]})
         text = json.dumps(doc, ensure_ascii=False)
         self.assertNotIn("named person", text)
-        self.assertIn("Treasury Sanctions Sinbad Mixer Over Lazarus Laundering", text)
-        self.assertIn("https://decrypt.co/350001/treasury-sanctions-sinbad-mixer", text)
+        # repair round 5: an unclustered item is listed without its headline or link; it is listed, not held
+        self.assertIn("decrypt", [u["sourceId"] for u in doc["unclustered"]])
+        self.assertNotIn("decrypt", [r["sourceId"] for r in doc["ownerReview"]])
 
 
 
@@ -364,7 +369,7 @@ class OwnerReview(Scenario):
         self.assertIsNone(rows["aiid"]["suggestedType"])
         for row in rows.values():
             self.assertEqual(set(row) & {"title", "excerpt", "url"}, set())
-            self.assertTrue(row["urlRef"].startswith("u:") and row["reason"] and row["date"] == "2026-11-23")
+            self.assertTrue(re.fullmatch(r"ref-\d{4}-\d\d-\d\d-\d+", row["urlRef"]) and row["reason"] and row["date"] == "2026-11-23")
         self.assertEqual({s["id"]: s["heldForOwner"] for s in doc["sources"]}, {"aiid": 1, "bleepingcomputer": 1})
         # every held item of a feed, fresh or not, is counted with its reason on its source row
         reasons = {s["id"]: s["heldForOwnerReasons"] for s in doc["sources"]}

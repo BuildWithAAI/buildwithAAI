@@ -16,6 +16,7 @@ from radarlib import pipeline
 
 from .helpers import FIXTURES, RUN_DATE, SOURCES
 
+# the whole security document before repair round 5 (kept for reference; round 5 pins it without "unclustered")
 BASELINE_SHA256 = "773f0e2dadc572a8cd675f9cbd27dba46dc35f99a7fcc6723a38ae78969ab71b"
 SECURITY_KEYS = ("top", "alsoSeen", "laneTop", "unclustered", "listedOnly", "ownerReview", "corrections",
                  "seenRecordKeys", "warnings", "rules", "window", "scoring", "history", "schema", "mode")
@@ -68,15 +69,37 @@ class LaneSnapshots(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_security_document_is_byte_identical(self):
+    def test_security_document_after_repair_round5(self):
+        # repair round 5 changed two things only: an unclustered item carries no headline, excerpt or full link, and
+        # the radar's "different figures" note carries no count. Everything else is pinned to the hash the round-4 code
+        # gives for the same document with "unclustered" left out and the note's old count put back (all 5 notes said
+        # "3 distinct"); the unclustered list keeps the same items, now words withheld.
         doc = {k: v for k, v in self.before.items() if k != "general"}
-        # the hash was pinned at parser version 2026-11-25.2; a later parser version changes only that label here (a
-        # version that changed anything else in this document would still fail)
+        # the hash was pinned at parser version 2026-11-25.2; a later parser version changes only that label here
         self.assertIn("parserVersion", doc)
         doc["parserVersion"] = "2026-11-25.2"
+        unclustered = doc.pop("unclustered")
+        self.assertEqual([(u["sourceId"], u["tier"], u["lane"], (u["publishedUtc"] or "")[:10], u["reason"])
+                          for u in unclustered],
+                         [("unit42-blog", "A", "ai", "2026-11-24", "security topic, not an incident report"),
+                          ("theblock", "B", "crypto", "2026-11-23", "security topic, not an incident report"),
+                          ("darkreading", "B", "ai", "2026-11-23", "no confident subject in the headline"),
+                          ("therecord", "B", "ai", "2026-11-24", "no confident subject in the headline")])
+        for u in unclustered:
+            self.assertTrue(u["wordsWithheld"])
+            self.assertFalse({"title", "excerpt", "url"} & set(u), u)
+            self.assertRegex(u["urlRef"], r"^ref-2026-11-24-u\d+$")
         text = json.dumps(doc, sort_keys=True, ensure_ascii=False)
-        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), BASELINE_SHA256)
-        self.assertEqual(len(text.encode("utf-8")), 84255)
+        # an undated incident never claims a date inside the window (5 score reasons in this document)
+        self.assertEqual(text.count("first seen inside the fresh window (incident date not stated)"), 5)
+        text = text.replace("first seen inside the fresh window (incident date not stated)",
+                            "incident date inside the fresh window")
+        self.assertEqual(text.count("Sources state different figures. Quote"), 5)
+        self.assertNotIn("distinct)", text)
+        text = text.replace("Sources state different figures. Quote", "Sources state different figures (3 distinct). Quote")
+        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                         "1c02d3de23ae7a90f7c78fd9f14da7a1acf633f07479165aa013032062ab3bf1")
+        self.assertEqual(len(text.encode("utf-8")), 82158)
 
     def test_a_run_without_general_sources_has_an_empty_block(self):
         block = self.before["general"]

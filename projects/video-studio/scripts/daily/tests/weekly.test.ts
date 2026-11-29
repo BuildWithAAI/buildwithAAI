@@ -16,10 +16,10 @@ type J = Record<string, any>;
 const WEEK = weekRangeOf('2026-W48')!;
 const NOW = '2026-11-29T12:00:00Z';
 const text = (n: number, seed: string) => Array.from({length: n}, (_, i) => `${seed}${i}`).join(' ');
-/** A confirmed incident with `articles` tier-B articles of `wordsEach` stored words, published on `day`. */
+/** A confirmed incident with `articles` tier-B articles of `wordsEach` stored words, published on `day`: each headline names the subject and the incident (the weekly counts only items about the incident). */
 const inc = (name: string, o: {day?: string; articles?: number; wordsEach?: number; type?: string; status?: string; missing?: string[]; score?: number; topic?: string | null; lane?: string; chains?: string[]} = {}): RadarIncident => {
 	const day = o.day ?? '2026-11-25';
-	const sources = Array.from({length: o.articles ?? 3}, (_, i) => ({id: `outlet${i}`, url: `https://outlet${i}.example.com/${name.toLowerCase()}-${i}`, title: `${name} report ${i}`, excerpt: text(o.wordsEach ?? 40, `${name.toLowerCase()}${i}w`), publishedUtc: `${day}T0${i + 1}:00:00Z`, tier: 'B' as const, publisher: `Example Outlet ${i}`, kind: 'news'}));
+	const sources = Array.from({length: o.articles ?? 3}, (_, i) => ({id: `outlet${i}`, url: `https://outlet${i}.example.com/${name.toLowerCase()}-${i}`, title: `${name} exploit report ${i}`, excerpt: text(o.wordsEach ?? 40, `${name.toLowerCase()}${i}w`), publishedUtc: `${day}T0${i + 1}:00:00Z`, tier: 'B' as const, publisher: `Example Outlet ${i}`, kind: 'news'}));
 	return incident({id: `${day}-${name.toLowerCase()}`, protocol: name, title: `${name}: ${o.type ?? 'exploit'}`, type: o.type ?? 'exploit', dateUtc: day, status: (o.status ?? 'confirmed') as 'confirmed', evergreenTopic: o.topic === undefined ? null : o.topic, lane: (o.lane ?? 'crypto') as 'crypto', chains: o.chains ?? ['Ethereum'], sources, facts: sources.map((s) => ({text: `${s.publisher} headline:`, sourceId: s.id, url: s.url, quote: s.title, field: 'title'})), score: {total: o.score ?? 70, factors: {recency: {value: 1, weight: 20, points: 20, reason: 'x'}, novelty: {value: 1, weight: 15, points: 15, reason: 'x'}}}, shortReady: {ready: !(o.missing ?? []).length, missing: o.missing ?? []}});
 };
 const file = (date: string, incidents: RadarIncident[], stories: J[] | null = [], sweep = false, generatedUtc = `${date}T10:00:00Z`): WeekFile => ({date, path: `radar/${date}.json`, sha256: 'x', sweep, file: {...(radarFile(incidents, date) as unknown as RadarFile), generatedUtc, ...(stories ? {general: {schema: 'zoora-security/radar-general@1', stories: stories.map((s) => storyAsIncident(s) as RadarIncident), held: [], corrections: [], counts: {}}} : {})}});
@@ -30,6 +30,16 @@ const plan = (incidents: RadarIncident[], stories: J[] = [], o: J = {}) => {
 const byId = (entries: WeekEntry[], id: string) => entries.find((e) => e.id === id)!;
 
 describe('the week and the union of its radar files', () => {
+	test('items whose headlines name the subject but no incident are set aside: the story is not in the week (verifier, 2026-11-29)', () => {
+		// the shared fixture's headlines read "<name> exploit report N"; before the about-incident rule they read
+		// "<name> report N", which names the subject and says nothing about an incident
+		const neutral = inc('FixtureNeutral', {day: '2026-11-25'});
+		neutral.sources = neutral.sources.map((s, i) => ({...s, title: `FixtureNeutral report ${i}`, excerpt: text(40, `neutral${i}w`)}));
+		const [e] = unionWeek([file('2026-11-29', [neutral], [], true)], WEEK);
+		assert.equal(e.weekDate, null, 'no in-week item about the incident');
+		assert.equal(e.notAbout.length, neutral.sources.length);
+		assert.ok(e.notAbout.every((n) => /says nothing about an incident/.test(n.reason)), JSON.stringify(e.notAbout.map((n) => n.reason)));
+	});
 	test('2026-W48 is Monday 23 to Sunday 29 November 2026', () => {
 		assert.deepEqual([WEEK.from, WEEK.to, WEEK.dates.length, WEEK.endExclusive], ['2026-11-23', '2026-11-29', 7, '2026-11-30']);
 		assert.equal(weekRangeOf('2026-W99'), null);

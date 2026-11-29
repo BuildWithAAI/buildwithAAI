@@ -57,6 +57,22 @@ class FetchError(Exception):
         self.status = status
 
 
+class NoNetworkClient:
+    """A client that never opens a connection: every request fails as a network error, so a run reads only the cache
+    (``radar.py collect --no-network``, for audits and replays of a cached day). It makes no request at all."""
+
+    requests = 0
+    user_agent = DEFAULT_USER_AGENT
+    robots_checker = None
+    redirect_check = None
+
+    def __init__(self):
+        self.host_delay = {}
+
+    def get(self, url, **_kw):
+        raise FetchError("network", "no-network run: the radar reads the cache only")
+
+
 class Response:
     def __init__(self, status, headers, body, url):
         self.status = status
@@ -379,6 +395,13 @@ def collect_source(source, parse, client, robots_cache, source_cache, now, parse
     cached = source_cache.load(sid) if source_cache else None
     if cached and cached.get("parserVersion") != parser_version:
         cached = None
+    if cached and isinstance(client, NoNetworkClient):
+        # a replay of a cached day: the items are what the source served when it was fetched, which the source-health
+        # row says plainly; it is not a failed refresh ("stale-cache"), since no refresh was tried
+        result.update(status="cached", fetchedUtc=cached.get("fetchedUtc"), items=cached.get("items", []),
+                      httpStatus=cached.get("httpStatus"))
+        result["warnings"].append(f"no-network replay: items cached at {cached.get('fetchedUtc')}")
+        return result
     if cached:
         fetched = parse_iso(cached.get("fetchedUtc"))
         if fetched is not None and now - fetched < ttl:

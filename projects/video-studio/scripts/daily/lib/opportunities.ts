@@ -274,14 +274,18 @@ export const figuresComparison = (inc: RadarIncident, sourceIdFor: (feed: string
 		if (list.length < 2 && !list.some((v) => v.amount === l.amountUsd)) list.push({id, quote: l.quote.replace(/^reported loss\s+/i, ''), amount: l.amountUsd, tracker: l.by === 'defillama-hacks' || l.by === 'slowmist-hacked'});
 		seen.set(pub, list);
 	}
-	const list = [...seen.entries()];
-	if (list.length < 2) return {opp: {...base, why: 'Fewer than two tier-A/B sources state a loss figure.'}, sources: [], facts: [], entities: [], incidents: []};
-	const all = list.flatMap(([, v]) => v);
-	const distinct = unique(all.map((v) => v.amount)).length;
-	const said = list.slice(0, 4).map(([pub, v]) => `${pub} ${v[0].tracker ? 'lists' : 'reports'} ${v.map((x) => x.quote).join(' and ')}`);
-	const detail = `${distinct > 1 ? 'The sources do not agree on the loss' : 'The sources agree on the loss'}: ${said.join('; ')}. We quote each figure with its source and never average them.`;
+	const all = [...seen.entries()];
+	if (all.length < 2) return {opp: {...base, why: 'Fewer than two tier-A/B sources state a loss figure.'}, sources: [], facts: [], entities: [], incidents: []};
+	// No verdict and no count of different figures here. "The sources agree" / "do not agree" was wrong three times over:
+	// it spoke for a tier-C figure the sentence did not print, then for a fifth publisher it did not list, and it
+	// contradicted the brief's own count. The sentence only says who states what. The one count of different figures is
+	// the must-not-say rule's (brief.ts, lossFigureGroups over every reported loss, tier C included).
+	const list = all.slice(0, 4);
+	const more = all.length - list.length;
+	const said = list.map(([pub, v]) => `${pub} ${v[0].tracker ? 'lists' : 'reports'} ${v.map((x) => x.quote).join(' and ')}`);
+	const detail = `${said.join('; ')}${more > 0 ? `; ${more} more tier-A/B source${more === 1 ? ' states' : 's state'} a figure (all are in this brief's figures rule)` : ''}. We quote each figure with its source and never average them.`;
 	return {
-		opp: {...base, available: true, detail, method: 'Listed the loss figures each tier-A/B source states in its stored excerpt or title (the radar\'s reportedLosses), at most two per publisher.', sourceIds: unique(list.slice(0, 4).flatMap(([, v]) => v.map((x) => x.id))), factIds: [], numbers: {sources: list.length, distinctFigures: distinct}, why: `${list.length} sources state a figure (${distinct} distinct).`},
+		opp: {...base, available: true, detail, method: 'Listed the loss figures each tier-A/B source states in its stored excerpt or title (the radar\'s reportedLosses), at most two per publisher and four publishers.', sourceIds: unique(list.flatMap(([, v]) => v.map((x) => x.id))), factIds: [], numbers: {sources: all.length}, why: `${all.length} tier-A/B sources state a figure.`},
 		sources: [],
 		facts: [],
 		entities: [],

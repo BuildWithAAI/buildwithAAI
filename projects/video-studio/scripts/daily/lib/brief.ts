@@ -14,7 +14,7 @@ import {isAiStory, isGeneralStory} from './types.ts';
 import type {BriefFigure} from './types.ts';
 import {slugNamesPerson, urlOrigin} from './persons.ts';
 import {incidentName, incidentTitle, sourceKeysOf, subjectKnown} from './radar.ts';
-import {clip, unique, usdExact} from './util.ts';
+import {clip, lossFigureGroups, unique, usdExact} from './util.ts';
 
 export const EXCERPT_MAX = 280;
 
@@ -121,6 +121,16 @@ export const buildFacts = (inc: RadarIncident, idx: SourceIndex): {facts: BriefF
 	return {facts, dropped};
 };
 
+const RADAR_FIGURES_NOTE = /^Sources state different figures(?: \(\d+ distinct\))?\./;
+
+/** The radar's notes, with its count of different figures replaced by the brief's own count (one function, so the packet never contradicts itself). */
+export const radarNotes = (inc: RadarIncident): string[] => {
+	const notes = (inc.notes ?? []).filter((n) => !RADAR_FIGURES_NOTE.test(n));
+	const groups = lossFigureGroups(inc.reportedLosses).length;
+	if (groups > 1) notes.push(`Sources state different figures (${groups} distinct). Quote each with its source; never average.`);
+	return notes;
+};
+
 export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: boolean, groupWords: RegExp = STATE_ACTOR): MustNotSay[] => {
 	const out: MustNotSay[] = [];
 	const redacted = idx.sources.reduce((a, s) => a + (s.redactedNames ?? 0), 0);
@@ -129,15 +139,16 @@ export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: 
 		rule: 'names',
 		text: `No individual's name, handle, likeness or hint (suspects, victims, founders, investigators).${redacted || named ? ` The radar redacted ${redacted || 'some'} name(s) as "[named person]"; never fill them in or describe who they are.` : ''} Organisations, protocols and agencies are fine; an official only when a cited law-enforcement or regulator release names them.`,
 	});
-	const figures = unique(inc.reportedLosses.map((l) => l.amountUsd));
+	// one figure only when the quotes differ by their own stated rounding ($10,393,057 and $10.39 million): util.ts figureGroups
+	const figures = lossFigureGroups(inc.reportedLosses);
 	if (figures.length > 1) {
+		// every figure, each with its source
 		const list = inc.reportedLosses
 			.map((l) => {
 				const sid = idx.idFor(l.by, l.url);
 				return `${(sid && idx.byId.get(sid)?.publisher) || l.by} ${l.quote}`;
 			})
-			.filter((v, i, a) => a.indexOf(v) === i)
-			.slice(0, 6);
+			.filter((v, i, a) => a.indexOf(v) === i);
 		out.push({rule: 'figures', text: `Sources state ${figures.length} different loss figures (${list.join('; ')}). Say each with its source; never average, merge or pick a "real" one.`});
 	} else out.push({rule: 'figures', text: 'Every loss figure is "reported by" or "according to" its source, word for word or with an honest "about".'});
 	for (const s of idx.sources.filter((x) => x.hedge))
@@ -292,7 +303,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 	const topic = inc.evergreenTopic;
 	const ev = topic ? b.channel.evergreen[topic] : undefined;
 	const primary = b.selection.primary as CandidateSummary;
-	const notes = [...(inc.notes ?? [])];
+	const notes = radarNotes(inc);
 	if (dropped.length) notes.push(`Dropped ${dropped.length} radar fact(s) whose quote is not in the stored text: ${dropped.join('; ')}.`);
 	if (b.selection.picked && !primary.eligible) notes.push(`Picked by hand although: ${primary.reasons.join('; ')}.`);
 	return {
@@ -324,7 +335,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 			scoreReasons: Object.fromEntries(Object.entries(inc.score.factors ?? {}).map(([k, v]) => [k, v.reason])),
 			shortReady: inc.shortReady,
 			postMortemUrl: inc.postMortemUrl ?? null,
-			notes: inc.notes ?? [],
+			notes: radarNotes(inc),
 			lane: inc.lane ?? 'crypto',
 			...(g
 				? {

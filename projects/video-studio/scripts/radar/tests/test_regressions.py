@@ -482,7 +482,11 @@ class PersonNames(Scenario):
 
         text = json.dumps(strip_urls(doc), ensure_ascii=False)
         self.assertNotIn("quorvex", text.lower())
-        self.assertIn("[named person]", text)
+        # every item that names the person is held for the owner or listed with its words withheld: none is an incident
+        self.assertEqual(self.incidents(doc), [])
+        self.assertEqual(sorted((r["sourceId"], r["held"]) for r in doc["ownerReview"]),
+                         [("cryptonews", "person-subject"), ("theblock", "person-speaker"), ("thedefiant", "person-subject")])
+        self.assertEqual([(u["sourceId"], u["wordsWithheld"]) for u in doc["unclustered"]], [("coindesk", True)])
         with open(os.path.join(self.tmp, "run", "out", "2026-11-24.md"), encoding="utf-8") as fh:
             markdown = re.sub(r"\]\(https?://[^)]*\)", "]", fh.read())
         self.assertNotIn("quorvex", markdown.lower())

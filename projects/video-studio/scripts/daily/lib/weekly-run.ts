@@ -23,8 +23,8 @@ import {readGate} from './packet.ts';
 import {CHANNEL, channelPaths, episodePaths, weekPaths} from './paths.ts';
 import {RADAR_SCRIPT, readRadarFile, type RadarMode} from './radar.ts';
 import type {RadarFile} from './types.ts';
-import {isRecord, readJson, rel, scrubEnv, todayIn, writeAtomic, writeJson} from './util.ts';
-import {coverageOf, heldOf, judge, pickTip, planRundown, radarCorrectionsOf, unionWeek, weekOf, weekRangeOf, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, type Rundown, type WeekEntry, type WeekFile} from './weekly.ts';
+import {clip, isRecord, readJson, rel, scrubEnv, todayIn, writeAtomic, writeJson} from './util.ts';
+import {coverageOf, heldCounts, heldOf, judge, pickTip, planRundown, radarCorrectionsOf, unionWeek, weekOf, weekRangeOf, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, type Rundown, type WeekEntry, type WeekFile} from './weekly.ts';
 import {buildWeeklyBrief, entryName, renderWeeklyResearchMd, renderWeeklyWriterMd, WEEKLY_SCHEMA, type OneFix, type RecordedCorrection, type WeeklyBrief} from './weekly-writer.ts';
 import {cell, isRealAnalysis} from './writer.ts';
 
@@ -49,9 +49,15 @@ const rundownMd = (o: {week: string; line: string; decision: string; entries: We
 	if (o.rundown?.scam) picked.set(o.rundown.scam.entry.id, 'scam of the week');
 	out.push('| Story | Lane | Status | Weekly score | In the week | Stored words | Slot | Why not |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
 	for (const e of [...o.entries].sort((a, b) => b.weeklyScore - a.weeklyScore))
-		out.push(`| ${cell(e.inc.title)} (\`${cell(e.id)}\`) | ${e.kind === 'general' ? `crypto news (${cell(e.inc.general?.category ?? '')}, ${cell(e.inc.general?.stage ?? '')})` : cell(e.inc.lane ?? 'crypto')} | ${e.inc.status}${e.wentBack ? ' (was confirmed)' : ''} | ${e.weeklyScore} | ${e.weekDate ?? 'no'} | ${e.storedWords} | ${picked.get(e.id) ?? '-'} | ${cell(e.reasons.join('; ') || (picked.has(e.id) ? '-' : (o.rundown?.duplicates.find((d) => d.id === e.id) ? `possible duplicate of ${o.rundown.duplicates.find((d) => d.id === e.id)!.of}` : 'eligible, not picked (caps, score or a slot already filled)')))} |`);
+		out.push(`| ${cell(e.inc.title)} (\`${cell(e.id)}\`) | ${e.kind === 'general' ? `crypto news (${cell(e.inc.general?.category ?? '')}, ${cell(e.inc.general?.stage ?? '')})` : cell(e.inc.lane ?? 'crypto')} | ${e.inc.status}${e.wentBack ? ' (was confirmed)' : ''} | ${e.weeklyScore} | ${e.inWeek ? `${e.inWeek.date}: ${cell(e.inWeek.publisher)} (${e.inWeek.tier}), "${cell(clip(e.inWeek.title, 90))}", ${cell(e.inWeek.why)}` : 'no'} | ${e.storedWords} | ${picked.get(e.id) ?? '-'} | ${cell(e.reasons.join('; ') || (picked.has(e.id) ? '-' : (o.rundown?.duplicates.find((d) => d.id === e.id) ? `possible duplicate of ${o.rundown.duplicates.find((d) => d.id === e.id)!.of}` : 'eligible, not picked (caps, score or a slot already filled)')))} |`);
 	out.push('');
 	for (const n of o.rundown?.notes ?? []) out.push(`- ${cell(n)}`);
+	const aside = o.entries.filter((e) => e.notAbout.length);
+	if (aside.length) {
+		out.push('', '## Items set aside as not about their incident', '', 'The radar attached these items to an incident; the weekly does not count them for the week, a status, a figure or a correction.', '');
+		for (const e of aside) for (const n of e.notAbout) out.push(`- \`${cell(e.id)}\`: ${cell(n.publisher)} (${n.tier}${n.publishedUtc ? `, ${n.publishedUtc.slice(0, 10)}` : ''}), "${cell(clip(n.title, 90))}": ${cell(n.reason)}.`);
+		for (const e of aside.filter((x) => x.downgraded)) out.push(`- \`${cell(e.id)}\` is developing in the weekly: ${cell(e.downgraded ?? '')}.`);
+	}
 	if (o.held) out.push('', `Held by the radar for the owner (never offered): ${o.held} crypto-news stories. Their headlines and links are only in the gitignored cache of the machine that ran the radar.`);
 	if (o.files.length) out.push('', 'Files:', '', ...o.files.map((f) => `- ${f}`));
 	out.push('');
@@ -123,7 +129,10 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 	const entries0 = unionWeek(files, range);
 	// corrections against everything the week's files know (the daily's own check, on the union)
 	const latest = [...files].sort((a, b) => (a.file.generatedUtc < b.file.generatedUtc ? 1 : -1))[0].file;
-	const unionFile: RadarFile = {...latest, runDate: sweepDate, top: entries0.filter((e) => e.kind === 'incident').map((e) => e.inc), alsoSeen: [], general: {schema: 'zoora-security/radar-general@1', stories: entries0.filter((e) => e.kind === 'general').map((e) => e.inc), held: heldOf(files), corrections: radarCorrectionsOf(files), counts: {}}};
+	// the check below works on the union of the week's incidents and stories. correctionCandidates (corrections.ts) never
+	// reads the radar's own security corrections (only top, alsoSeen and general.stories), so emptying that field changes
+	// nothing; it is kept empty only so the union file carries no figure from a single day's file
+	const unionFile: RadarFile = {...latest, corrections: [], runDate: sweepDate, top: entries0.filter((e) => e.kind === 'incident').map((e) => e.inc), alsoSeen: [], general: {schema: 'zoora-security/radar-general@1', stories: entries0.filter((e) => e.kind === 'general').map((e) => e.inc), held: heldOf(files), corrections: radarCorrectionsOf(files), counts: {}}};
 	const toPin = correctionCandidates({contentRoot: cp.contentRoot, correctionsPath: cp.corrections, radar: unionFile, date: todayUtc});
 	for (const c of toPin.filter((x) => !x.recorded)) say(`${c.severity === 'correction' ? 'PIN A CORRECTION' : 'update worth pinning'} on ${c.slug}: ${c.change}`);
 	const recorded: RecordedCorrection[] = [];
@@ -141,7 +150,7 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 	const ep = episodePaths(o.root, slug);
 	const held = heldOf(files);
 	const report = (decision: string, written: string[]) => {
-		writeJson(wp.rundownJson, {version: 1, week: range.week, from: range.from, to: range.to, decision, coverage, sweep: sweepNote, correctionsToPin: toPin, candidates: entries.map((e) => ({id: e.id, title: e.inc.title, lane: e.inc.lane ?? 'crypto', status: e.inc.status, weeklyScore: e.weeklyScore, weekDate: e.weekDate, storedWords: e.storedWords, articles: e.articles, eligible: e.eligible, reasons: e.reasons, mergedIds: e.mergedIds})), rundown: rundown.ok ? {slots: rundown.slots.map((s) => ({slot: s.slot, id: s.entry.id, budget: s.budget})), scam: rundown.scam?.entry.id ?? null, planned: rundown.planned, notes: rundown.notes} : null});
+		writeJson(wp.rundownJson, {version: 1, week: range.week, from: range.from, to: range.to, decision, coverage, sweep: sweepNote, correctionsToPin: toPin, candidates: entries.map((e) => ({id: e.id, title: e.inc.title, lane: e.inc.lane ?? 'crypto', status: e.inc.status, weeklyScore: e.weeklyScore, weekDate: e.weekDate, inWeek: e.inWeek ? {date: e.inWeek.date, sourceId: e.inWeek.sourceId, publisher: e.inWeek.publisher, why: e.inWeek.why} : null, notAbout: e.notAbout.map((n) => ({sourceId: n.sourceId, publisher: n.publisher, publishedUtc: n.publishedUtc, reason: n.reason})), downgraded: e.downgraded, storedWords: e.storedWords, articles: e.articles, eligible: e.eligible, reasons: e.reasons, mergedIds: e.mergedIds})), rundown: rundown.ok ? {slots: rundown.slots.map((s) => ({slot: s.slot, id: s.entry.id, budget: s.budget})), scam: rundown.scam?.entry.id ?? null, planned: rundown.planned, notes: rundown.notes} : null});
 		writeAtomic(wp.rundownMd, rundownMd({week: range.week, line: coverage.line, decision, entries, rundown: rundown.ok ? rundown : null, toPin, held: held.length, files: written, sweepNote}));
 	};
 	const reportFiles = [rel(o.root, wp.rundownJson), rel(o.root, wp.rundownMd)];
@@ -183,7 +192,7 @@ export const runWeeklyPrepare = (o: WeeklyPrepareOptions): WeeklyPrepareResult =
 		coverage,
 		allowedThin: coverage.thin && o.allowThin === true,
 		radar: files.map((f) => ({path: f.path, sha256: f.sha256, runDate: f.date, mode: f.file.mode, generalBlock: !!f.file.general, sweep: f.sweep})),
-		held: held.map((h) => ({id: h.id, category: h.category, stage: h.stage, reason: h.reason, publishers: h.publishers})),
+		held: heldCounts(held),
 		toPin,
 		recorded,
 		oneFix,

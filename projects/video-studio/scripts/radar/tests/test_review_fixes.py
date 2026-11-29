@@ -800,8 +800,10 @@ class Pipelines(Scenario):
             raw += fh.read().lower()
         self.assertNotIn("zorblax", raw)
         self.assertNotIn("quenfeld", raw)
-        self.assertIn('"urlwithheld": "names a person"', raw)
-        self.assertIn("link withheld: it names a person", raw)
+        # repair round 5: the unclustered entry carries no link at all, only a reference key
+        self.assertNotIn("crypto-trader", raw)
+        self.assertNotIn("coindesk.com/markets", raw)
+        self.assertTrue(all(u.get("urlRef", "").startswith("ref-") and "url" not in u for u in doc["unclustered"]))
 
     def test_a_listing_alone_is_a_lead_never_a_candidate(self):
         feed = {"aiid": [

@@ -31,7 +31,8 @@ def source_link(entry, text=None, names=None):
     text = entry.get("title") if text is None else text
     if entry.get("urlWithheld"):
         who = (names or {}).get(entry.get("id") or entry.get("sourceId"), entry.get("publisher") or entry.get("sourceId") or "")
-        return f"{md(text)} ({md(who)}; link withheld: it names a person)"
+        why = "it names a person" if entry.get("urlWithheld") == "names a person" else "see its reason"
+        return f"{md(text)} ({md(who)}; link withheld: {why})"
     return link(text, entry.get("url"))
 
 
@@ -285,8 +286,10 @@ def render_markdown(doc):
     out.append(f"# Security radar: {doc['runDate']}")
     out.append("")
     ok = sum(1 for s in doc["sources"] if s["status"] in ("ok", "cached", "not-modified"))
+    # a run that made no HTTP request read every source from the cache: say so (repair round 4)
+    run_kind = "replay, no network" if doc.get("mode") == "live" and doc.get("httpRequests") == 0 else f"{doc['mode']} run"
     out.append(
-        f"Generated {doc['generatedUtc']} ({doc['mode']} run). Fresh window {window['freshFrom']} to "
+        f"Generated {doc['generatedUtc']} ({run_kind}). Fresh window {window['freshFrom']} to "
         f"{window['freshTo']} (UTC). {ok} of {len(doc['sources'])} sources read; "
         f"{doc['counts']['candidates']} candidate incident(s), {doc['counts']['unclustered']} unclustered item(s)."
     )
@@ -357,6 +360,14 @@ def render_markdown(doc):
                    "them, not when they were published. Read each original report before using anything.")
         out.append("")
         for entry in doc["listedOnly"]:
+            if entry.get("wordsWithheld"):
+                # the subject is not a name the radar knows: outlets and link refs only (repair round 5)
+                outlets = "; ".join(f"{md(names.get(s['id'], s.get('publisher') or s['id']))}"
+                                    + (f" (link ref {md(s['urlRef'])})" if s.get("urlRef") else "")
+                                    for s in entry["sources"][:4])
+                out.append(f"- {md(entry['id'])}: {md(TYPE_LABEL.get(entry.get('type') or '', entry.get('type') or ''))} "
+                           f"(listed {entry['listedUtc']}, lane {entry['lane']}): {md(entry['reason'])}. {outlets}")
+                continue
             links = "; ".join(source_link(s, names=names) for s in entry["sources"][:4])
             note = f" {md(entry['dateNote'])}." if entry.get("dateNote") else ""
             out.append(f"- {md(entry['title'])} (listed {entry['listedUtc']}, lane {entry['lane']}):{note} {links}")
@@ -364,9 +375,12 @@ def render_markdown(doc):
     if doc.get("ownerReview"):
         out.append("## Held back for the owner (words withheld)")
         out.append("")
-        out.append("The AI lane holds back sexual-abuse and intimate-image stories: no title, excerpt or link of theirs "
-                   "is in this brief, and none is a candidate, a Short or a Threat Brief item. The owner decides; the "
-                   "full links are in the gitignored withheld-links cache.")
+        out.append("The AI lane holds back sexual-abuse and intimate-image stories, and the crypto lane holds back "
+                   "incident-database records whose only subject is a private individual, incidents whose subject may "
+                   "be a person, headlines whose subject is a person speaking, and items the news lane "
+                   "routed here with a name the radar cannot place: no title, excerpt, id slug or link "
+                   "of theirs is in this brief, and none is a candidate, a Short or a Threat Brief item. The owner "
+                   "decides; the full links are in the gitignored withheld-links cache.")
         out.append("")
         for entry in doc["ownerReview"]:
             kind = TYPE_LABEL.get(entry.get("suggestedType") or "", "")
@@ -382,6 +396,12 @@ def render_markdown(doc):
     if doc["unclustered"]:
         for item in doc["unclustered"]:
             when = (item.get("publishedUtc") or "")[:10] or (f"listed {item['listedUtc'][:10]}" if item.get("listedUtc") else "")
+            if item.get("wordsWithheld"):
+                # outlet, tier, lane, date and reason only; the link is a reference key (repair round 5)
+                ref = f"; link ref {md(item['urlRef'])}" if item.get("urlRef") else ""
+                out.append(f"- {md(names.get(item['sourceId'], item.get('publisher') or item['sourceId']))} (tier "
+                           f"{item['tier']}, lane {item.get('lane', 'crypto')}, {when}): {md(item['reason'])}{ref}")
+                continue
             out.append(f"- {source_link(item, names=names)} ({md(names.get(item['sourceId'], item['sourceId']))}, "
                        f"tier {item['tier']}, lane {item.get('lane', 'crypto')}, {when}): {md(item['reason'])}")
     else:

@@ -5,7 +5,7 @@ import json
 import os
 
 from . import classify, safety
-from .cluster import Carried, _org_name_ok, aliases_for, lanes_compatible, names_match, statement_by, url_key
+from .cluster import ROUNDUP_RE, Carried, _org_name_ok, aliases_for, lanes_compatible, names_match, statement_by, url_key
 
 
 def load_history(directory, run_date, days=14):
@@ -127,6 +127,8 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
     out = []
     for s in previous.get("sources", []):
         key = url_key(s)
+        if s.get("roundup") or ROUNDUP_RE.search(s.get("url") or "") or ROUNDUP_RE.search(s.get("title") or ""):
+            continue  # a newsletter or a recap is never an incident's source, today or carried (2026-11-29)
         if key in now or (s.get("url") and not s.get("urlRef") and safety.url_ref(s["url"]) in now):
             continue  # still in today's feeds (today withholds its link, an older run may not have)
         publisher = s.get("publisher") or ""

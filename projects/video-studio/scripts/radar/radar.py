@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from radarlib import pipeline  # noqa: E402
+from radarlib import fetch, pipeline  # noqa: E402
 
 
 def _date(text):
@@ -46,6 +46,8 @@ def main(argv=None):
     collect.add_argument("--max-age-days", type=int, default=120, help="oldest incident a follow-up can attach to")
     collect.add_argument("--only", help="comma-separated source ids")
     collect.add_argument("--user-agent", help="override the User-Agent (default from sources.json or RADAR_USER_AGENT)")
+    collect.add_argument("--no-network", action="store_true",
+                         help="never open a connection: read the cache only (audits and replays of a cached day)")
     collect.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
@@ -68,6 +70,7 @@ def main(argv=None):
             user_agent=args.user_agent,
             only=only,
             log=log,
+            client=fetch.NoNetworkClient() if args.no_network else None,
         )
     except (OSError, ValueError) as err:
         print(f"radar: {err}", file=sys.stderr)

@@ -282,12 +282,12 @@ class LiveRunMisses(unittest.TestCase):
 
     def test_a_rule_that_grants_a_power_is_a_rule(self):
         for title, stage in (("Spain moves to grant financial watchdog power to freeze crypto accounts", "proposed"),
-                             ("Spain gives anti-laundering unit power to freeze crypto accounts without a judge", "proposed"),
+                             ("Spain gives anti-laundering unit power to freeze crypto accounts without a judge", "unstated"),
                              ("Spain Issues Decree to Allow Temporary Crypto Account Freezes", "passed"),
                              ("Spain Lets Its Financial Intelligence Unit Freeze Crypto Accounts Without a Court Order", "passed")):
             with self.subTest(title=title):
                 self.assertEqual(kept(title), ("regulation", stage))
-        self.assertEqual(kept("Japan Weighs Rules for DeFi Access and Self-Custody"), ("regulation", "proposed"))
+        self.assertEqual(kept("Japan Weighs Rules for DeFi Access and Self-Custody"), ("regulation", "considered"))
 
     def test_a_protocols_own_penalties_are_not_a_legal_action(self):
         self.assertNotEqual(kept("Lido Widens Operator Penalties After Slashing Exposed Gap")[0], "enforcement")
@@ -314,7 +314,8 @@ class LiveRunMisses(unittest.TestCase):
         self.assertEqual(kept("Brazil’s stock exchange pushes stablecoin launch back to 2027"), ("launch", "postponed"))
         block, _, _ = collect({"wire": [item("Brazil’s stock exchange pushes stablecoin launch back to 2027")]})
         self.assertFalse(any(s["title"].startswith("Brazil") for s in block["stories"]))
-        self.assertEqual(kept("Fluid Pauses DEX Swaps After Security Review"), ("company", "completed"))
+        # a product paused after a security review is a security item (audit 2026-11-28), never company news
+        self.assertEqual(kept("Fluid Pauses DEX Swaps After Security Review"), ("excluded", "security-item"))
 
     def test_a_plan_with_a_first_step_approval_is_not_done(self):
         self.assertEqual(kept("Binance plans Asia hub in Bhutan, receives preliminary approval"), ("company", "announced"))
@@ -338,7 +339,8 @@ class CategoryAndStage(unittest.TestCase):
         rows = {
             "South Korea proposes ending 2017 ICO ban to boost jobs and onshore crypto investment": ("regulation", "proposed"),
             "South Korea Moves to Lift Its ICO Ban After Nearly a Decade": ("regulation", "proposed"),
-            "UK Qualifying Crypto Venues Face Own-Platform Market-Making Ban": ("regulation", "proposed"),
+            # the headline says nothing of how far the ban is (audit 2026-11-28: "stage not stated", never a guess)
+            "UK Qualifying Crypto Venues Face Own-Platform Market-Making Ban": ("regulation", "unstated"),
             "Czech Authorities Charge 15 Over $12M Unlicensed Crypto Casino": ("enforcement", "alleged"),
             "Fraudsters Used Fake Crypto Exchanges to Steal $37 Million, SEC Alleges": ("enforcement", "alleged"),
             "California court terminates lawsuit against Coinbase over TerraUSD purchases": ("enforcement", "decided"),
@@ -347,7 +349,7 @@ class CategoryAndStage(unittest.TestCase):
             "Anchorage Digital to unveil new asset-management subsidiary": ("launch", "announced"),
             "Robinhood co-leads $5 million seed round for onchain trading platform Rialto": ("company", "completed"),
             "JPMorgan, HSBC complete their first trades of a new form of digital gold in London": ("company", "completed"),
-            "Swiss central bank, UBS and SIX study ledger for tokenized settlement": ("regulation", "proposed"),
+            "Swiss central bank, UBS and SIX study ledger for tokenized settlement": ("regulation", "considered"),
             "Polygon PoS Plans 'Mini-Blocks' for Faster Inclusion": ("company", "announced"),
         }
         for title, want in rows.items():
@@ -361,7 +363,7 @@ class CategoryAndStage(unittest.TestCase):
             "President to Sign Stablecoin Bill Next Week": "advanced",
             "Ukrainian parliament gives green flag to legalized crypto trading": "advanced",
             "SEC Issues Request for Comment on Custody Rule": "proposed",
-            "FCA Confirms It Is Reviewing Stablecoin Rules": "proposed",
+            "FCA Confirms It Is Reviewing Stablecoin Rules": "considered",
             "EU Lawmakers Sign Off on Draft Crypto Tax Reporting Rules": "proposed",
             "Treasury Publishes Proposed Rule on Mixers": "proposed",
             "Hong Kong Issues Consultation Paper on Stablecoin Licences": "proposed",
@@ -413,7 +415,7 @@ class CategoryAndStage(unittest.TestCase):
         v = verdict("Kraken and the stock-trading licence", "The firm, which launched in 2011, plans to apply.", sid="theblock",
                     path="news/business/x")
         self.assertIn(v.get("stage"), (None, "announced"))
-        self.assertEqual(general.stage_of("launch", "Kraken stock trading service", "It went live on Monday.")[0], "announced")
+        self.assertEqual(general.stage_of("launch", "Kraken stock trading service", "It went live on Monday.")[0], "unstated")
         self.assertEqual(general.stage_of("launch", "Kraken stock trading service", "It will go live next year.")[0], "announced")
 
     def test_a_final_headline_with_a_pending_excerpt_is_provisional(self):
@@ -464,7 +466,8 @@ class Rumours(unittest.TestCase):
                       "Bank of Japan explores stablecoin rules for banks"):
             with self.subTest(title=title):
                 v = verdict(title)
-                self.assertEqual((v["category"], v["stage"], v["flags"]["rumour"]), ("regulation", "proposed", False))
+                # weighing or exploring is "under consideration", not a proposal (audit 2026-11-28)
+                self.assertEqual((v["category"], v["stage"], v["flags"]["rumour"]), ("regulation", "considered", False))
         self.assertTrue(verdict("Binance Weighs Sale of Stake to Sovereign Fund", sid="theblock", path="news/deals/x")["flags"]["rumour"])
         # a headline that ends with its source is a relayed report: it never votes
         self.assertTrue(verdict("SEC set to approve custody rule for crypto firms: FT")["flags"]["rumour"])
@@ -759,9 +762,10 @@ class Stories(unittest.TestCase):
         self.assertEqual(block["stories"], [])
 
     def test_unmerged_reports_of_one_authority_point_at_each_other(self):
+        # two measures of one country that share two topic words and nothing else: two stories, cross-referenced
         block, _, _ = collect({
-            "wire": [item("Spain moves to grant financial watchdog power to freeze crypto accounts")],
-            "ledger": [item("Spain gives anti-laundering unit power to freeze crypto accounts without a judge", sid="ledger")],
+            "wire": [item("Spain proposes stablecoin licence regime for banks")],
+            "ledger": [item("Spain approves stablecoin custody guidance for banks", sid="ledger")],
         })
         self.assertEqual(len(block["stories"]), 2, "a country alone never merges two reports")
         a, b = block["stories"]
@@ -1112,7 +1116,11 @@ class OfflineRun(unittest.TestCase):
         self.assertTrue(any("token-sale or yield wording" in n for n in korea["notes"]))
         blackrock = self.story("g-2026-11-24-blackrock-launch")
         self.assertEqual((blackrock["status"], blackrock["stage"], blackrock["actors"]), ("confirmed", "live", ["BlackRock"]))
-        self.assertIn("announced by the company, relayed by", blackrock["statusReason"])
+        # neither outlet cites BlackRock itself: "reported by", never "announced by the company" (audit 2026-11-28)
+        # The Block's "BlackRock opens tokenized money market fund ... to Hong Kong investors" is the same act and now
+        # joins the story (the lane's stemmer and the union pass of cluster_items)
+        self.assertEqual(blackrock["statusReason"],
+                         "confirmed: reported by 3 outlets that do not credit each other: cointelegraph, theblock, thedefiant")
         self.assertGreaterEqual(len({s["id"] for s in blackrock["sources"]}), 2)
         court = self.story("g-2026-11-24-california-coinbase-enforcement")
         self.assertEqual((court["stage"], court["outcome"], court["status"]), ("decided", "for", "developing"))
@@ -1359,3 +1367,314 @@ class History(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- live audit of 2026-11-28 (crypto news lane)
+
+AUDIT_DAY = dt.date(2026, 11, 28)
+
+
+def collect_outlets(by_sid, run_date=AUDIT_DAY):
+    """The real outlets' sources.json entries (tiers, sections), each item a (title, excerpt, when, path, cats) row."""
+    sources_ = {sid: source(sid) for sid in by_sid}
+    results = {}
+    for sid, rows in by_sid.items():
+        items_ = []
+        for row in rows:
+            title, excerpt, when = row[0], row[1], row[2]
+            path = row[3] if len(row) > 3 else None
+            cats = row[4] if len(row) > 4 else ()
+            items_.append(item(title, excerpt, sid=sid, when=when, path=path, cats=cats))
+        results[sid] = {"status": "ok", "items": items_}
+    return general.collect(results, sources_, run_date, day_start(run_date - dt.timedelta(days=2)),
+                           day_start(run_date) + dt.timedelta(days=1))
+
+
+SPAIN = {
+    "coindesk": [("Spain gives anti-laundering unit power to freeze crypto accounts without a judge",
+                  "Under existing rules, Sepblac could only suspend accounts when requested by a foreign financial "
+                  "intelligence unit.", "2026-11-26T14:05:00Z", "policy/2026/11/26/spain-unit")],
+    "decrypt": [("Spain Lets Its Financial Intelligence Unit Freeze Crypto Accounts Without a Court Order",
+                 "Sepblac can now suspend crypto, bank and payment accounts for up to five working days, with courts "
+                 "deciding on any extension.", "2026-11-26T16:43:00Z", "384100/spain-unit", ["Law and Order"])],
+    "cointelegraph": [("Spain moves to grant financial watchdog power to freeze crypto accounts",
+                       "A new decree would allow Spain’s financial intelligence unit to suspend crypto accounts, with "
+                       "firms facing fines for noncompliance.", "2026-11-26T18:26:00Z", "news/spain-moves")],
+    "thedefiant": [("Spain Issues Decree to Allow Temporary Crypto Account Freezes",
+                    "The measure, scheduled for Jan. 25 pending a vote in Congress, would let Sepblac freeze accounts for "
+                    "up to five business days without prior court approval.", "2026-11-26T14:31:00Z",
+                    "news/regulation/spain-decree")],
+}
+GLAMSTERDAM = {
+    "coindesk": [("Ethereum's much-awaited Glamsterdam upgrade cleared for December test. Here's what to know",
+                  "Developers have agreed to keep the planned storage charges despite concerns about some existing "
+                  "smart contracts, ending seven weeks of delays to the next major test.", "2026-11-27T04:29:00Z",
+                  "tech/2026/11/27/glamsterdam", ["Tech", "News"])],
+    "decrypt": [("Ethereum Sets December 15 Date for Delayed Glamsterdam Testnet Upgrade",
+                 "Core developers will ship Glamsterdam's contested gas changes unaltered, after security concerns halted "
+                 "the Hoodi fork in October.", "2026-11-27T10:15:00Z", "384150/glamsterdam", ["Technology"])],
+    "cointelegraph": [("Ethereum devs set Glamsterdam’s Hoodi rollout for mid-December after delays",
+                       "Glamsterdam’s Hoodi upgrade was delayed in October after concerns that changes to gas pricing "
+                       "could break some existing smart contracts.", "2026-11-27T04:47:00Z", "news/glamsterdam")],
+    "theblock": [("Ethereum devs schedule Glamsterdam upgrade for Hoodi testnet on Dec. 15",
+                  "Developers also discussed whether post-quantum readiness should trump other proposals set for the "
+                  "subsequent Ethereum upgrade.", "2026-11-27T07:51:00Z", "post/447051/glamsterdam")],
+}
+JAPAN = {
+    "cointelegraph": [("Japan weighs tighter oversight of DeFi, self-custodial wallets",
+                       "Japan’s financial regulator is exploring measures to curb illicit finance risks, including "
+                       "potential restrictions on access to DeFi services.", "2026-11-26T20:05:00Z", "news/japan-defi")],
+    "thedefiant": [("Japan Weighs Rules for DeFi Access and Self-Custody",
+                    "The Financial Services Agency asks whether to deter access to DeFi without anti-money-laundering "
+                    "controls and how to curb illicit finance when no responsible party can be identified.",
+                    "2026-11-26T10:56:00Z", "news/regulation/japan-defi")],
+}
+
+
+class LiveAudit20261128(unittest.TestCase):
+    """Regression cases from the live audit of 2026-11-28 (liveAudit.blocking 4 and 5 and the lane's minor items).
+    Every headline and excerpt is the stored text of the cached day; none names a person."""
+
+    # -- blocking 4: one act, one story with all its outlets
+
+    def test_one_act_of_one_country_is_one_story_with_every_outlet(self):
+        block, _, _ = collect_outlets(SPAIN)
+        self.assertEqual(len(block["stories"]), 1, [s["id"] for s in block["stories"]])
+        story = block["stories"][0]
+        self.assertEqual(sorted(e["id"] for e in story["sources"]), ["coindesk", "cointelegraph", "decrypt", "thedefiant"])
+        # four outlets, three stages and one that states none: developing, and the title says the sources disagree
+        self.assertEqual(story["status"], "developing")
+        self.assertIn("sources disagree on the stage", story["statusReason"])
+        self.assertIn("sources disagree on the stage", story["title"])
+        by = {b["sourceId"]: b for b in story["stageBySource"]}
+        self.assertEqual({k: v["stage"] for k, v in by.items()},
+                         {"coindesk": "unstated", "cointelegraph": "proposed", "decrypt": "passed", "thedefiant": "advanced"})
+        self.assertIsNone(by["coindesk"]["quote"], "the old rule is no stage")
+        self.assertEqual(by["thedefiant"]["quote"], "scheduled for Jan. 25 pending a vote in Congress")
+        for entry in story["sources"]:
+            quote = by[entry["id"]]["quote"]
+            if quote:
+                self.assertIn(quote, entry["title"] if by[entry["id"]]["field"] == "title" else entry["excerpt"])
+        self.assertTrue(any(n.startswith("Stage by source:") for n in story["notes"]))
+
+    def test_glamsterdams_testnet_date_is_one_story_confirmed_by_its_outlets(self):
+        block, _, _ = collect_outlets(GLAMSTERDAM)
+        self.assertEqual(len(block["stories"]), 1, [s["id"] for s in block["stories"]])
+        story = block["stories"][0]
+        self.assertEqual((story["stage"], story["stageNote"], story["status"]), ("announced", None, "confirmed"))
+        self.assertEqual(story["statusReason"], "confirmed: reported by 4 outlets that do not credit each other: "
+                                                "coindesk, cointelegraph, decrypt, theblock")
+        self.assertEqual(story["actors"], ["Ethereum"])
+
+    def test_japans_review_is_one_story_under_consideration(self):
+        block, _, _ = collect_outlets(JAPAN)
+        self.assertEqual(len(block["stories"]), 1)
+        story = block["stories"][0]
+        # one story, but joined by same_act's topic words alone (no shared document or organisation): never confirmed
+        # by that link (repair round 2; it was confirmed before, which said more than the link supports)
+        self.assertEqual((story["stage"], story["stageLabel"], story["status"]),
+                         ("considered", "under consideration", "developing"))
+        self.assertIn("joined by topic words only", story["statusReason"])
+
+    def test_a_merged_story_never_counts_outlets_that_credit_one_another(self):
+        japan = {sid: [list(r) for r in rows] for sid, rows in JAPAN.items()}
+        japan["thedefiant"][0][1] += " The proposal was first reported by Cointelegraph."
+        block, _, _ = collect_outlets(japan)
+        self.assertEqual(len(block["stories"]), 1)
+        story = block["stories"][0]
+        self.assertEqual(story["status"], "developing")
+        self.assertIn("only 1 outlet group", story["statusReason"])
+
+    def test_a_report_that_states_no_stage_never_makes_the_second_vote(self):
+        block, _, _ = collect_outlets({
+            "theblock": [("House Committee advances Strategic Bitcoin Reserve bill with narrow path to passage",
+                          "The current 119th Congress is expected to adjourn in the coming weeks, leaving little time for "
+                          "full passage before the session ends.", "2026-11-27T03:03:00Z", "post/446778/bill")],
+            "thedefiant": [("US Bitcoin Reserve Bill Reaches House Union Calendar",
+                            "Section 5 calls for federally acquired reserve bitcoin to be held for 20 years from "
+                            "enactment. House passage remains pending.", "2026-11-26T19:05:00Z", "news/regulation/bill")],
+        })
+        self.assertEqual(len(block["stories"]), 1, "a legislature's bill and its country's bill are one document")
+        story = block["stories"][0]
+        self.assertEqual(story["docRef"], "measure:us:reserve-bill")
+        self.assertEqual((story["stage"], story["status"]), ("advanced", "developing"))
+        self.assertIn("only 1 outlet group states the stage", story["statusReason"])
+
+    def test_the_lanes_stemmer(self):
+        same = (("Glamsterdam’s", "Glamsterdam"), ("self-custodial", "self-custody"), ("freeze", "freezes"),
+                ("freezing", "froze"), ("accounts", "account"), ("regulations", "regulation"), ("mid-December", "December"),
+                ("delays", "delayed"))
+        for a, b in same:
+            with self.subTest(a=a, b=b):
+                self.assertEqual(general._gstem(a), general._gstem(b))
+        self.assertNotEqual(general._gstem("delay"), general._gstem("deal"))
+
+    def test_two_named_measures_of_one_country_never_merge(self):
+        block, _, _ = collect_outlets({
+            "coindesk": [("US senators propose stablecoin tax bill for issuers", "The bill would require stablecoin issuers "
+                          "to report holders.", "2026-11-27T10:00:00Z", "policy/x")],
+            "decrypt": [("US lawmakers propose stablecoin licensing bill for issuers", "The bill would require stablecoin "
+                         "issuers to hold a licence.", "2026-11-27T11:00:00Z", "1/x", ["Law and Order"])],
+        })
+        self.assertEqual(len(block["stories"]), 2)
+
+    # -- blocking 5: stages only from words that say them
+
+    def test_stages_only_from_the_clause_about_the_act(self):
+        rows = (
+            ("regulation", "Spain gives anti-laundering unit power to freeze crypto accounts without a judge",
+             "Under existing rules, Sepblac could only suspend accounts when requested by a foreign financial intelligence "
+             "unit.", "unstated"),
+            ("launch", "Ethereum devs set Glamsterdam’s Hoodi rollout for mid-December after delays",
+             "Glamsterdam’s Hoodi upgrade was delayed in October after concerns that changes to gas pricing could break "
+             "some existing smart contracts.", "announced"),
+            ("launch", "Ethereum Sets December 15 Date for Delayed Glamsterdam Testnet Upgrade", "", "announced"),
+            ("regulation", "China, Japan, South Korea and ASEAN to form working group on digital payments, crypto regulation",
+             "The decision comes after the group met in May in Uzbekistan and identified cross-border digital payments "
+             "as a new area of cooperation.", "unstated"),
+            ("regulation", "US Bitcoin Reserve Bill Reaches House Union Calendar",
+             "Section 5 calls for federally acquired reserve bitcoin to be held for 20 years from enactment.", "unstated"),
+            ("regulation", "Japan weighs tighter oversight of DeFi, self-custodial wallets", "", "considered"),
+            ("enforcement", "New York AG secures $1.37B court judgment against NovaTech founders", "", "decided"),
+            ("launch", "Halogen’s Shariah Bitcoin ETF Set for Dec. 2 Bursa Debut", "", "announced"),
+            ("regulation", "China’s blockchain identity rules take effect March 1", "", "passed"),
+            ("regulation", "EU stablecoin rules take effect", "", "in-force"),
+            ("launch", "Brazil’s stock exchange pushes stablecoin launch back to 2027", "", "postponed"),
+            ("launch", "FixtureChain cancels its token bridge launch", "", "cancelled"),
+        )
+        for category, title, excerpt, want in rows:
+            with self.subTest(title=title):
+                self.assertEqual(general.stage_of(category, title, excerpt)[0], want)
+        # a clause is never cut at an abbreviation
+        self.assertEqual(general.stage_of("launch", "Halogen’s Shariah Bitcoin ETF Set for Dec. 2 Bursa Debut")[2],
+                         "Halogen’s Shariah Bitcoin ETF Set for Dec. 2 Bursa Debut")
+        self.assertEqual(general.stage_label("postponed"), "postponed")
+        self.assertEqual(general.stage_label("unstated"), "stage not stated")
+
+    def test_a_story_whose_stage_is_not_stated_stays_developing(self):
+        block, _, _ = collect_outlets({
+            "coindesk": [("Hong Kong-based crypto trading firm Auros is winding down operations",
+                          "The firm previously estimated it handled 4% of global crypto exchange trading volume.",
+                          "2026-11-27T11:27:00Z", "markets/2026/11/27/auros", ["Markets", "News"])],
+            "theblock": [("Auros crypto trading firm winding down operations", "The firm told clients on Thursday.",
+                          "2026-11-27T12:00:00Z", "post/1/auros")],
+        })
+        story = block["stories"][0]
+        self.assertEqual((story["stage"], story["status"]), ("unstated", "developing"))
+        self.assertIn("stage not stated", story["statusReason"])
+        self.assertIn("stage not stated", story["title"])
+
+    def test_settled_needs_a_legal_object(self):
+        self.assertNotEqual(kept("Aon says it settled two stablecoin insurance premiums on Solana", sid="cryptonews")[0],
+                            "enforcement")
+        self.assertEqual(kept("Kraken settles with SEC over staking program"), ("enforcement", "settled"))
+        self.assertEqual(kept("Block Discloses Proposed $442.5M Investor Settlement", sid="thedefiant",
+                              path="converge/regulation/block-settlement"), ("enforcement", "alleged"))
+
+    # -- the lane's minor item: wrongly rejected news
+
+    def test_wrongly_rejected_news_is_kept(self):
+        rows = (
+            ("XRP Ledger Lending Clears Vote Threshold, Eyes Dec. 11", "thedefiant", "news/defi/x", (), "launch"),
+            ("XRP Ledger lending clears vote threshold, eyes Dec. 11", "cryptonews", "x", ("News", "XRPL"), "launch"),
+            ("BNB Chain details new layer-1 for trading, private finance and AI", "cointelegraph", "news/x", (), "launch"),
+            ("BNB Chain Names Woori Bank in Planned Stablecoin Pilot", "thedefiant", "converge/x", (), "launch"),
+            ("Ripple's lending plan moves closer to tapping XRP Ledger's $800 million in stablecoins", "coindesk",
+             "markets/2026/11/27/x", ("Markets", "News"), "company"),
+            ("Hong Kong-based crypto trading firm Auros is winding down operations", "coindesk", "markets/2026/11/26/x",
+             ("Markets", "News"), "company"),
+            ("KuCoin to Delist Monero, Ending Spot Trading Nov. 30", "thedefiant", "news/cefi/x", (), "company"),
+            ("Block Discloses Proposed $442.5M Investor Settlement", "thedefiant", "converge/regulation/x", (), "enforcement"),
+            ("ESMA to overhaul EU’s MiCA crypto register in 2027", "cointelegraph", "news/x", (), "regulation"),
+            ("China’s blockchain identity rules take effect March 1", "cryptonews", "x", ("News", "China"), "regulation"),
+            ("Chiliz Urges Holders to Bridge USDC Off Its Chain Before ChainPort Shutdown", "thedefiant", "news/x", (),
+             "company"),
+            ("UK Regulator Cites Binance Hack as It Plans Tougher DeFi Rules Than US and EU: Report", "decrypt", "1/x",
+             ("Law and Order",), "regulation"),
+            ("Ethereum Sets December 15 Date for Delayed Glamsterdam Testnet Upgrade", "decrypt", "1/x", ("Technology",),
+             "launch"),
+            ("Ethereum's much-awaited Glamsterdam upgrade cleared for December test. Here's what to know", "coindesk",
+             "tech/2026/11/27/x", ("Tech", "News"), "launch"),
+            ("Brazil’s stock exchange teams up with major banks to launch real-pegged stablecoin", "coindesk",
+             "business/2026/11/27/x", ("Finance", "News"), "launch"),
+            ("Brazil’s stock exchange B3 partners with six financial firms to launch real-backed stablecoin in Q1 2027",
+             "cryptonews", "x", ("News",), "launch"),
+            ("Israel Discount Bank Adds Bitcoin and Ether Trading", "thedefiant", "converge/x", (), "launch"),
+            ("Nvidia to Pay $290 Million to Settle Long-Running Crypto Mining Revenue Lawsuit", "decrypt", "1/x",
+             ("Law and Order",), "enforcement"),
+        )
+        for title, sid, path, cats, category in rows:
+            with self.subTest(title=title):
+                self.assertEqual(kept(title, sid=sid, path=path, cats=list(cats))[0], category)
+        # the UK report ends with ": Report": kept, but it never votes
+        self.assertTrue(verdict("UK Regulator Cites Binance Hack as It Plans Tougher DeFi Rules Than US and EU: Report",
+                                cats=["Law and Order"])["flags"]["rumour"])
+
+    def test_rightly_rejected_items_stay_rejected(self):
+        rows = (
+            ("Bitcoin tops $61,000 as Nasdaq futures extend Wednesday’s rebound", "coindesk", "markets/x", ("Markets",)),
+            ("Spot bitcoin ETFs on track for worst month on record as bear market drags on", "theblock", "post/x", ()),
+            ("Here’s what happened in crypto today", "cointelegraph", "news/what-happened-in-crypto-today", ()),
+            ("Extended Sets XTEN Airdrop for Nov. 29 Ahead of Trading", "thedefiant", "news/defi/x", ()),
+            ("Injective asks SEC to allow order books for tokenized stock trading", "coindesk", "policy/x", ()),
+            ("Russian venture capitalist revealed as multibillion-dollar stakeholder in Tether: FT", "theblock", "post/x", ()),
+            ("KuCoin to delist Monero on Nov. 30 as XMR price falls over 11%", "cryptonews", "x", ("News",)),
+            ("Monero Sinks Below $400 as Privacy Rival Zcash Rallies", "thedefiant", "news/markets/x", ()),
+            ("Tether adds $10 million in Bitdeer stock after holding through an 87% drop", "coindesk", "business/x", ()),
+            ("Tether buys $10 million in Bitdeer shares, bringing its holdings to 41.4 million", "cryptonews", "x", ()),
+            ("XRP Ledger token jumps 12% as traders pile in", "cryptonews", "x", ()),
+            ("BNB Chain token hits record high", "cointelegraph", "news/x", ()),
+            ("Nvidia's Blackwell Chips Turn Up in China as Officials Float Government Stake", "decrypt", "1/x",
+             ("Artificial Intelligence",)),
+            ("Fixture exchange delists XRP, BNB and DOGE in new listings review", "cryptonews", "x", ()),
+            ("SEC approves custody rule: here's what to know", "decrypt", "1/x", ()),
+        )
+        for title, sid, path, cats in rows:
+            with self.subTest(title=title):
+                self.assertEqual(kept(title, sid=sid, path=path, cats=list(cats))[0], "excluded")
+
+    # -- the lane's minor item: security precautions are security items
+
+    def test_security_precautions_and_fixes_go_to_the_security_lanes(self):
+        for title, path in (("Fluid Pauses DEX Swaps After ‘Mythos 5.2’ Security Review", "news/defi/x"),
+                            ("Fluid Restores Swaps on All Smart Collateral Pools", "news/security/x"),
+                            ("RISC Zero Patch Fixes Critical Proof-Forgery Flaw", "news/infrastructure/x"),
+                            ("Anza Urges Immediate Agave Upgrade on Solana Mainnet", "news/blockchains/x")):
+            with self.subTest(title=title):
+                self.assertEqual(kept(title, sid="thedefiant", path=path), ("excluded", "security-item"))
+        self.assertEqual(kept("Stellar's Bell Upgrade Goes Live With Smart-Account Tools", sid="thedefiant",
+                              path="news/blockchains/x")[0], "launch")
+
+    # -- the lane's minor item: statements no stored text supports
+
+    def test_a_countrys_company_never_scores_as_the_state(self):
+        block, _, _ = collect_outlets({"thedefiant": [("Russia’s VTB Opens Crypto Trading for Qualified Investors",
+                                                       "Qualified investors can trade through the bank's app.",
+                                                       "2026-11-27T17:23:00Z", "converge/x")]})
+        reason = block["stories"][0]["score"]["factors"]["importance"]["reason"]
+        self.assertNotIn("national or supranational authority", reason)
+
+    def test_whole_claims_only_and_staking_deposits_touch_no_user(self):
+        self.assertFalse(general.CLAIM_WORDS.search("could launch as early as the first quarter of 2027"))
+        self.assertTrue(general.CLAIM_WORDS.search("the first regulated stablecoin in Brazil"))
+        self.assertFalse(general.USER_CUE.search("validators post a staking deposit"))
+        self.assertTrue(general.USER_CUE.search("customer deposits are frozen"))
+
+    def test_a_funds_asset_and_its_venue_are_not_actors(self):
+        names = general.read_names("Fidelity Files for Spot Chainlink Fund on Nasdaq", "", category="company")
+        self.assertIn("Fidelity", [o[0] for o in names.orgs])
+        self.assertNotIn("Chainlink", [o[0] for o in names.orgs])
+        block, _, _ = collect_outlets({"thedefiant": [
+            ("Fidelity Files for Spot Chainlink Fund on Nasdaq", "The proposed LINK product would hold tokens directly "
+             "without staking them, joining a market already served by Grayscale and Bitwise. The filing is not a launch.",
+             "2026-11-27T19:05:00Z", "converge/tradfi-and-fintech/x")]})
+        story = block["stories"][0]
+        self.assertEqual(story["actors"], ["Fidelity"])
+        self.assertTrue(story["title"].startswith("Fidelity: company event"))
+
+    def test_a_market_size_is_not_a_figure(self):
+        block, _, _ = collect_outlets({"coindesk": [
+            ("Ripple's lending plan moves closer to tapping XRP Ledger's $800 million in stablecoins",
+             "The vaults that would hold lenders' money are on track to switch on Dec. 9.", "2026-11-27T05:06:00Z",
+             "markets/2026/11/27/x", ["Markets", "News"])]})
+        self.assertEqual(block["stories"][0]["figures"], [])

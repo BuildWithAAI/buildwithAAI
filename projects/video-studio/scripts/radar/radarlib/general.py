@@ -66,6 +66,7 @@ TIER_VOTE = {"A": 1.0, "B": 0.6}
 EXCLUSION_REASONS = (
     "source-rule", "sponsored", "opinion", "roundup", "explainer", "off-topic", "out-of-scope", "retrospective",
     "price", "holdings", "financial-results", "question", "no-action", "security-incident", "promotion",
+    "security-item",
 )
 
 # ---------------------------------------------------------------- sources.json: the "general" block of a source
@@ -138,6 +139,14 @@ EXPLAINER_TITLE = _rx(r"^(?:what (?:is|are|the|a|an)\b|how\b|why\b|inside\b|meet
                       r"reasons|tips)\b|top \d+\b|best \d*\s*\w+ (?:to|for|in)\b)|\bexplained$|\beverything you need to know\b|"
                       r"\bhere['’]s what to know\b|\bwhat (?:it|this) means for\b|\bwhat to (?:know|watch)\b|"
                       r"\b(?:complete|beginner['’]s|ultimate) guide\b|\bbasics$")
+# a news headline with an explainer tail in a sentence of its own ("... cleared for December test. Here's what to know"):
+# the head is the news. A colon still frames the whole piece as an explainer ("SEC approves custody rule: here's what
+# to know").
+EXPLAINER_TAIL = _rx(r"(?<=[.!?])\s+(?:here['’]s (?:what to know|why it matters|what it means|what we know)|"
+                     r"what (?:to know|it means|we know))\.?\s*$")
+# words that make a headline crypto news whatever section tag the outlet gave it ("Technology")
+STRONG_CRYPTO = _rx(r"\b(?:bitcoin|ethereum|solana|stablecoins?|blockchains?|crypto\w*|testnet|mainnet|defi|web3|"
+                    r"tokeni[sz]\w+|hard fork|glamsterdam|hoodi|xrp ledger|bnb chain|layer-?[12])\b")
 GENERAL_CONTEXT = _rx(classify.CRYPTO_RE.pattern + r"|\b(?:tokeni[sz]\w+|digital assets?|virtual assets?|cbdcs?|miners?|"
                       r"mining|polymarket|altcoins?|ripple|xrp|tether|circle|uniswap|aave|metamask|ledger|trezor)\b")
 OFFTOPIC = _rx(r"(?-i:\bAI\b)|\bartificial intelligence\b|\bnvidia\b|\bopenai\b|\banthropic\b|\bchips?\b|\bsemiconductors?\b|"
@@ -181,7 +190,8 @@ METRIC_MOVE = _rx(r"\d+(?:\.\d+)?\s?%|\b(?:tvl|supply|balance|volume|deposits|fe
 # a title whose subject is an asset, a ticker, "markets", "traders", options or a target is a market story, whatever
 # authority it names later ("Bitcoin Holds Steady Ahead of Federal Reserve Decision", "XRP Leads Majors After SEC
 # Decision")
-_ASSET_ORG_NEXT = (r"core|foundation|developers?|devs?|network|mainnet|testnet|upgrade|client|clients|improvement|labs|"
+_ASSET_ORG_NEXT = (r"ledger|chain|smart chain|lending|vaults?|amendments?|layer-?[12]|l1|"
+                   r"core|foundation|developers?|devs?|network|mainnet|testnet|upgrade|client|clients|improvement|labs|"
                    r"miners?|mining|layer|l2|rollups?|validators?|nodes?|wallets?|atms?|bridge|dao|governance|"
                    r"community|ecosystem|treasury|reserve|bill|act|law|rules?|ban|tax|regulation|custody|payments?|"
                    r"startup|company|firm|lender|exchange|platform|protocol|app|card|program|conference")
@@ -207,7 +217,34 @@ HOLDINGS = _rx(
     r"|\btreasury (?:firm|firms|company|companies|strategy|vehicle|play)\b|\bbuy-?backs?\b"
     r"|\bmints? (?:another |an additional |a further )?\$?\d"
     r"|\bwallets? (?:moves?|moved|transfers?|sends?|sent|dumps?|buys?|sells?|shifts?)\b|\b(?:buys?|bought) more\b"
-    r"|\bmoves? \$\d[\d,.]*\s*(?:k|m|b|million|billion)?\b")
+    r"|\bmoves? \$\d[\d,.]*\s*(?:k|m|b|million|billion)?\b"
+    # a firm buying another firm's shares is an investment ("Tether buys $10 million in Bitdeer shares")
+    r"|\b(?:buys?|bought|purchas(?:es|ed)|adds?|added)\b[^.;:]{0,40}?\b(?:shares|stock)\b(?! (?:trading|tokens?))")
+# a firm that adds a service for a coin ("Israel Discount Bank Adds Bitcoin and Ether Trading") launches a product; it
+# buys nothing. Only the verbs "adds" and "added": "buys", "acquires" and the rest stay holdings.
+# a purchase of coins in the same headline: the adds-a-service exemption never lifts the holdings rule then ("Strategy
+# adds bitcoin custody services for clients after buying 10,000 BTC"; repair round 2)
+_BUYS_COINS = _rx(r"\b(?:buy(?:s|ing)?|bought|purchas(?:e|es|ed|ing)|acquir(?:e|es|ed|ing))\b[^.;:]{0,30}?"
+                  r"(?:\d[\d,.]*\s*(?:k|m|b|million|billion)?\s*(?:-?\s*)?(?-i:BTC|ETH|SOL|XRP|BNB)\b|"
+                  r"\d[\d,.]*\s*(?:k|m|b|million|billion)?\s*(?:bitcoin|ether|ethereum|solana)\b|"
+                  r"\$\d[\d,.]*\s*(?:k|m|b|million|billion)?\s*(?:in|of|worth of)\s+(?:bitcoin|ether|ethereum|solana|"
+                  r"(?-i:BTC|ETH|SOL|XRP|BNB))\b)")
+ADDS_SERVICE = _rx(r"\b(?:adds?|added)\b[^.;:]{0,40}?\b(?:trading|custody|support|services?|access|accounts?|payments?)\b")
+# a results word that is the legal object of a settlement, a payment, a fine or a ruling is a legal story, never
+# financial results ("Nvidia to Pay $290 Million to Settle ... Revenue Lawsuit"). Any other legal word in the headline
+# ("Coinbase revenue jumps despite SEC charges") does not lift the results rule, and a results verb never does.
+LEGAL_RESULTS_OBJECT = _rx(r"\b(?:revenue|earnings|profits?|profit\w*|accounting)\s+(?:lawsuits?|suits?|cases?|claims?|"
+                           r"fraud)\b")
+LEGAL_RESULTS_ACT = _rx(r"\b(?:settle(?:s|d|ment|ments)?|to settle|pays?|paid|to pay|agree(?:s|d)? to pay|fine[sd]?|"
+                        r"penalt(?:y|ies)|rul(?:es|ed|ing)|verdict|dismiss(?:es|ed|al))\b")
+RESULTS_VERB = _rx(r"\b(?:beat|beats|jumps?|jumped|rises?|rose|falls?|fell|record|posts?|posted|reports?|reported|tops?|"
+                   r"topped|miss(?:es|ed)?|surges?|surged|soars?|soared|slumps?|slumped|climbs?|climbed|drops?|dropped|"
+                   r"hits?|grows?|grew|doubles?|doubled|declines?|declined|fades?)\b")
+
+
+def legal_not_results(title):
+    """True when the headline's results word is the object of a settlement, payment, fine or ruling."""
+    return bool(LEGAL_RESULTS_OBJECT.search(title) and LEGAL_RESULTS_ACT.search(title) and not RESULTS_VERB.search(title))
 RESULTS = _rx(r"\b(?:revenue|earnings|quarterly (?:results|profit|loss)|q[1-4] (?:results|profit|loss|revenue|earnings)|"
               r"net (?:income|loss|profit)|profit (?:rises|falls|jumps|drops)|profits?|profitable|margins?|valuation|"
               r"valued at|market share|share price|stock (?:price|falls|jumps|drops|rises|pops|slides|debuts)|"
@@ -273,7 +310,7 @@ REG_ACTION = _rx(r"\b(?:rules?|bans?|tax(?:es|ed)?|licen[cs]\w+|polic(?:y|ies)|g
                  r"registration|caps?|limits?|requirements?|restrictions?|reserves?|cbdcs?|backs|lets|allows?|permits?|curbs?|"
                  r"clears?|cleared|authori[sz]es?|green (?:light|flag)|legali[sz]\w+|votes?|passes|adopts?|decrees?|"
                  r"powers?|stud(?:y|ies)|pilots?|trials?|digital (?:euro|dollar|yuan|pound|rupee|currency)|"
-                 r"working group|data exchange|reporting|disclosure)\b")
+                 r"working group|data exchange|reporting|disclosure|overhaul\w*|revamp\w*|reforms?|registers?)\b")
 # an official's or a firm's opinion, and a request made TO an authority: not that authority's act
 REMARK = _rx(r"\b(?:says?|said|favou?rs?|warns?|urges?|calls? for|pushes back|push(?:es)? for|sees|expects?|thinks?|"
              r"believes?|argues?|tells?|hints?|signals?|backs|cautious|cites?|slams?|criticis\w+|praises?)\b")
@@ -281,7 +318,8 @@ STRONG_ACT = _rx(r"\b(?:propos\w+|approv\w+|adopt\w+|pass(?:es|ed)|sign(?:s|ed)|
                  r"finali[sz]\w+|introduc\w+|drafts?|unveils?|sets?|orders?|consult\w+|gazettes?|enacts?|lifts?|"
                  r"decrees?|gives?|grants?|lets|allows?|permits?|clears?|rejects?|blocks?|vetoe?s?|takes? effect|"
                  r"moves? to|plans? to|to (?:ban|lift|end|tax|allow|require|regulate|license|approve|adopt|issue|sign)|"
-                 r"study|studies|forms?|agrees?|legali[sz]\w+|green (?:light|flag)|advances?|votes?)\b")
+                 r"study|studies|forms?|agrees?|legali[sz]\w+|green (?:light|flag)|advances?|votes?|overhaul\w*|revamp\w*|"
+                 r"plans? (?:[\w-]+ ){0,3}(?:rules?|regulations?|framework|ban|bill|tax|regime|requirements?))\b")
 PETITION = _rx(r"\b(?:asks?|urges?|petitions?|lobb(?:y|ies|ied)|press(?:es|ed)|calls on|wants|tells|sues|challenges)\b"
                r"\s+(?:the\s+)?(?:\w+\s+){0,2}?$")
 ENF_PARTY = _rx(
@@ -291,7 +329,13 @@ ENF_PARTY = _rx(
     r"approves?|terminates?|declines?|blocks?|upholds?|overturns?|finds?|sides?|acquits?|vacates?|tosses|throws? out)|"
     r"rul(?:es|ed) (?:that|against|in favou?r)\b|(?:court|judge|federal) ruling|appeals? (?:court|ruling)|"
     r"fin(?:es|ed)\b|(?:regulators?|authorit(?:y|ies)|courts?|watchdogs?|prosecutors?|judges?) fine\b|"
-    r"cease[- ]and[- ]desist|enforcement action|settle(?:s|d)\b|"
+    r"cease[- ]and[- ]desist|enforcement action|"
+    # "settled" needs a legal object: "Aon says it settled two stablecoin insurance premiums" is a payment
+    r"settle(?:s|d)\b(?=\s+(?:with|over|for|charges|claims|allegations|its|the (?:case|suit|lawsuit|charges|claims|probe|dispute)|"
+    r"a (?:case|suit|lawsuit|probe|dispute)|case|lawsuit|suit|dispute|probe|\$))|to settle\b|"
+    r"(?:case|suit|lawsuit|charges|claims|probe|dispute) (?:is |was |has been )?settled|"
+    r"(?:investor|shareholder|class[- ]action|lawsuit|legal|court|civil|criminal|proposed|"
+    r"\$[\d.,]+\s*(?:[mb]|million|billion)?) settlements?|"
     r"settlement (?:with|of|over)|reach(?:es|ed) (?:a )?settlement|consent order|wells notice|"
     r"forfeit\w*|injunction|restraining order|subpoena\w*|prosecut\w+|alleg(?:es|ed)\b|accus(?:es|ed)\b|"
     r"court-ordered|asset freezes?|freezing order|acquit\w*|pardon\w*|motion to dismiss|pleads?|pled|"
@@ -309,14 +353,16 @@ LAUNCH = _rx(
     r"goes? live|went live|now live|mainnet|testnet|upgrad(?:e|es|ed)|hard fork|soft fork|forks?|activat(?:es|ed|ion)|"
     r"deploy(?:s|ed|ment)|integrat(?:es|ed|ion)|adds? support|expands? to|opens?|ships?|shipped|v\d+(?:\.\d+)?|"
     r"version \d+|eip-?\d+|bip-?\d+|roadmap|open-?sourc\w+|tokeni[sz]es?|brings?|pilots?|rolls?|fix(?:es|ed)|"
-    r"patch(?:es|ed)|lets|announc(?:es|ed)|enters?|offers?|starts?|begins?)\b")
+    r"patch(?:es|ed)|lets|announc(?:es|ed)|enters?|offers?|starts?|begins?|"
+    r"details? (?:a |an |its |the |new |plans? )|schedul(?:es|ed)|clears? (?:a |the |its )?(?:vote|validator|threshold)|"
+    r"adds? (?:[\w-]+ ){0,4}(?:trading|custody|services?|access))\b")
 COMPANY = _rx(
     r"\b(?:acquir(?:es|ed|ing)|acquisition|merg(?:es|ed|er)|takeover|buys?|bought|rais(?:es|ed)|funding|series [a-e]\b|"
     r"ipo\b|goes? public|public listing|files? (?:for|to)|lay(?:s)? ?offs?|laid off|cuts? (?:\d+ )?(?:jobs|staff|workforce)|"
     r"job cuts|hir(?:es|ed|ing)|appoints?|names? \w+ (?:as )?(?:ceo|cfo|cto|coo|chief|head|president)|steps? down|"
     r"resigns?|partners? with|partnership|deal|agreement|joins?|secures?|loan|shuts? down|shutting down|"
     r"wind(?:s|ing)? down|closes?|bankrupt\w*|insolven\w+|restructur\w+|relocat\w+|moves?|expands?|exits?|suspends?|"
-    r"halts?|pauses?|resum(?:es|ed)|outage|governance vote|dao vote|proposal|scraps?|plans?|backs|backed|invests?|"
+    r"halts?|pauses?|resum(?:es|ed)|outage|(?<!be )delist(?:s|ing)?\b|shutdowns?|governance vote|dao vote|proposal|scraps?|plans?|backs|backed|invests?|"
     r"co-?leads?|leads? \$|obtains?|wins?|receives?|completes?|doubles|replaces?|in talks|explor\w+|weighs?|mulls?|"
     r"nears?|pivots?|considers?|purchases?)\b")
 
@@ -328,8 +374,15 @@ def _stage_rows(rows):
 # Ordered rows: the first row whose pattern hits wins, so a future marker or a provisional step beats a "done" verb.
 STAGES = {
     "regulation": _stage_rows((
+        # a delayed, postponed or stalled vote is a stage statement that is NOT final: the act is still a proposal, so
+        # a "delays" report disputes a "passes" report and the story keeps the least final stage (repair round 4;
+        # "stalls" used to read "withdrawn", a final stage)
+        # repair round 5: a delay reads "considered" (the least final step), never "proposed": a delayed review or
+        # study is not a drafted proposal
+        ("considered", r"delay(?:s|ed|ing)?|postpon\w+|defer(?:s|red|ring)?|push(?:es|ed|ing)? back|"
+                     r"push(?:es|ed|ing)? [^.;:]{0,40}? back|puts? off|putting off|tabled|stall(?:s|ed|ing)?"),
         ("withdrawn", r"withdraw\w*|scraps?|scrapped|shelv\w+|rejects?|rejected|vetoe?s?|vetoed|blocks?|blocked|fails?|"
-                      r"failed|stalls?|stalled|strikes? down|struck down"),
+                      r"failed|strikes? down|struck down"),
         # one step of several: a committee, a panel, one chamber, or a bill that still waits for a signature
         ("advanced", r"(?:committee|panel|subcommittee|house|senate|chamber|lower house|upper house|parliament|"
                      r"lawmakers|legislators|mps|deputies|duma|rada|knesset|diet|assembly)\b[^.;:]{0,40}?"
@@ -339,15 +392,30 @@ STAGES = {
                      r"sending it to|heads? to (?:the )?(?:senate|house|president|governor|floor)|"
                      r"awaits? (?:a )?(?:signature|vote)|to sign|set to sign|will sign|expected to sign|"
                      r"advanc(?:es|ed)|clears? (?:a |key )?(?:hurdle|vote)|preliminary|provisional|in[- ]principle|"
-                     r"conditional"),
-        ("proposed", r"propos\w+|drafts?|introduc\w+|would|plans? to|considers?|weighs?|mulls?|seeks?|eyes|calls? for|"
-                     r"urges?|wants? to|could|may|consultation|comment period|request for comment|seeks? comment|floats?|"
-                     r"to vote|set to|expected to|will|markup|hearing|moves? to|pushes?|aims?|nominat\w+|nominee|talks|"
-                     r"negotiat\w+|compromise|reviewing|reviews?|is reviewing|confirms? it is|studies|study|explor\w+|"
-                     r"to (?:propose|ban|lift|end|tax|allow|require|regulate|license|approve|adopt|issue|review)"),
-        ("in-force", r"takes? effect|took effect|in force|effective (?:from|on)|comes? into force|now requires?|"
+                     r"conditional|"
+                     # in force only on a condition that has not happened yet ("takes effect once the king signs",
+                     # "take effect upon publication", "to take effect after the president signs it"): one step remains
+                     # (repair round 2)
+                     r"(?:takes?|taking) effect (?:only )?(?:once|when|if|upon|after|on condition)|"
+                     r"(?:comes?|coming) into (?:force|effect) (?:only )?(?:once|when|if|upon|after|on condition)"),
+        # weighing, studying or reviewing a question is not a proposal: nothing is drafted yet ("Japan weighs rules")
+        ("considered", r"weighs?|weighing|considers?|considering|mulls?|mulling|explor\w+|studies|study|studying|"
+                       r"reviewing|reviews?|is reviewing|confirms? it is|eyes|asks? whether|looks? (?:at|into)|"
+                       r"to (?:review|study|explore|consider)"),
+        ("proposed", r"propos\w+|drafts?|introduc\w+|would|plans? to|seeks?|calls? for|"
+                     r"urges?|wants? to|could|(?-i:may)(?! \d)|consultation|comment period|request for comment|seeks? comment|"
+                     r"floats?|to vote|set to|expected to|will|markup|hearing|moves? to|pushes?|aims?|nominat\w+|nominee|"
+                     r"talks|negotiat\w+|compromise|to (?:overhaul|revamp|reform)|"
+                     r"plans? (?:[\w-]+ ){0,3}(?:rules?|regulations?|framework|ban|bill|tax|regime|requirements?)|"
+                     r"to (?:propose|ban|lift|end|tax|allow|require|regulate|license|approve|adopt|issue)"),
+        # in force now; a rule that takes effect on a later date was issued, it is not in force yet
+        # never "to take effect" or "will take effect" (a later date or a condition is still ahead; repair round 2)
+        ("in-force", r"(?<!to )(?<!will )(?<!would )(?<!could )(?<!shall )(?:takes? effect|comes? into force)(?! (?:on |from |in |by )?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?|q[1-4]|next|20\d\d|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|(?:this|later this|early|end of) (?:week|month|year)|once|when|after|if|upon))|"
+                     r"took effect|in force|effective (?:from|on)|came into force|now requires?|"
                      r"begins? enforcing|becomes? law|is now law|into law"),
-        ("passed", r"pass(?:es|ed)|approv(?:es|ed)|adopt(?:s|ed)|enact(?:s|ed)|signs?|signed|finali[sz](?:es|ed)|issues?|"
+        ("passed", r"(?:takes? effect|comes? into force) (?:on |from |in |by )?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?|q[1-4]|next|20\d\d|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|(?:this|later this|early|end of) (?:week|month|year)|once|when|after|if|upon)|"
+                   r"to (?:take effect|come into force)|"
+                   r"pass(?:es|ed)|approv(?:es|ed)|adopt(?:s|ed)|enact(?:s|ed)|signs?|signed|finali[sz](?:es|ed)|issues?|"
                    r"issued|publish(?:es|ed)|sets?|grants?|granted|orders?|ordered|lifts?|lifted|bans(?= )|banned|lets|"
                    r"allows?|allowed|permits?|permitted|opens the door|clears?|cleared|authori[sz]e[sd]?"),
     )),
@@ -357,21 +425,54 @@ STAGES = {
                     r"will (?:\w+ )?(?:drop|dismiss|settle|charge|sue|fine|sentence|plead|rule|decide|appeal|seek|face)|"
                     r"set to|expected to|plans? to|poised to|seeks? to|moves? to|asks? (?:a |the )?(?:court|judge)|"
                     r"urges? (?:a |the )?(?:court|judge)|motion to|bid to|for now|preliminar\w+|temporar\w+|interim|"
-                    r"hearing|appeals(?! court)|appealed|appealing|pending|awaits?|faces? (?:trial|charges|sentencing)"),
+                    r"hearing|appeal(?:s|ed|ing)?(?! court)|pending|awaits?|faces? (?:trial|charges|sentencing)|"
+                    # a stayed ruling, an adjourned or delayed hearing decides nothing yet (repair round 4)
+                    r"stay(?:s|ed)?|adjourn\w*|postpon\w+|delay(?:s|ed)?|"
+                    # a ruling on a motion or a request is not a decision of the case ("Judge denies summary judgment",
+                    # "court rejects bid to dismiss"; repair round 4)
+                    r"(?:denie[sd]|deny|denying|grant(?:s|ed|ing)?|reject(?:s|ed|ing)?) (?:[\w$.,'-]+ ){0,3}"
+                    r"(?:motions?|bids?|requests?|petitions?|applications?|summary judg(?:e)?ments?)|"
+                    # a proposed settlement still needs a court's approval
+                    r"propos\w+ (?:[\w$.,-]+ ){0,3}settlements?|"
+                    # a request for a judgment is not a judgment ("files motion for summary judgment", "seeks default
+                    # judgment against ...")
+                    r"(?:motions?|bid|request|petition|application) (?:for|seeking) (?:[\w$.,-]+ ){0,3}judg(?:e)?ments?|"
+                    r"(?:seek(?:s|ing)?|sought|asks?|asked|asking|requests?|requested|requesting|moves?|moved|moving|"
+                    r"push(?:es|ed|ing)?|files?|filed|filing) (?:for )?(?:[\w$.,-]+ ){0,3}judg(?:e)?ments?|"
+                    # a judgment that a hedge, a plan or the future stands before is not one yet ("could get default
+                    # judgment", "hopes to win judgment", "faces possible judgment", "expect judgment against ...")
+                    r"(?:could|may|might|would|will|to|expect\w*|hopes?|hoping|weighs?|weighing|seeks?|seeking|possible|"
+                    r"potential|faces?|facing|considers?|mulls?) (?:[\w$.,-]+ ){0,3}judg(?:e)?ments?|"
+                    r"judg(?:e)?ments? (?:[\w$.,-]+ ){0,4}(?:expected|due|looms?|likely|possible)"),
         ("settled", r"settle(?:s|d)|settlement (?:with|of|over)|reach(?:es|ed) (?:a )?settlement|consent order|"
                     r"agree(?:s|d) to pay|deferred prosecution"),
         ("decided", r"rul(?:es|ed|ing)|orders?|ordered|grants?|granted|denie[sd]|dismiss(?:es|ed|al)|convict(?:s|ed|ion)|"
                     r"found (?:guilty|liable)|plead(?:s|ed)? guilty|pled guilty|guilty plea|sentenc(?:es|ed)|acquit(?:s|ted|tal)|"
                     r"verdict|fin(?:es|ed)|upholds?|upheld|overturns?|overturned|vacates?|vacated|terminates?|"
                     r"terminated|drops?|dropped|toss(?:es|ed)|throws? out|thrown out|clears?|cleared|sanction(?:s|ed)|"
-                    r"blacklists?|pardon(?:s|ed)|jailed|declines?|declined"),
+                    r"blacklists?|pardon(?:s|ed)|jailed|declines?|declined|"
+                    # a court judgment is a decision only with a decision verb ("Wins $1.37B Judgment Against ...") or as
+                    # a judgment against or for a party; a request for one stays alleged (the row above)
+                    # only the words of a judgment's size or kind stand between ("Wins $1.37B Default Judgment"); a
+                    # bare "judgment against" decides nothing, nor does "get" or "receive" (2026-11-29 verifier finding)
+                    r"(?:wins|won|obtain(?:s|ed)|secur(?:es|ed)|award(?:s|ed)|enter(?:s|ed)|grant(?:s|ed)|issu(?:es|ed)) "
+                    r"(?:(?:a|an|the|its|their|default|summary|final|partial|consent|civil|criminal|monetary|court|"
+                    r"\$?[\d.,]+(?:[mbk]|bn)?|million|billion|usd) ){0,3}judg(?:e)?ments?"),
         ("alleged", r"alleg\w+|accus\w+|claims?|complaint|su(?:es|ed|ing)|lawsuits?|charg(?:es|ed)|indict\w*|arrest\w*|"
                     r"prob(?:e|es|ed|ing)|investigat\w+|subpoena\w*|wells notice|faces?|seeks?"),
     )),
     "launch": _stage_rows((
+        # only a source that says so cancels: "postponed" is never "postponed or cancelled"
+        # a cancellation that is only possible, weighed or planned is not one ("may cancel upgrade")
+        ("announced", r"(?:may|might|could|would|considers?|considering|weighs?|weighing|mulls?|threatens? to|"
+                      r"plans? to|to|will) (?:\w+ ){0,2}(?:cancel\w*|scrap\w*|abandon\w*|shelv\w*|axe)"),
+        ("cancelled", r"cancels?|cancell?ed|cancell?ing|scraps?|scrapped|abandon(?:s|ed)|shelv(?:es|ed)|axe[sd]"),
         ("postponed", r"delay(?:s|ed)|postpon\w+|pushes? back|push(?:es|ed) [^.;:]{0,40}? back|"
-                      r"back to (?:20\d\d|next|q[1-4]|early|late|mid)|cancels?|cancell?ed|halts?|paus(?:es|ed)"),
-        ("announced", r"plans?|will|to (?:launch|unveil|roll|release|debut|open|bring|add|integrate|support|upgrade)|"
+                      r"back to (?:20\d\d|next|q[1-4]|early|late|mid)|halts?|paus(?:es|ed)"),
+        # a date that is set or scheduled is an announcement, never "live" ("ETF Set for Dec. 2 Bursa Debut")
+        ("announced", r"set for|sets? [^.;:]{0,40}?\b(?:date|for (?:mid-|early |late |the )?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?|q[1-4]|20\d\d|next))|"
+                      r"schedul\w+|"
+                      r"plans?|will|to (?:launch|unveil|roll|release|debut|open|bring|add|integrate|support|upgrade)|"
                       r"set to|announc\w+|unveils?|reveals?|roadmap|targets?|slated|scheduled|expected|propos\w+|coming|"
                       r"early \d{4}|next (?:week|month|year|quarter)|by (?:q[1-4]|year-end|20\d\d)|eyes|aims?|prepar\w+|"
                       r"preliminary|provisional|in[- ]principle|conditional|"
@@ -395,17 +496,22 @@ STAGES = {
                       r"resum(?:es|ed)|partners?|backs?|exits?|co-?leads?|leads?|obtains?|doubles|replaces?"),
     )),
 }
-DEFAULT_STAGE = {"regulation": "proposed", "enforcement": "alleged", "launch": "announced", "company": "announced"}
-PROVISIONAL = {"regulation": ("proposed", "advanced"), "enforcement": ("alleged",), "launch": ("announced",),
-               "company": ("reported", "announced")}
+# When no source text states the stage, the story says so ("stage not stated") and stays developing. A legal action
+# keeps "alleged": the most cautious way to tell a case nobody has decided.
+DEFAULT_STAGE = {"regulation": "unstated", "enforcement": "alleged", "launch": "unstated", "company": "unstated"}
+PROVISIONAL = {"regulation": ("unstated", "considered", "proposed", "advanced"), "enforcement": ("alleged",),
+               "launch": ("unstated", "announced"), "company": ("unstated", "reported", "announced")}
+UNSTATED = "unstated"
 # least final first: when sources of one class disagree, the story takes the least final stage
 STAGE_ORDER = {
-    "regulation": ("proposed", "advanced", "withdrawn", "passed", "in-force"),
+    "regulation": ("unstated", "considered", "proposed", "advanced", "withdrawn", "passed", "in-force"),
     "enforcement": ("alleged", "settled", "decided"),
-    "launch": ("announced", "postponed", "live"),
-    "company": ("reported", "announced", "completed"),
+    "launch": ("unstated", "announced", "postponed", "cancelled", "live"),
+    "company": ("unstated", "reported", "announced", "completed"),
 }
 STAGE_LABEL = {
+    "unstated": "stage not stated",
+    "considered": "under consideration",
     "proposed": "proposed (not passed)",
     "advanced": "advanced (one step of several: not law yet)",
     "passed": "passed or issued",
@@ -416,7 +522,8 @@ STAGE_LABEL = {
     "settled": "settled (a settlement is not a finding of wrongdoing)",
     "announced": "announced (not done)",
     "live": "live",
-    "postponed": "postponed or cancelled",
+    "postponed": "postponed",
+    "cancelled": "cancelled",
     "completed": "completed",
     "reported": "reported, not announced by the company",
 }
@@ -446,6 +553,7 @@ RUMOUR = _rx(
 # talk of a deal that nobody has announced: a rumour in a company or launch story ("Binance weighs sale"); in a rule
 # story the same words are a stage ("Japan weighs rules" is a proposal)
 RUMOUR_DEAL = _rx(r"\b(?:in talks|explor(?:es|ing)\b|weighs?\b|mulls?\b|nears? (?:a )?deal|close to (?:a )?deal|poised to)\b")
+_RUMOUR_SLUG = re.compile(r"-(?:sources|sources-say|report|reports|reportedly)/?$", re.IGNORECASE)
 GENERAL_HEDGE = _rx(r"\b(?:reportedly|unconfirmed|rumou?r\w*|is said to|appears to|seems to|(?:may|might|could) have)\b")
 # the REPORT is walked back (a defendant who "denies the allegations" walks nothing back)
 WALK_BACK = _rx(r"\b(?:den(?:y|ies|ied) (?:the |any |that |a )?(?:reports?|rumou?rs?|deal|talks|plans?|story|sale|merger|"
@@ -476,7 +584,8 @@ PERSON_NOUN = _rx(
 PEOPLE_COUNT = _rx(r"\b(?:charg\w+|arrest\w+|indict\w+|sentenc\w+|convict\w+|detain\w+|jail\w+|extradit\w+)\s+"
                    r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|dozens?|several)\b")
 USER_CUE = _rx(r"\b(?:users?|customers?|holders?|retail|taxpayers?|residents?|self-custody|wallets?|kyc|withdrawals?|"
-               r"deposits?|accounts?|tax(?:es)?|consumers?|savers?|investors|citizens?)\b")
+               # a staking or validator "deposit" touches no user: only deposits that are someone's money
+               r"(?:customer|user|client|bank|retail|savers?['’]?) deposits?|accounts?|tax(?:es)?|consumers?|savers?|investors|citizens?)\b")
 INSTITUTION_CUE = _rx(r"\b(?:institutional|institutions?|banks?|custodians?|asset managers?|broker-dealers?|market makers?|"
                       r"validators?|miners?|issuers?|exchanges?|funds?)\b")
 LARGE_JURISDICTIONS = frozenset({"US", "EU", "UK", "Japan", "South Korea", "India", "Brazil", "Singapore", "Hong Kong",
@@ -511,11 +620,13 @@ FIGURE_BOUND = (
 )
 NO_FIGURE = _rx(r"\b(?:valuation|valued at|valu(?:es|ing) [\w ]{1,30} at|(?:daily|weekly|monthly) (?:trades|trading)|"
                 r"in (?:daily |weekly |monthly )?trades|trading volume|revenue|market cap|price|worth|tvl|total value locked|volume|inflows?|"
-                r"outflows?|liquidat\w+|profit\w*|earnings)\b|\d\s?%|\b\d[\d,.]*\s*(?:k|m|b|million|billion)?\s+"
+                r"outflows?|liquidat\w+|profit\w*|earnings|in stablecoins|stablecoin (?:market|supply)|"
+                r"in (?:deposits|liquidity|reserves|collateral))\b|\d\s?%|\b\d[\d,.]{0,20}\s{0,3}(?:k|m|b|million|billion)?\s{1,3}"
                 r"(?:btc|eth|sol|xrp|bitcoin|ether|tokens?|coins?)\b")
 # what a company says of itself in a launch or a deal: never repeated as fact
-CLAIM_WORDS = _rx(r"\b(?:fastest|first|largest|biggest|leading|safest|most secure|audited|fully backed|zero fees?|"
-                  r"\d[\d,.]*\s*(?:million |m )?tps|world['’]s)\b")
+# whole claims only: "first quarter of 2027" claims nothing
+CLAIM_WORDS = _rx(r"\b(?:fastest|first(?! (?:quarter|half|week|month|day|phase|step|round|stage|time this|q[1-4]))|largest|biggest|leading|safest|most secure|audited|fully backed|zero fees?|"
+                  r"\d[\d,.]{0,20}\s{0,3}(?:million |m )?tps|world['’]s)\b")
 GENERAL_STOP = frozenset("""says said plans moves new over after amid crypto firm company exchange report first more into
 with from that this their will would could have been were what when which about than them they while also still year
 week month today billion million thousand digital asset assets cryptocurrency platform market markets against under
@@ -543,7 +654,10 @@ AUTHORITY_NAMES = (
     (r"(?-i:\bFTC\b)", "FTC", "national"),
     (r"(?-i:\bNYDFS\b)", "NYDFS", "state"),
     (r"\bfederal reserve\b|(?-i:\bthe Fed\b|\bFed\b(?= (?:governor|chair|official|says|said|warns|cuts|holds)))", "Federal Reserve", "national"),
-    (_TREASURY, "US Treasury", "national"),
+    # the UK's finance ministry first: "UK Treasury proposes ..." is never the US Treasury
+    (r"(?-i:\b(?:HM|UK|U\.K\.|British) Treasury\b)", "HM Treasury", "national"),
+    (r"(?!(?-i:(?:HM|UK|U\.K\.|British) Treasury))(?<!HM )(?<!UK )(?<!\.K\. )(?<!British )(?:" + _TREASURY + r")",
+     "US Treasury", "national"),
     (r"\bwhite house\b", "White House", "national"),
     (r"(?-i:\bCongress\b)", "US Congress", "national"),
     (r"(?-i:\bSenate\b)", "US Senate", "national"),
@@ -599,7 +713,7 @@ REGULATED_INSTITUTIONS = (
     "CME", "CME Group", "Nasdaq", "NYSE", "ICE", "Intercontinental Exchange", "Cboe", "DTCC", "SWIFT", "SIX",
     "Euroclear", "Clearstream", "Western Union", "MoneyGram", "SoFi", "Klarna", "Nubank", "Aviva", "BlackRock",
     "Fidelity", "Fidelity Investments", "Fidelity Digital Assets", "Visa", "Mastercard", "PayPal", "Stripe", "Revolut",
-    "Robinhood", "Moscow Exchange", "StoneX", "Securitize", "Superstate", "Ondo Finance", "Anchorage Digital",
+    "Robinhood", "Moscow Exchange", "StoneX", "Securitize", "Superstate", "Ondo Finance", "Anchorage Digital", "B3",
 )
 KNOWN_ORGS = REGULATED_INSTITUTIONS + (
     "Strategy", "Metaplanet", "BitMine", "Bitmine", "Marathon Digital", "MARA", "Riot Platforms", "CleanSpark",
@@ -953,7 +1067,7 @@ def is_title_case(title):
 class Names:
     """What the fail-closed name check found in one headline."""
     __slots__ = ("orgs", "authorities", "places", "lead_place", "unresolved", "evidenced", "placeholder", "generic_authority",
-                 "court", "org_spans", "lead_person", "things")
+                 "court", "org_spans", "lead_person", "things", "objects")
 
     def __init__(self):
         self.orgs = []          # [(display, known: bool)] organisations that are not authorities
@@ -968,6 +1082,12 @@ class Names:
         self.org_spans = []     # [(start, end, display)] of known organisations in the headline
         self.lead_person = False   # the headline opens with a person (a redacted name, or a word nothing can place)
         self.things = []        # names of products, upgrades and laws ("<Name> upgrade", "<Name> Act")
+        self.objects = []       # organisations named only after a preposition ("... Fund on Nasdaq"): never an actor of
+                                # a business story
+
+
+_OBJECT_BEFORE = _rx(r"\b(?:on|at|in|via|for|to|from|of|by|onto|into)\s+(?:the\s+)?$")
+_PRODUCT_AFTER = _rx(r"\s{1,3}(?:etfs?|etps?|etns?|funds?|trusts?|futures|index|tracker)\b")
 
 
 def read_names(title, excerpt="", own=(), vocabulary=frozenset(), category=None):
@@ -991,8 +1111,15 @@ def read_names(title, excerpt="", own=(), vocabulary=frozenset(), category=None)
         if shown.lower() in own:
             continue
         if kind in ("org", "chain"):
+            if start > 0 and _PRODUCT_AFTER.match(title[end:]):
+                # "Fidelity Files for Spot Chainlink Fund": the fund's asset, never a second actor
+                if shown not in out.things:
+                    out.things.append(shown)
+                continue
             if kind == "org":
                 out.org_spans.append((start, end, shown))
+                if start > 0 and _OBJECT_BEFORE.search(title[:start]) and shown not in out.objects:
+                    out.objects.append(shown)
             # a chain is an actor only in a launch story it opens ("Stellar's Bell Upgrade Goes Live"), never
             # because its coin is mentioned
             if kind == "chain" and not (category == "launch" and start == 0):
@@ -1184,6 +1311,9 @@ _TAIL_SOURCE = re.compile(r":\s*(?:FT|WSJ|NYT|Bloomberg|Reuters|CNBC|Fortune|Axi
 _GIVES_RELIEF = _rx(r"\b(?:giv(?:e|es)|gave|grants?|granted|issues?|issued|signs?|signed)\b[^.;:]{0,30}"
                     r"\b(?:relief|no-action|licen[cs]e|approval|decree|final rule)\b")
 _REGULATED_RX = {}
+# a stock exchange or a central bank is a regulated institution whatever its name ("Brazil's stock exchange teams up with
+# major banks to launch real-pegged stablecoin")
+_REGULATED_VENUE = _rx(r"\b(?:stock exchange|bourse|central bank)\b")
 
 
 def _tags(item):
@@ -1195,7 +1325,8 @@ def _regulated_actor(title):
     if "rx" not in _REGULATED_RX:
         _REGULATED_RX["rx"] = re.compile(r"(?<![\w.])(?:" + "|".join(
             re.escape(n) for n in sorted(REGULATED_INSTITUTIONS, key=len, reverse=True)) + r")(?![\w])")
-    return bool(_REGULATED_RX["rx"].search(title) or any(p.search(title) for p, _, _ in AUTHORITY_NAMES))
+    return bool(_REGULATED_RX["rx"].search(title) or _REGULATED_VENUE.search(title)
+                or any(p.search(title) for p, _, _ in AUTHORITY_NAMES))
 
 
 def _old_year(title, run_year):
@@ -1209,6 +1340,25 @@ def _old_year(title, run_year):
     return False
 
 
+# A security precaution, a paused or restored product after a security review, a security patch or an urgent upgrade
+# is a security item: the security lanes read it, this lane never files it as company news or a launch
+_SPAN = r"(?:[^.;:]|(?<=\d)\.(?=\d))"   # within one clause; a version number's dot ("Mythos 5.2") does not end it
+SECURITY_ITEM = _rx(
+    r"\b(?:paus\w+|halt\w*|suspend\w*|freez\w+|disabl\w+|restor\w+|resum\w+|re-?enabl\w+)\b" + _SPAN + r"{0,60}?"
+    r"\b(?:after|following|amid|over|pending|during)\b" + _SPAN + r"{0,40}?\b(?:security|vulnerabilit\w+|bugs?|flaws?|"
+    r"exploits?|audits?|incidents?)\b"
+    r"|\b(?:patch\w*|fix(?:es|ed)?)\b" + _SPAN + r"{0,40}?\b(?:flaws?|bugs?|vulnerabilit\w+|exploits?|cves?)\b"
+    r"|\b(?:critical|urgent|immediate|emergency|security)\s+(?:[\w-]+\s+)?(?:upgrade|update|patch|fix|release)s?\b")
+_SECURITY_SECTION = re.compile(r"/(?:news/)?security/")
+# "<Country>'s ... rules take effect March 1": the country's rule, whatever verb is missing before it
+PLACE_RULE = re.compile(r"^(?:" + PLACES + r")['’]s\s+(?:[\w-]+\s+){0,4}?(?i:rules?|laws?|regulations?|bans?|tax(?:es)?|"
+                        r"framework|regime|requirements?)\b[^.;:]{0,40}?\b(?i:takes? effect|took effect|comes? into force|"
+                        r"came into force|becomes? law)\b")
+# in a markets section, a firm's own business event is still news ("... trading firm Auros is winding down operations",
+# "Ripple's lending plan moves closer to ...") once every price rule has passed it
+_MARKETS_EVENT = _rx(r"\b(?:wind(?:s|ing)? down|shut(?:s|ting)? down|shutdowns?|delist\w*|lays? off|laid off|"
+                     r"closes? (?:its )?(?:doors|operations|business)|ceases? operations|"
+                     r"lending (?:plan|proposal|amendments?)|vote threshold|validator votes?|governance vote)\b")
 _PENDING = _rx(r"\b(?:pending (?:a |the |final )?(?:vote|approval|review|signature|ratification)|"
                r"subject to (?:a |final |regulatory |court )?(?:approval|vote|review)|still (?:needs|requires|must|has to)|"
                r"has yet to|have yet to|not yet (?:in force|law|approved|final|live|completed|closed)|"
@@ -1219,19 +1369,55 @@ _FIRST_STEP = _rx(r"\b(?:preliminary|provisional|in[- ]principle|conditional)\b"
 _SUBORDINATE = _rx(r"\s+(?:as|while|after|amid|despite|before|ahead of|following|even as)\s+")
 
 
+# Words that describe the background or the old state of things, never the act itself. They are blanked (same length,
+# so every offset still points into the stored text) before a stage is read.
+_BACKGROUND = (
+    # "after delays", "following a postponement": what happened before
+    _rx(r"\b(?:after|following|despite|amid|ahead of|because of|due to|ending)\s+(?:[\w’'.-]+\s+){0,4}?"
+        r"(?:delays?|postponements?|setbacks?|pauses?|halts?)\b"),
+    # "Delayed Glamsterdam Testnet Upgrade", "the long-delayed rollout": an adjective, not this act's verb
+    _rx(r"\b(?:for|the|a|an|its|their|of|on|to|after|despite) (?:long-|much-|twice-|oft-)?delayed\b|"
+        r"^(?:long-|much-)?delayed\b"),
+    # a sentence about the old rule or the past ("Under existing rules, Sepblac could only suspend accounts ...")
+    _rx(r"(?:^|(?<=[.;!?] ))(?:under (?:the )?(?:existing|current|old|previous|earlier|present) (?:rules?|laws?|regime|"
+        r"framework|system)|previously|until now|currently|in the past|before (?:the|this) (?:change|decree|rule|law)|"
+        r"the decision comes after|this comes after|it comes after)\b[^.;!?]*"),
+    # what a document says (its content), never how far it is: "Section 5 calls for ...", "Article 3 would ..."
+    _rx(r"\b(?:section|article|clause|paragraph)\s+\d+\w*\b[^.;!?]*"),
+    # a past event told as background in the excerpt ("was delayed in October after concerns ...")
+    _rx(r"\b(?:was|were|had been) (?:delayed|postponed|paused|halted)\b[^.;!?]*"),
+)
+
+
+def _stage_view(text):
+    """The text with its background blanked: the stage is read only from what is said about the act itself."""
+    text = text or ""
+    for pattern in _BACKGROUND:
+        text = pattern.sub(lambda m: " " * len(m.group(0)), text)
+    return text
+
+
+_TAKES_EFFECT_END = _rx(r"(?:takes?|taking|took) effect\s*$|(?:comes?|coming|came) into (?:force|effect)\s*$")
+
+
 def stage_of(category, title, excerpt=""):
     """(stage, field, clause): the first row of the category's table that the headline matches; when the headline has
-    no stage word, a PROVISIONAL stage the excerpt gives; else the least final stage with no evidence. A final stage
-    always needs the headline's own word: an excerpt that mentions "blocked" or "approved" in passing decides
-    nothing."""
+    no stage word, a PROVISIONAL stage the excerpt gives; else the least final stage with no evidence ("stage not
+    stated", or "alleged" for a legal action). A final stage always needs the headline's own word: an excerpt that
+    mentions "blocked" or "approved" in passing decides nothing. Background (an old rule, earlier delays, what a
+    document's sections say) never gives a stage."""
     title = title or ""
     main = _SUBORDINATE.split(title, maxsplit=1)[0]
+    if _TAKES_EFFECT_END.search(main):
+        # "X to take effect after Y signs it": the clause after "after" is the act's condition, not background
+        main = title
     for field, text in (("title", main), ("title", title), ("excerpt", excerpt or "")):
-        relief = _GIVES_RELIEF.search(text) if category == "regulation" and field == "title" else None
-        if relief and _FIRST_STEP.search(text):
+        view = _stage_view(text)
+        relief = _GIVES_RELIEF.search(view) if category == "regulation" and field == "title" else None
+        if relief and _FIRST_STEP.search(view):
             relief = None   # "gives preliminary approval" is a step, not the final act
         for stage, pattern in STAGES[category]:
-            match = pattern.search(text)
+            match = pattern.search(view)
             if not match:
                 continue
             if field == "excerpt" and stage not in PROVISIONAL[category]:
@@ -1242,7 +1428,8 @@ def stage_of(category, title, excerpt=""):
                 pending = _PENDING.search(excerpt or "")
                 if pending:
                     # the headline's word is final, the outlet's own text says the act still waits for a step
-                    step = "advanced" if category == "regulation" else DEFAULT_STAGE[category]
+                    step = {"regulation": "advanced", "enforcement": "alleged", "launch": "announced",
+                            "company": "announced"}[category]
                     return step, "excerpt", _clause(excerpt, pending.start(), pending.end())
             return stage, field, _clause(text, match.start(), match.end())
         if relief:
@@ -1273,7 +1460,12 @@ def stage_class(category, stage):
     return "provisional" if stage in PROVISIONAL[category] else "final"
 
 
-_CLAUSE_SEP = re.compile(r"[.;:!?](?=\s|$)|,\s|\s[—–]\s")
+# a clause ends at a sentence or clause mark, never after an abbreviation ("Dec. 2", "U.S. rules", "No. 3")
+_ABBREV = ("Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec", "No", "Inc", "Corp", "Ltd",
+           "Co", "St", "Mr", "Ms", "Mrs", "Dr", "vs", "U.S", "U.K", "U.N", "E.U", "Jr", "Sr", "Gov", "Sen", "Rep")
+_CLAUSE_SEP = re.compile("".join(rf"(?<!\b{re.escape(a)})" for a in _ABBREV if len(a) <= 4 and "." not in a)
+                         + r"(?<!\bU\.S)(?<!\bU\.K)(?<!\bU\.N)(?<!\bE\.U)(?<!\bSept)"
+                         + r"[.;:!?](?=\s|$)|,\s|\s[—–]\s")
 
 
 def _clause(text, start, end):
@@ -1310,12 +1502,17 @@ def assess_general(item, source, security=None, run_date=None):
         return drop("sponsored")
     if has("opinionUrlPatterns") or tag("opinionTags", OPINION_TAGS) or OPINION_TITLE.search(title):
         return drop("opinion")
-    if (has("roundupUrlPatterns") or cluster.ROUNDUP_RE.search(url) or ROUNDUP_TITLE.search(title)
+    if (has("roundupUrlPatterns") or cluster.ROUNDUP_URL_RE.search(url) or ROUNDUP_TITLE.search(title)
             or ROUNDUP_EXCERPT.search(excerpt)):
         return drop("roundup")
+    tail = EXPLAINER_TAIL.search(title)
+    if tail and title[:tail.start()].strip() and not EXPLAINER_TITLE.search(title[:tail.start()]):
+        # a news headline with an explainer tail is news: every rule below reads the head only
+        title = title[:tail.start()].strip()
     if has("explainerUrlPatterns") or tag("explainerTags") or EXPLAINER_TITLE.search(title):
         return drop("explainer")
-    if tag("offTopicTags"):
+    if tag("offTopicTags") and not STRONG_CRYPTO.search(title):
+        # a strong crypto word in the headline overrides an off-topic section tag ("Technology")
         return drop("off-topic")
     if OFFTOPIC.search(title) and not GENERAL_CONTEXT.search(text):
         return drop("off-topic")
@@ -1326,6 +1523,8 @@ def assess_general(item, source, security=None, run_date=None):
     run_year = run_date.year if run_date else int((item.get("publishedUtc") or "9999")[:4])
     if RETROSPECTIVE.search(title) or _old_year(title, run_year):
         return drop("retrospective")
+    if source.get("securityLanes", True) and _SECURITY_SECTION.search(path):
+        return drop("security-item")   # the outlet's security section: the security lanes read it
     if (safety.price_talk(title) or ASSET_MOVE.search(title) or FLOW.search(title) or METRIC_MOVE.search(title)
             or MARKET_REACTION.search(title) or (MARKET_SUBJECT.search(title) and not _TECH.search(title))):
         return drop("price")
@@ -1336,11 +1535,20 @@ def assess_general(item, source, security=None, run_date=None):
         first = " ".join(title.split()[:3])
         opens = AUTHORITY.search(first) or ENF_PARTY.search(first)
         clear = bool(JURISDICTION_LEAD.search(title)) or bool(opens and not _ASSET_WORD.search(first[:opens.start()]))
+        if not clear and _MARKETS_EVENT.search(title) and not _ASSET_WORD.search(first):
+            clear = True   # a firm's own business event, no asset in the headline's opening
         if not clear:
+            if security is None:
+                security = classify.assess(item, source)
+            if security.get("security") and security.get("incident"):
+                # a security follow-up filed under markets ("withdrawals restored after the hack"): the security lanes
+                # carry it, and the reason says so (the outcome, excluded here, is the same)
+                return drop("security-incident")
             return drop("price")
-    if HOLDINGS.search(title):
+    if HOLDINGS.search(title) and not (ADDS_SERVICE.search(title) and not re.search(r"\$\d|\btreasur", title, re.I)
+                                       and not _BUYS_COINS.search(title)):
         return drop("holdings")
-    if RESULTS.search(title):
+    if RESULTS.search(title) and not legal_not_results(title):
         return drop("financial-results")
     if title.rstrip().endswith("?"):
         return drop("question")
@@ -1376,7 +1584,8 @@ def assess_general(item, source, security=None, run_date=None):
         category = "enforcement"
     elif petition or (leads and remark and not grants):
         return drop("no-action")
-    elif LEGISLATIVE.search(title) or (leads and (acts or drafting or grants)) or (named_lead and business):
+    elif (LEGISLATIVE.search(title) or PLACE_RULE.search(title) or (leads and (acts or drafting or grants))
+          or (named_lead and business)):
         category = "regulation"
     elif leads and not named_lead and not (place_only and business):
         return drop("no-action")   # an official's or a regulator's remark with no act
@@ -1393,14 +1602,20 @@ def assess_general(item, source, security=None, run_date=None):
             security = classify.assess(item, source)
         if security.get("security") and security.get("incident"):
             return drop("security-incident")
+        if SECURITY_ITEM.search(title):
+            return drop("security-item")
         if PROMO.search(title) or (TOKEN_LAUNCH.search(title) and not _regulated_actor(title)):
             return drop("promotion")
     stage, field, clause = stage_of(category, title, excerpt)
     outcome = outcome_of(stage, title if field != "excerpt" else excerpt) if category == "enforcement" else None
     flags = {
+        # a link whose slug ends in "-sources" or "-report" carries the outlet's original attribution to unnamed
+        # sources ("...-is-winding-down-operations-sources"): a rumour like ": Report" in a headline (2026-11-29)
         "rumour": bool(RUMOUR.search(title) or RUMOUR.search(excerpt) or _TAIL_SOURCE.search(title)
+                       or _RUMOUR_SLUG.search(urllib.parse.urlsplit(item.get("url") or "").path)
                        or (GROUP[category] == "business" and (RUMOUR_DEAL.search(title) or RUMOUR_DEAL.search(excerpt)))),
-        "priceWording": bool(safety.price_talk(excerpt) or FLOW.search(excerpt)),
+        # trading volume and token moves too, whatever the outlet (repair round 4)
+        "priceWording": bool(safety.price_talk(excerpt) or FLOW.search(excerpt) or safety.market_move(excerpt)),
         "promoWording": bool(GROUP[category] == "legal" and (PROMO.search(title) or PROMO.search(excerpt))),
         "priceSection": bool(price_section),
     }
@@ -1416,6 +1631,7 @@ class GItem:
         "source", "sid", "tier", "publisher", "item", "raw_title", "raw_excerpt", "title", "excerpt", "published",
         "category", "group", "stage", "outcome", "flags", "stage_field", "names", "orgs", "auth", "places", "topic",
         "distinct", "doc_ref", "url", "url_public", "url_ref", "credit", "on_record", "hedge", "walk_back",
+        "full_topic", "jur", "days", "excerpt_orgs",
         "person_party", "org_party", "unresolved", "redactions", "votes", "timing", "carried", "entry",
     )
 
@@ -1481,6 +1697,9 @@ sweeping landmark tough stricter strict final federal state national court judge
 freezing lifts lift ends end to of and on for with over under pass passes sign signs""".split())
 
 
+_LEGISLATURE_OF = {"US Congress": "US", "US Senate": "US", "US House": "US", "European Parliament": "EU"}
+
+
 def doc_ref(title, names, group):
     """A document both reports can share: a named Act, an EIP or BIP, a case between two organisations, a version of
     a named product, or (legal stories) a named measure of one jurisdiction ("south korea:ico-ban")."""
@@ -1501,7 +1720,10 @@ def doc_ref(title, names, group):
     if version and names.orgs:
         return f"ver:{slugify(names.orgs[0][0])}:{version.group(1) or version.group(2)}"
     if group == "legal":
-        where = names.lead_place or (names.authorities[0][0] if names.authorities else None)
+        # a legislature's bill is its country's ("US House" and "US" name the same bill: "measure:us:reserve-bill"); an
+        # agency keeps its own name (the SEC's and the OCC's custody rules are two documents)
+        first = names.authorities[0][0] if names.authorities else None
+        where = names.lead_place or (_LEGISLATURE_OF.get(first, first) if first else None)
         if where:
             for match in _MEASURE.finditer(title):
                 modifier, noun = match.group(1).lower(), match.group(2).lower()
@@ -1512,14 +1734,78 @@ def doc_ref(title, names, group):
     return None
 
 
-def _topic(title, names):
-    """Stems of the sanitised headline's words of four letters or more, minus the names and the lane's stop words."""
+_IRREGULAR_STEMS = {"froze": "freez", "frozen": "freez", "drew": "draw", "drawn": "draw", "laid": "lay", "sold": "sell",
+                    "bought": "buy", "set": "set"}
+_STEM_ENDINGS = ("ational", "ations", "atory", "ators", "ation", "ator", "ings", "ing", "ied", "ies", "ed", "ial", "al",
+                 "es", "e", "y", "s")
+
+
+def _gstem(word):
+    """The lane's own stem (the security lanes keep cluster._stem): possessives off ("Glamsterdam's"), hyphen variants
+    joined ("self-custodial" and "self-custody"), verb and adjective forms folded ("freeze", "freezes", "freezing",
+    "froze"; "custody", "custodial")."""
+    w = safety.fold(word)
+    w = re.sub(r"^(?:mid|early|late)-", "", w)   # "mid-December" is December
+    w = re.sub(r"['’]s?$", "", w).replace("-", "").replace("'", "").replace("’", "")
+    if w in _IRREGULAR_STEMS:
+        return _IRREGULAR_STEMS[w]
+    w = cluster._stem(w)
+    for end in _STEM_ENDINGS:
+        if w.endswith(end) and len(w) - len(end) >= 4:
+            if end == "y" and w[-2] in "aeiou":
+                continue   # "delay" stays "delay"; "custody" becomes "custod"
+            return w[:-len(end)]
+    return w
+
+
+def _stems(text, names):
     named = set()
     for name in ([o[0] for o in names.orgs] + [a[0] for a in names.authorities] + names.places + names.evidenced):
         named.update(re.findall(r"[a-z0-9]+", name.lower()))
-    words = re.findall(r"[a-z][a-z'’-]{3,}", safety.fold(title.replace(safety.PERSON, " ")))
-    return frozenset(cluster._stem(w) for w in words if w not in GENERAL_STOP and w not in named
-                     and cluster._stem(w) not in GENERAL_STOP)
+    words = re.findall(r"[a-z][a-z'’-]{3,}", safety.fold((text or "").replace(safety.PERSON, " ")))
+    out = set()
+    for w in words:
+        bare = re.sub(r"['’]s?$", "", w)
+        # the stop list is read as before (the word and its plural fold), never through the wider stem: "reporting"
+        # is a topic word even though "report" is a stop word
+        if bare in GENERAL_STOP or bare in named or w in GENERAL_STOP or cluster._stem(bare) in GENERAL_STOP:
+            continue
+        stem = _gstem(w)
+        if len(stem) >= 4:
+            out.add(stem)
+    return frozenset(out)
+
+
+def _topic(title, names):
+    """Stems of the sanitised headline's words of four letters or more, minus the names and the lane's stop words."""
+    return _stems(title, names)
+
+
+def _full_topic(title, excerpt, names):
+    """The same stems from the headline and the excerpt together (for the jurisdiction merge rule only)."""
+    return _stems(f"{title or ''} {excerpt or ''}", names)
+
+
+_DAY_RX = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b",
+                     re.IGNORECASE)
+
+
+def _days(text):
+    """Calendar days a text names ("Dec. 4", "December 15"), as "dec-4": a date two reports share."""
+    return frozenset(f"{m.group(1).lower()}-{int(m.group(2))}" for m in _DAY_RX.finditer(text or ""))
+
+
+def _excerpt_orgs(excerpt):
+    """Known organisations an excerpt names ("Banco B3 will issue the token"): a report that names the organisation
+    only there still shares it."""
+    return frozenset(shown.lower() for _s, _e, shown, kind in _known_spans(excerpt or "", False) if kind == "org")
+
+
+def _jurisdictions(names):
+    """The places and authorities a headline names, as jurisdictions ("FSA" is Japan)."""
+    out = {names.lead_place} if names.lead_place else set()
+    out.update(AUTH_JURISDICTION.get(a[0], a[0]) for a in names.authorities)
+    return frozenset(x.lower() for x in out if x)
 
 
 def _distinct(title, names):
@@ -1571,6 +1857,7 @@ def party_of(title, names):
 AUTH_JURISDICTION = {
     "SEC": "US", "CFTC": "US", "DOJ": "US", "FBI": "US", "IRS": "US", "OFAC": "US", "FinCEN": "US", "OCC": "US",
     "FDIC": "US", "FTC": "US", "NYDFS": "US", "Federal Reserve": "US", "US Treasury": "US", "White House": "US",
+    "HM Treasury": "UK",
     "US Congress": "US", "US Senate": "US", "US House": "US", "FCA": "UK", "Bank of England": "UK", "ESMA": "EU",
     "EBA": "EU", "ECB": "EU", "European Commission": "EU", "European Parliament": "EU", "MAS": "Singapore",
     "SFC": "Hong Kong", "HKMA": "Hong Kong", "FSA": "Japan", "FSC": "South Korea", "FSS": "South Korea", "RBI": "India",
@@ -1580,8 +1867,10 @@ IMPORTANCE = {
     ("regulation", "in-force"): 1.0, ("regulation", "passed"): 0.9, ("regulation", "withdrawn"): 0.7,
     ("regulation", "advanced"): 0.6, ("regulation", "proposed"): 0.5,
     ("enforcement", "decided"): 0.9, ("enforcement", "settled"): 0.85, ("enforcement", "alleged"): 0.6,
-    ("launch", "live"): 0.6, ("launch", "postponed"): 0.5, ("launch", "announced"): 0.35,
-    ("company", "completed"): 0.55, ("company", "announced"): 0.35, ("company", "reported"): 0.2,
+    ("regulation", "considered"): 0.45, ("regulation", "unstated"): 0.45,
+    ("launch", "live"): 0.6, ("launch", "postponed"): 0.5, ("launch", "cancelled"): 0.5, ("launch", "announced"): 0.35,
+    ("launch", "unstated"): 0.3,
+    ("company", "completed"): 0.55, ("company", "announced"): 0.35, ("company", "reported"): 0.2, ("company", "unstated"): 0.3,
 }
 _TIE = ("enforcement", "regulation", "company", "launch")
 NOTE_IDENTIFY = ("Legal story: people are told by role only and are never identified by a combination of details "
@@ -1600,18 +1889,194 @@ def _amounts(m):
     return {d for d in m.distinct if d[:1] == "$"}
 
 
+# act and stage verbs, modals and filler: two reports of different acts share them ("approves", "must", "will"), so
+# they never count towards the same act. "allow" and "grant" are kept as topic words: in a power-grant act they are
+# its content ("would allow the unit to freeze accounts", "Decree to Allow ... Freezes"), and a different act with the
+# same verb is still told apart by its object (_different_modifiers) and its other words.
+_ACT_FILLER_WORDS = ("approve approves approved approving approval propose proposes proposed proposal issue issues "
+                     "issued issuing plan plans planned planning move moves moved moving must will would could sets "
+                     "setting should shall may might").split()
+_ACT_FILLER = None
+
+
+def _act_filler():
+    global _ACT_FILLER
+    if _ACT_FILLER is None:
+        _ACT_FILLER = frozenset(_gstem(w) for w in _ACT_FILLER_WORDS) | frozenset(_ACT_FILLER_WORDS)
+    return _ACT_FILLER
+
+
+def _stem_sequence(title, names):
+    """The headline's topic stems in order (None for a word that is not a topic word), for the noun-before-noun check."""
+    keep = _stems(title, names)
+    out = []
+    for w in re.findall(r"[a-z][a-z'’-]*", safety.fold((title or "").replace(safety.PERSON, " "))):
+        stem = _gstem(w)
+        out.append(stem if stem in keep else None)
+    return out
+
+
+# the object an act sets: two headlines that give the same such word different modifiers name two acts ("licensing
+# deadline" and "reporting deadline"). Words for the body that acts ("unit", "watchdog", "power") are not objects: one
+# body is told in many words ("anti-laundering unit", "Financial Intelligence Unit").
+_ACT_OBJECT_WORDS = ("deadline deadlines rule rules bill bills tax taxes law laws ban bans framework frameworks regime "
+                     "requirement requirements guidance standard standards limit limits cap caps regulation regulations "
+                     "directive directives threshold thresholds fee fees levy levies reporting license licence licensing "
+                     "registration register exemption exemptions legislation measure measures proposal proposals "
+                     "markup markups").split()
+_ACT_OBJECTS = None
+
+
+def _act_objects():
+    global _ACT_OBJECTS
+    if _ACT_OBJECTS is None:
+        _ACT_OBJECTS = frozenset(_gstem(w) for w in _ACT_OBJECT_WORDS)
+    return _ACT_OBJECTS
+
+
+# the words of an authority and its place ("Brazil central bank", "financial watchdog"): one body is told in many words,
+# so they never count as the act's shared topic (2026-11-29 verifier finding)
+_AUTHORITY_WORDS = ("central bank banks ministry ministries commission commissions authority authorities regulator "
+                    "regulators agency agencies watchdog watchdogs financial unit units office council board "
+                    "department supervisor supervisory government parliament congress senate committee "
+                    "committees lawmakers senators").split()
+_AUTHORITY_STEMS = None
+
+
+def _authority_stems():
+    global _AUTHORITY_STEMS
+    if _AUTHORITY_STEMS is None:
+        _AUTHORITY_STEMS = frozenset(_gstem(w) for w in _AUTHORITY_WORDS) | frozenset(_AUTHORITY_WORDS)
+    return _AUTHORITY_STEMS
+
+
+# the act's verb and the people it addresses ("to allow tourists", "advances ... legislation"): two different acts share
+# them, so they never count towards the two shared headline words of same_act (they still count across the excerpt).
+# "Thailand to allow tourists to pay with crypto" and "Thailand to allow tourists to convert crypto" are two acts
+# (2026-11-29 repair round 2)
+_ACT_WEAK_WORDS = ("allow allows allowed allowing let lets letting permit permits permitted grant grants granted "
+                   "granting advance advances advanced advancing clear clears cleared back backs backed "
+                   "tourist tourists user users investor investors customer customers resident residents citizen "
+                   "citizens retail trader traders firm firms company companies business businesses consumer "
+                   "consumers holder holders people").split()
+_ACT_WEAK = None
+
+
+def _act_weak():
+    global _ACT_WEAK
+    if _ACT_WEAK is None:
+        _ACT_WEAK = frozenset(_gstem(w) for w in _ACT_WEAK_WORDS) | frozenset(_ACT_WEAK_WORDS)
+    return _ACT_WEAK
+
+
+_OBJECT_LINK = frozenset("for on of over about to".split())
+
+
+def _different_modifiers(a, b, shared):
+    """Each headline gives an act's object they share its own topic word: right before it ("licensing deadline" and
+    "reporting deadline") or right after it through "for", "on" or "of" ("deadline for licensing" and "deadline for
+    reporting", "tax on gains" and "tax on stakes"): two different acts of the same kind."""
+    filler = _act_filler()
+    shared = frozenset(shared) & _act_objects()
+    before, after = {}, {}
+    for item in (a, b):
+        seq = _stem_sequence(item.title, item.names)
+        words = [_gstem(w) for w in re.findall(r"[a-z][a-z'’-]*", safety.fold((item.title or "").replace(safety.PERSON, " ")))]
+        mods, tails = {}, {}
+        for prev, word in zip(seq, seq[1:]):
+            if word in shared and prev and prev not in shared and prev not in filler:
+                mods.setdefault(word, set()).add(prev)
+        for i, word in enumerate(seq):
+            if word not in shared:
+                continue
+            j = i + 1
+            if j < len(words) and words[j] in _OBJECT_LINK:
+                # the first topic word after the link, past filler ("deadline for crypto exchange licensing")
+                for k in range(j + 1, min(len(seq), j + 5)):
+                    if seq[k] and seq[k] not in filler and seq[k] not in shared:
+                        tails.setdefault(word, set()).add(seq[k])
+                        break
+                    if seq[k] in shared:
+                        break
+        before[id(item)], after[id(item)] = mods, tails
+    for table in (before, after):
+        ma, mb = table[id(a)], table[id(b)]
+        if any(ma[w] and mb.get(w) and not ma[w] & mb[w] for w in ma):
+            return True
+    return False
+
+
+def same_act(a, b):
+    """One act of one jurisdiction, told in different words: the same category (never a legal action: two cases of
+    one regulator are two cases), the same country or authority, no two different named organisations or documents,
+    and enough shared topic stems: three in the headlines, or two in the headlines and four across headline and
+    excerpt ("Spain moves to grant financial watchdog power to freeze crypto accounts" and "Spain Issues Decree to
+    Allow Temporary Crypto Account Freezes": freeze, account, decree, allow). A country alone still never merges two
+    reports, and two named measures ("tax bill", "licensing bill") never merge."""
+    if a.category != b.category or a.category == "enforcement" or not (a.jur and b.jur and a.jur & b.jur):
+        return False
+    if a.orgs and b.orgs and not a.orgs & b.orgs:
+        return False
+    if a.doc_ref and b.doc_ref and a.doc_ref != b.doc_ref:
+        return False
+    filler = _act_filler()
+    authority = _authority_stems()
+    same_doc = bool(a.doc_ref and a.doc_ref == b.doc_ref)
+    shared_head = (a.topic & b.topic) - filler - authority
+    if not same_doc and _different_modifiers(a, b, shared_head):
+        return False
+    objects = _act_objects()
+    # two different act objects ("licensing rules" and "capital requirements", "licensing deadline" and "reporting
+    # deadline"): two acts, unless one document is named
+    obj_a, obj_b = (a.topic - filler) & objects, (b.topic - filler) & objects
+    if not same_doc and obj_a and obj_b and (obj_a - obj_b) and (obj_b - obj_a):
+        return False
+    # at least two shared headline words that are neither the act's object, the authority's own words, nor the act's
+    # verb or audience ("allow", "tourists")
+    if len(shared_head - objects - _act_weak()) < 2:
+        return False
+    head, full = len(shared_head), len((a.full_topic & b.full_topic) - filler - authority)
+    return head >= 3 or (head >= 2 and full >= 4)
+
+
 def same_story(a, b):
     """Two items report one story: the same group, published within 72 hours, and the same document, or a shared
     organisation that is not an authority plus two topic words (or one topic word and a second shared organisation,
-    or the same dollar figure), or, when neither names such an organisation, a shared authority, two topic words and
-    a distinctive word or number. A regulator or a country alone never merges two reports."""
+    the same dollar figure or the same calendar day), an organisation one names in its headline and the other in its
+    excerpt plus two topic words, the same act of one jurisdiction (same_act), or, when neither names such an
+    organisation, a shared authority, two topic words and a distinctive word or number. A regulator or a country
+    alone never merges two reports."""
+    if a.group != b.group or abs((a.published - b.published).total_seconds()) > 72 * 3600:
+        return False
+    if a.doc_ref and a.doc_ref == b.doc_ref:
+        return True
+    if a.orgs & b.orgs:
+        return _strong_link(a, b)   # a shared organisation decides alone, as before: never same_act
+    return _strong_link(a, b) or same_act(a, b)
+
+
+def _strong_link(a, b):
+    """same_story without same_act: a shared document or organisation (or, with no organisation, a shared authority
+    and a distinctive word). Only such a link lets two outlets confirm each other (build_story)."""
     if a.group != b.group or abs((a.published - b.published).total_seconds()) > 72 * 3600:
         return False
     if a.doc_ref and a.doc_ref == b.doc_ref:
         return True
     shared, stems = a.orgs & b.orgs, a.topic & b.topic
     if shared:
-        return len(stems) >= 2 or (len(shared) >= 2 and len(stems) >= 1) or bool(_amounts(a) & _amounts(b))
+        # one headline word is enough with a second shared organisation, the same dollar figure, or (same category) a
+        # calendar day that one of the two headlines names ("Bluefin to Shut Down Perpetual Futures on Sui Dec. 4" and
+        # "Bluefin to shut down perps ..." whose excerpt says Dec. 4). Never a day named only in the excerpts, nor
+        # shared excerpt words: an outlet's company boilerplate ("the San Francisco-based exchange said in a
+        # statement") and a common date would join a launch and an acquisition of one company (repair round 2)
+        day = bool(a.days & b.days & (_days(a.title) | _days(b.title)))
+        return (len(stems) >= 2 or (len(shared) >= 2 and len(stems) >= 1) or bool(_amounts(a) & _amounts(b))
+                or (len(stems) >= 1 and a.category == b.category and day))
+    # an organisation one names in its headline and the other only in its excerpt, but never when the two headlines
+    # name different organisations ("Robinhood launches ..." whose excerpt says it competes with Kraken)
+    if (((a.orgs & b.excerpt_orgs) or (b.orgs & a.excerpt_orgs)) and len(stems) >= 2
+            and not (a.orgs and b.orgs and not (a.orgs & b.orgs))):
+        return True
     if a.orgs or b.orgs:
         return False
     return bool(a.auth & b.auth) and len(stems) >= 2 and bool(a.distinct & b.distinct)
@@ -1637,7 +2102,37 @@ def cluster_items(items):
             clusters.append([item])
         else:
             best.append(item)
+    # an item that fits two stories joins the first; two stories whose union still meets the same linkage rule for
+    # every member (and spans no more than 96 hours) are one story ("Ethereum devs set Glamsterdam's Hoodi rollout"
+    # matched The Block's report, which had already joined CoinDesk's)
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                union = clusters[i] + clusters[j]
+                times = [m.published for m in union]
+                if (max(times) - min(times)).total_seconds() > 96 * 3600 or not _coherent(union):
+                    continue
+                clusters[i] = sorted(union, key=lambda m: (m.published, m.sid, m.url or ""))
+                del clusters[j]
+                merged = True
+                break
+            if merged:
+                break
     return clusters
+
+
+def _coherent(members):
+    """Every member is the same story as enough of the others: half of them when all name a non-authority
+    organisation, every one of them otherwise (the join rule of cluster_items, applied to the whole union)."""
+    for m in members:
+        others = [o for o in members if o is not m]
+        hits = sum(1 for o in others if same_story(m, o))
+        need = (len(others) + 1) // 2 if m.orgs and all(o.orgs for o in others) else len(others)
+        if hits < need:
+            return False
+    return True
 
 
 def _majority(values, order=None):
@@ -1675,10 +2170,11 @@ def _join(names):
     return " and ".join(names)
 
 
-def make_title(category, stage, outcome, authorities, places, orgs, status):
+def make_title(category, stage, outcome, authorities, places, orgs, status, disputed=False):
     """A label-only title: who, the category noun and the stage (with the outcome of a legal action). The role of an
-    organisation in a legal action is never guessed: it is "involving"."""
-    label = stage_label(stage, outcome)
+    organisation in a legal action is never guessed: it is "involving". When the sources disagree on the stage the
+    title says so instead of picking one."""
+    label = "sources disagree on the stage" if disputed else stage_label(stage, outcome)
     noun = CATEGORY_NOUN[category]
     lead = _join(authorities or places)
     if category in ("regulation", "enforcement"):
@@ -1822,10 +2318,24 @@ def _carried_item(entry, sources_by_id):
                                              "promoWording": bool(entry.get("promoWording")),
                                              "priceSection": bool(entry.get("priceSection"))},
         orgs=frozenset(), auth=frozenset(), topic=frozenset(), distinct=frozenset(), url=entry.get("url"),
+        full_topic=frozenset(), jur=frozenset(), days=frozenset(), excerpt_orgs=frozenset(),
         url_public=entry.get("url"), url_ref=entry.get("urlRef"), credit=entry.get("credits"),
         on_record=bool(entry.get("onRecord")), hedge=False, walk_back=False, person_party=False, org_party=False,
         unresolved=[], redactions={"names": 0, "code": 0, "instructions": 0}, votes=bool(entry.get("votes")),
         carried=True, entry=entry)
+
+
+def _groups_linked(groups):
+    """Two of the outlet groups hold members that report one story by a shared document or organisation (_strong_link),
+    not only by same_act's shared topic words. A carried source was linked in an earlier run and counts as linked."""
+    keys = sorted(groups)
+    for i, ka in enumerate(keys):
+        for kb in keys[i + 1:]:
+            for a in groups[ka]:
+                for b in groups[kb]:
+                    if a.carried or b.carried or _strong_link(a, b):
+                        return True
+    return False
 
 
 def build_story(members, ctx, previous=None, carried=()):
@@ -1837,20 +2347,24 @@ def build_story(members, ctx, previous=None, carried=()):
     category = _majority([m.category for m in pool], _TIE)
     same = [m for m in pool if m.category == category]
     plain = [m for m in same if not m.flags["rumour"]]
-    stage_note, history = None, []
+    stage_note, history, disagree = None, [], []
     if plain:
         # outlets may frame one story as a launch or as a company event: the newest report and the class of the stage
-        # are read across both framings, the stage itself from the story's own category
+        # are read across both framings, the stage itself from the story's own category. A report that states no
+        # stage neither sets the stage nor disagrees with one that does.
         around = [m for m in pool if not m.flags["rumour"]]
         newest = max(m.published for m in around)
         around = [m for m in around if (newest - m.published).total_seconds() <= 24 * 3600]
         recent = [m for m in plain if (newest - m.published).total_seconds() <= 24 * 3600] or plain
         order = STAGE_ORDER[category]
-        stages = sorted({m.stage for m in recent}, key=order.index)
+        stated = [m for m in recent if m.stage != UNSTATED] or recent
+        stages = sorted({m.stage for m in stated}, key=order.index)
         stage = stages[0]
-        if len({stage_class(m.category, m.stage) for m in around}) > 1:
-            stage_note = "sources disagree on the stage (" + ", ".join(
-                f"{m.sid}: {m.stage}" for m in sorted(around, key=lambda m: (m.sid, m.url or ""))) + ")"
+        told = [m for m in around if m.stage != UNSTATED]
+        if (len({stage_class(m.category, m.stage) for m in told}) > 1
+                or len({m.stage for m in told if m.category == category}) > 1):
+            disagree = sorted(around, key=lambda m: (m.sid, m.url or ""))
+            stage_note = "sources disagree on the stage (" + ", ".join(f"{m.sid}: {m.stage}" for m in disagree) + ")"
             if stage_class(category, stage) == "final":
                 stage = DEFAULT_STAGE[category]
         deciding = [m for m in recent if m.stage == stage] or recent
@@ -1871,18 +2385,41 @@ def build_story(members, ctx, previous=None, carried=()):
             outcome = outcome_of(stage, "")
     group = GROUP[category]
     named = [m for m in pool if m.names is not None]
-    orgs = _shared_names(named, lambda m: [o[0] for o in m.names.orgs] + list(m.names.evidenced))
+    # a business story's actors act: a venue or a counterparty after a preposition ("Fidelity Files for Spot Chainlink
+    # Fund on Nasdaq") is never joined to them with "and"
+    orgs = _shared_names(named, lambda m: [o[0] for o in m.names.orgs
+                                           if not (GROUP[category] == "business" and o[0] in m.names.objects)]
+                         + list(m.names.evidenced))
     authorities = _shared_names(named, lambda m: [a[0] for a in m.names.authorities])
+    if not orgs and not authorities and group == "business":
+        # no voting headline names who acts ("Brazil's stock exchange ..."): an organisation another member's headline
+        # names ("Brazil's stock exchange B3 ...") is the actor, never a place
+        # never a rumour's or a hedged headline's organisation (2026-11-29 verifier finding)
+        # and only an organisation a tier-A/B member names in its headline or excerpt: a tier-C headline alone never
+        # names the actor (repair round 2)
+        backed = {o.lower() for m in members if m.tier in ("A", "B") for o in set(m.orgs or ()) | set(m.excerpt_orgs or ())}
+        orgs = _shared_names([m for m in members if m.names is not None and m.category == category
+                              and not m.flags["rumour"] and not m.hedge],
+                             lambda m: [o[0] for o in m.names.orgs if o[0] not in m.names.objects
+                                        and o[0].lower() in backed]
+                             + [e for e in m.names.evidenced if e.lower() in backed])
     places = _shared_names(named, lambda m: [m.names.lead_place] if m.names.lead_place else [])
+    # an act of several countries together ("China, Japan, South Korea and ASEAN to form working group") is no one
+    # country's: the title says "Several countries" and every country is a jurisdiction
+    several = [] if authorities or not named else list(dict.fromkeys(
+        p for m in named for p in m.names.places)) if all(len(set(m.names.places)) > 1 for m in named) else []
+    title_places = ["Several countries"] if several else places
     listed = {o[0] for m in named for o in m.names.orgs}
-    actors = (authorities or places) + orgs if group == "legal" else orgs or authorities
+    actors = (authorities or (several or places)) + orgs if group == "legal" else orgs or authorities
     actors_known = bool(actors) and all(o in listed for o in orgs)
     levels = {level for m in named for name, level in m.names.authorities if name in authorities}
     if named and any(m.names.court for m in named):
         levels.add("court")
-    if places and not authorities:
+    if places and not authorities and group == "legal":
+        # only a place that acts: "Russia's VTB" and "Brazil's stock exchange" are companies, not the state
         levels.add("state" if places[0] in _STATE_PLACES else "national")
-    jurisdictions = list(dict.fromkeys(places + [AUTH_JURISDICTION[a] for a in authorities if a in AUTH_JURISDICTION]))
+    jurisdictions = list(dict.fromkeys((several or places) + [AUTH_JURISDICTION[a] for a in authorities
+                                                              if a in AUTH_JURISDICTION]))
     person_risk = any(m.unresolved for m in members)
 
     # who votes: tier A/B, no rumour, no hedged headline, one vote per outlet; carried sources keep their vote
@@ -1908,6 +2445,9 @@ def build_story(members, ctx, previous=None, carried=()):
     for m in on_target:
         key = m.credit if m.credit == "unresolved" else f"outlet:{m.credit or (m.publisher or m.sid or '').lower()}"
         groups.setdefault(key, []).append(m)
+    # the groups whose report states the stage: only they can confirm it (a report that states no stage is listed,
+    # never counted toward the second outlet)
+    stated_groups = {k: v for k, v in groups.items() if any(m.carried or m.stage != UNSTATED for m in v)}
     primary = sorted({m.sid for m in ab if m.tier == "A" and (m.source or {}).get("role") == "primary"
                       and not m.hedge and not m.flags["rumour"]})
 
@@ -1939,29 +2479,42 @@ def build_story(members, ctx, previous=None, carried=()):
     else:
         if stage == "reported":
             reasons.append("the stage is 'reported, not announced by the company': a report is never confirmed")
+        if stage == UNSTATED:
+            reasons.append("stage not stated: no source says how far the act is")
         if len(groups) < 2:
             credited = sorted({m.credit for m in voters if m.credit})
             reasons.append(f"only {len(groups)} outlet group ({', '.join(sids) or 'none'})"
                            + (f"; the others credit {', '.join(credited)}" if credited and len(voters) > 1 else ""))
+        elif len(stated_groups) < 2:
+            reasons.append(f"only {len(stated_groups)} outlet group states the stage")
+        elif not _groups_linked(stated_groups):
+            # the outlets were joined by same_act alone (shared topic words of one jurisdiction): they may report two
+            # acts, so they never confirm each other (repair round 2)
+            reasons.append("joined by topic words only, no shared document or organisation")
         if stage_note:
             reasons.append(stage_note)
         if category in ("company", "enforcement") and not any(m.on_record for m in on_target):
             reasons.append("no outlet cites the acting organisation's own statement, a filing or a court record")
         if reasons:
             status, reason = "developing", "developing: " + "; ".join(reasons)
-        elif group == "business":
+        elif group == "business" and any(m.on_record for m in on_target):
             status = "confirmed"
             reason = (f"confirmed: announced by the company, relayed by {len(groups)} outlets that do not credit each "
                       "other: " + ", ".join(sids))
+        elif group == "business":
+            # no outlet cites the company: two outlets report it, nobody quoted here says the company announced it
+            status = "confirmed"
+            reason = f"confirmed: reported by {len(groups)} outlets that do not credit each other: " + ", ".join(sids)
         else:
             status, reason = "confirmed", "confirmed: 2+ unhedged outlets that do not credit each other: " + ", ".join(sids)
 
-    title = make_title(category, stage, outcome, authorities, places, [] if person_risk and not actors_known else orgs, status)
+    title = make_title(category, stage, outcome, authorities, title_places, [] if person_risk and not actors_known else orgs, status,
+                       disputed=bool(disagree))
     notes = []
     problems = safety.check_generated(title)
     if problems:
         # a generated title must never carry a name the redactor would take for a person's: fall back to the label
-        title = make_title(category, stage, outcome, [], [], [], status)
+        title = make_title(category, stage, outcome, [], [], [], status, disputed=bool(disagree))
         notes.append("Generated title flagged (" + ", ".join(problems) + "): the actors were left out of it.")
         person_risk = True if "contains a personal name" in problems else person_risk
         if "contains a personal name" in problems:
@@ -2049,6 +2602,21 @@ def build_story(members, ctx, previous=None, carried=()):
                 break
     facts = [f for f in facts if not safety.check_generated(f["text"].split(":")[0])][:MAX_FACTS]
 
+    # each outlet's stage with the words it rests on (a quote of the stored text, or none when the stage is not
+    # stated); withheld with the wording when the story may name a person
+    by_source = []
+    for m in everyone:
+        _, field, clause = stage_of(m.category, m.title, m.excerpt)
+        stored = m.title if field == "title" else m.excerpt
+        quote = clause if (field and clause and clause in (stored or "") and not person_risk) else None
+        by_source.append({"sourceId": m.sid, "publisher": m.publisher, "category": m.category, "stage": m.stage,
+                          "stageLabel": stage_label(m.stage, m.outcome if m.category == "enforcement" else None),
+                          "quote": quote, "field": field if quote else None})
+    if disagree and not person_risk:
+        notes.append("Stage by source: " + "; ".join(
+            f"{b['publisher']}: {b['stageLabel']}" + (f" (\"{b['quote']}\")" if b["quote"] else "")
+            for b in by_source) + ".")
+
     text = " ".join(f"{m.title}. {m.excerpt}" for m in voters)
     raw_text = " ".join(f"{m.raw_title or ''}. {m.raw_excerpt or ''}" for m in voters if not m.carried)
     reach_value, reach_reason = reach_of(category, stage, jurisdictions, raw_text or text)
@@ -2085,6 +2653,7 @@ def build_story(members, ctx, previous=None, carried=()):
         "category": category, "categoryLabel": CATEGORY_LABEL[category],
         "stage": stage, "stageLabel": stage_label(stage, outcome), "stageClass": stage_class(category, stage),
         "stageNote": stage_note,
+        "stageBySource": by_source,
         "stageHistory": history,
         "title": title,
         "headline": {"text": title if person_risk else headline_from.title, "sourceId": headline_from.sid,
@@ -2157,11 +2726,47 @@ def match_previous(story, history):
     """The most recent previous entry for the same story, at any age inside the lookback: the same group and a shared
     article, the same document, or the same keys two fresh reports would need to be one story. It never matches an
     incident: incidents are not in this history."""
+    found = match_candidates(story, history)
+    return max(found, key=lambda prev: prev["radarDate"]) if found else None
+
+
+def _story_urls(story):
+    urls = {cluster.url_key(s) for s in story["sources"]}
+    urls |= {safety.url_ref(s["url"]) for s in story["sources"] if s.get("url") and not s.get("urlRef")}
+    return urls
+
+
+def match_rank(story, prev):
+    """How well a previous entry fits a fresh story: shared articles first, the same category second, recency last."""
+    return (len(_story_urls(story) & prev["urls"]), prev.get("category") == story["category"], prev["radarDate"])
+
+
+def assign_previous(stories, history):
+    """{id(story): previous entry}: one to one. Each previous entry goes to at most one fresh story (the best match by
+    shared articles, then the same category, then recency) and each story takes at most one entry, so one id never
+    passes to two of today's stories (2026-11-29 verifier finding: a sweep gave a renamed id to the wrong story)."""
+    pairs = []
+    for story in stories:
+        for prev in match_candidates(story, history):
+            pairs.append((match_rank(story, prev), story, prev))
+    pairs.sort(key=lambda p: p[0], reverse=True)
+    taken_prev, out = set(), {}
+    for _, story, prev in pairs:
+        key = (prev["id"], prev["radarDate"])
+        if id(story) in out or prev["id"] in taken_prev:
+            continue
+        out[id(story)] = prev
+        taken_prev.add(prev["id"])
+    return out
+
+
+def match_candidates(story, history):
+    """Every previous entry that could be the same story (see match_previous)."""
     keys, urls = story["keys"], {cluster.url_key(s) for s in story["sources"]}
     urls |= {safety.url_ref(s["url"]) for s in story["sources"] if s.get("url") and not s.get("urlRef")}
     orgs, auth = frozenset(keys["orgs"]), frozenset(keys["authorities"])
     topic, distinct = frozenset(keys["topic"]), frozenset(keys["distinct"])
-    best = None
+    found = []
     for prev in history["stories"]:
         if prev["group"] != GROUP[story["category"]]:
             continue
@@ -2171,9 +2776,9 @@ def match_previous(story, history):
             same = len(stems) >= 2
         elif not same and not orgs and not prev["orgs"]:
             same = bool(auth & prev["auth"]) and len(stems) >= 2 and bool(distinct & prev["distinct"])
-        if same and (best is None or prev["radarDate"] > best["radarDate"]):
-            best = prev
-    return best
+        if same:
+            found.append(prev)
+    return found
 
 
 def corrections(story, previous):
@@ -2301,6 +2906,7 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
     excluded = {reason: 0 for reason in EXCLUSION_REASONS}
     excluded["undated"] = 0
     rows, kept, all_items = [], [], []
+    routed = []   # security items this lane leaves to the security lanes (the pipeline lists those they do not carry)
     known = set(run_names.get("known") or ())
     for source in lane_sources:
         known.update(w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9]+", f"{source.get('name') or ''} {source.get('publisher') or ''}"))
@@ -2313,6 +2919,8 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             if verdict["keep"] and (published is None or published >= end_of_run):
                 verdict = dict(verdict, keep=False, reason="undated")
             if not verdict["keep"]:
+                if verdict["reason"] == "security-item":
+                    routed.append((source, item))
                 excluded[verdict["reason"]] = excluded.get(verdict["reason"], 0) + 1
                 row["excluded"] += 1
                 continue
@@ -2365,6 +2973,27 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             tokens.update(w for w in name.split() if len(w) >= 3)
     lane_people = safety.People(tokens)
 
+    # the items routed to the security lanes get the same name reading as the kept ones: a name the radar cannot place
+    # (a redacted name, a name pair, or a single name anywhere but the headline's opening actor) sends the item to the
+    # owner's review with its words withheld; it is never listed with its title, excerpt or link
+    routed_out = []
+    for source, item in routed:
+        publisher = source.get("publisher") or source["name"]
+        title0 = safety.sanitize(item.get("title") or "", known, lane_people)[0]
+        excerpt0 = safety.sanitize(item.get("excerpt") or "", known, lane_people)[0]
+        names = read_names(title0, excerpt0, own={publisher, source["name"]}, vocabulary=vocabulary)
+        # no exemption for a single unknown word that opens the headline: a routed item is listed with its title,
+        # excerpt and link, so a word the radar cannot place there ("Halvek Urges Immediate Wallet Upgrade") is held
+        # like any other (repair round 2)
+        unplaced = [n for n in names.unresolved if n.lower() not in evidenced and n.lower() not in things]
+        review = None
+        if safety.PERSON in title0 or safety.PERSON in excerpt0:
+            review = "a person's name was redacted from the item"
+        elif unplaced:
+            review = "a name the radar cannot place (treated as a person's)"
+        routed_out.append((source, item, review))
+    routed = routed_out
+
     items = []
     for source, item, verdict, published, publisher, title0, excerpt0, names in drafts:
         item_names = []
@@ -2372,11 +3001,23 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         excerpt, e_flags = safety.sanitize(item.get("excerpt") or "", known, lane_people, found=item_names)
         category, group = verdict["category"], GROUP[verdict["category"]]
         url = item.get("url")
-        url_names = set(lane_people.tokens) | {name for name, _ in item_names}
+        actors = [o[0] for o in names.orgs] + list(names.evidenced) + [a[0] for a in names.authorities]
+        # the item's own organisations are not a person in its link ("bluefin-shut-down-perps"): a name this item's
+        # own text redacted always counts
+        # nor is a word the item's own published (redacted) headline still shows: the link repeats nothing new
+        own_orgs = {safety.fold(a) for a in actors}
+        shown = set(re.findall(r"[a-z0-9]+", safety.fold(title)))
+        def repeated(name):
+            words = re.findall(r"[a-z0-9]+", safety.fold(name))
+            return bool(words) and (safety.fold(name) in own_orgs or all(w in shown for w in words))
+        # the run's names that this item's own headline repeats are excused; a name this item's own text redacted
+        # counts unless it IS one of the item's own organisations (a word the headline merely shows is not excused:
+        # 2026-11-29 verifier finding)
+        url_names = ({t for t in lane_people.tokens if not repeated(t)}
+                     | {name for name, _ in item_names if safety.fold(name) not in own_orgs})
         url_public, url_ref = url, None
         if url and safety.url_names_person(url, url_names):
             url_public, url_ref = safety.url_origin(url), safety.url_ref(url)
-        actors = [o[0] for o in names.orgs] + list(names.evidenced) + [a[0] for a in names.authorities]
         org_party, person_party = party_of(title0, names) if category == "enforcement" else (False, False)
         raw_text = f"{item.get('title') or ''}. {item.get('excerpt') or ''}"
         m = GItem(
@@ -2387,6 +3028,8 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             orgs=frozenset({o[0].lower() for o in names.orgs} | {e.lower() for e in names.evidenced}),
             auth=frozenset({a[0].lower() for a in names.authorities} | ({names.lead_place.lower()} if names.lead_place else set())),
             topic=_topic(title, names), distinct=_distinct(title, names), doc_ref=doc_ref(title, names, group),
+            full_topic=_full_topic(title, excerpt, names), jur=_jurisdictions(names),
+            days=_days(f"{title} {excerpt}"), excerpt_orgs=_excerpt_orgs(excerpt),
             url=url, url_public=url_public, url_ref=url_ref,
             credit=credit_of(item, item.get("title") or "", item.get("excerpt") or "", publisher, actors, media),
             on_record=bool(ON_RECORD.search(raw_text)), hedge=bool(GENERAL_HEDGE.search(item.get("title") or "")),
@@ -2407,15 +3050,26 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
     ctx = {"run_date": run_date}
     candidates, held_public, held_private, withheld_text, withheld_links = [], [], [], {}, {}
     change_list, stale = [], 0
+    built = []
     for members in cluster_items(items):
         story, held, private = build_story(members, ctx)
         freshest = story["_freshest"]
         if not (fresh_from <= freshest.published < fresh_to):
             stale += 1
             continue
-        previous = match_previous(story, history) if not held else None
+        built.append((members, story, held, private))
+    # history matches one to one; a carried source is never an article that is a fresh member of ANY story of this run
+    assigned = assign_previous([story for _, story, held, _ in built if not held], history)
+    run_now = {m.key for m in items} | {safety.url_ref(m.url) for m in items if m.url}
+    for members, story, held, private in built:
+        previous = assigned.get(id(story)) if not held else None
+        # the stage of a matched entry is comparable only when the two share an article, name the same document or
+        # are the same category: a story of another category that took the id has no stage history here
+        shares = bool(previous and (_story_urls(story) & previous["urls"]
+                                    or (story["docRef"] and story["docRef"] == previous["docRef"])
+                                    or previous.get("category") == story["category"]))
         if previous:
-            now = {m.key for m in members} | {safety.url_ref(m.url) for m in members if m.url}
+            now = run_now
             carried = []
             for entry in previous["sources"]:
                 key = cluster.url_key(entry)
@@ -2431,15 +3085,21 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             story["firstRadarDate"] = previous["firstRadarDate"]
             story["_newOutlets"] = bool({m.key for m in members} - previous["urls"])
             earlier = [h for h in previous["stageHistory"] if isinstance(h, dict)]
-            if previous.get("stage") and previous["stage"] != story["stage"]:
+            # a stage change is history only for a comparable entry (see shares above)
+            if shares and previous.get("stage") and previous["stage"] != story["stage"]:
                 earlier.append({"stage": previous["stage"], "radarDate": previous["radarDate"]})
+            story["_sharesArticle"] = shares
             story["stageHistory"] = earlier + story["stageHistory"]
         story["_previous"] = previous
         links = sorted({iid for m in members for key in (m.key, m.url, safety.url_ref(m.url or ""))
                         for iid in by_link.get(key, ())})
         story["relatedIncidentIds"] = links
         base = "-".join(slugify(a) for a in story["actors"][:2]) if story["actors"] and not story["personRisk"] else ""
-        if not story["id"]:
+        if not story["id"] and held and not base:
+            # a held story with no organisation to name it by: a plain counter per run and date, numbered below (repair
+            # round 4: the id was a hash of its links, which may spell the name it holds back)
+            story["id"] = f"g-{story['dateUtc']}-held-?"
+        elif not story["id"]:
             digest = hashlib.sha256("|".join(sorted(m.key or "" for m in members)).encode("utf-8")).hexdigest()[:6]
             slug = slugify(f"{base}-{story['category']}") if base else f"{story['category']}-{digest}"
             story["id"] = f"g-{story['dateUtc']}-{slug}"
@@ -2461,6 +3121,17 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             withheld_text[story["id"]] = private
         candidates.append(story)
 
+    # held stories numbered per date, in an order of fields with no name in them (date, category, stage, reason,
+    # outlets, tiers, earliest publication time); held_public and held_private are appended in step
+    pending = [i for i, h in enumerate(held_public) if h["id"].endswith("-held-?")]
+    pending.sort(key=lambda i: (held_public[i]["dateUtc"], held_public[i]["category"], held_public[i]["stage"],
+                                held_public[i]["reason"], held_public[i]["publishers"], held_public[i]["tiers"],
+                                min((s["publishedUtc"] or "") for s in held_private[i]["sources"])))
+    per_day = {}
+    for i in pending:
+        day = held_public[i]["dateUtc"]
+        per_day[day] = per_day.get(day, 0) + 1
+        held_public[i]["id"] = held_private[i]["id"] = f"g-{day}-held-{per_day[day]}"
     # ids are unique within a run (the incidents' "-2", "-3" rule), for candidates and held stories together
     seen_ids = {}
     for entry in sorted(candidates + held_public, key=lambda s: (s["dateUtc"], s["id"], s.get("title") or s.get("reason") or "")):
@@ -2484,15 +3155,16 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
             story["relatedIds"] = []
         story["score"] = score(story, voters, groups, run_date, previous, tier_c)
         story["shortReady"] = short_ready(story, groups, primary)
-        changes, candidate = corrections(story, previous)
+        shared_article = story.pop("_sharesArticle", True)
+        changes, candidate = corrections(story, previous if shared_article else dict(previous, stage=None))
         if changes:
             story["notes"].append("Changed since the " + previous["radarDate"] + " radar: " + "; ".join(changes) + ".")
             change_list.append({"storyId": story["id"], "previousRadarDate": previous["radarDate"],
                                 "changes": changes, "correctionCandidate": candidate})
+    _cross_reference(candidates)
     for story in candidates:
         for key in [k for k in story if k.startswith("_")]:
             story.pop(key)
-    _cross_reference(candidates)
     candidates.sort(key=lambda s: (-s["score"]["total"], s["id"]))
     multi = [s for s in candidates if len({e.get("publisher") for e in s["sources"]}) >= 2]
     single = [s for s in candidates if len({e.get("publisher") for e in s["sources"]}) < 2]
@@ -2525,7 +3197,9 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         "held": held_public,
         "corrections": change_list,
     }
-    private = {"held": sorted(held_private, key=lambda h: h["id"]), "wordingWithheld": dict(sorted(withheld_text.items()))}
+    private = {"held": sorted(held_private, key=lambda h: h["id"]), "wordingWithheld": dict(sorted(withheld_text.items())),
+               # in memory only: the pipeline pops it before anything is written
+               "routed": routed}
     return block, withheld_links, private
 
 
@@ -2547,7 +3221,17 @@ def _cross_reference(stories):
             stems = set(a["keys"]["topic"]) & set(b["keys"]["topic"])
             orgs = set(a["keys"]["orgs"]) & set(b["keys"]["orgs"])
             authorities = set(a["keys"]["authorities"]) & set(b["keys"]["authorities"])
-            if (orgs and stems) or (authorities and len(stems) >= 2):
+            # a launch and a company report of one act ("XRP Ledger lending ... Dec. 11" and "Ripple's lending plan
+            # ... vaults on Dec. 9"): a calendar day both name, a shared topic word, and an organisation of one that
+            # the other names (as an organisation or in its words)
+            days_a = set().union(*(m.days for m in a.get("_members") or ()))
+            days_b = set().union(*(m.days for m in b.get("_members") or ()))
+            named_a = {w for o in a["keys"]["orgs"] for w in o.split() if len(w) >= 3}
+            named_b = {w for o in b["keys"]["orgs"] for w in o.split() if len(w) >= 3}
+            org_link = bool(orgs) or bool(named_a & (named_b | set(b["keys"]["topic"]))) or bool(
+                named_b & (named_a | set(a["keys"]["topic"])))
+            dated = bool(days_a & days_b) and org_link and bool(stems)
+            if (orgs and stems) or (authorities and len(stems) >= 2) or dated:
                 a["relatedIds"].append(b["id"])
                 b["relatedIds"].append(a["id"])
     for story in stories:

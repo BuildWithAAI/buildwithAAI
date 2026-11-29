@@ -534,9 +534,12 @@ class SubjectPipelines(Scenario):
                              "An investor sent $2 million in USDT to a look-alike address planted by scammers, "
                              "blockchain security firm data shows.", 14)]})
         self.assertNotIn("Kiro", json.dumps(doc, ensure_ascii=False))
-        kruw = self.only(doc, "Kruw")[0]
-        self.assertIs(kruw["personRisk"], True)
-        self.assertIs(kruw["subjectKnown"], False)
+        # a risky subject (personRisk, no list knows it) is held for the owner since repair round 2: never a candidate,
+        # and its words, id slug and link stay out of the file
+        self.assertEqual([i for i in self.incidents(doc) if i["protocol"].lower() == "kruw"], [])
+        self.assertNotIn("kruw", json.dumps(doc, ensure_ascii=False).lower())
+        held = [r for r in doc["ownerReview"] if r.get("held") == "person-subject"]
+        self.assertIn("thedefiant", [r["sourceId"] for r in held])
 
     def test_a_known_or_structured_name_is_no_risk(self):
         record = llama("2026-11-22", "Abracadabra", 13_000_000, "Protocol Logic", None,

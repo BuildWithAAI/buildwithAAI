@@ -25,6 +25,7 @@ near-miss spelling ("Prism" / "Prisma Finance") matches only when chain, date
 
 import datetime as dt
 import difflib
+import hashlib
 import re
 
 from . import classify, safety
@@ -60,7 +61,8 @@ class Mention:
         "reference_url", "key", "relevance_reason", "surfaces", "tracker", "origin", "new_incident",
         "user_side", "mech_status", "qualifier", "month_bound", "possible", "retraction", "roundup",
         "lane", "ref", "listed", "listed_at", "ai_subject", "subject_known", "url_public", "url_ref",
-        "reference_withheld", "hidden", "statement", "origin_public", "person_risk",
+        "reference_withheld", "hidden", "statement", "origin_public", "person_risk", "owner", "product",
+        "post_incident", "text_withheld",
     )
 
     def __init__(self, **kw):
@@ -195,12 +197,46 @@ RETRACT_RE = re.compile(
     r"had|have)(?:\s+not|n['’]t)(?:\s+been)?\s+(?:affected|compromised|impacted)\b",
     re.IGNORECASE,
 )
-# Newsletter round-ups mention many stories in passing: never the freshest source, never an independent one.
-ROUNDUP_RE = re.compile(r"/newsletters?/|\bin today's newsletter\b|\band more\b", re.IGNORECASE)
+# Explicit round-ups (a newsletter, a digest, a weekly recap, a wrap): never an incident's source; listed in unclustered
+# with the reason "round-up" (repair round 4: they used to vanish with only a count in the warnings).
+ROUNDUP_DROP_RE = re.compile(r"/newsletters?/|\bin today's newsletter\b|\bnewsletters?\b|\bdigest\b|"
+                             r"\bweekly (?:recap|round-?up|wrap)\b|\bround-?up\b|\bwrap(?:-up)?\b|"
+                             r"^(?:here['’]s what happened|what happened in crypto|morning minute|the daily\b|"
+                             r"daily (?:brief|digest|wrap)|this week in|week in review)", re.IGNORECASE)
+# Every round-up, the loose "... and more" headline included: never the freshest source, never an independent one. The
+# loose phrase alone does not drop an item (repair round 4 restores the earlier behaviour: "<A>, <B> and more drained in
+# $20M exploit" is an incident report).
+ROUNDUP_RE = re.compile(ROUNDUP_DROP_RE.pattern + r"|\band more\b", re.IGNORECASE)
+# the round-3 rule, unchanged for the crypto news lane's link check (general.assess_general)
+ROUNDUP_URL_RE = re.compile(r"/newsletters?/|\bin today's newsletter\b|\band more\b|\bweekly (?:recap|round-?up|wrap)\b|"
+                            r"^(?:here['’]s what happened|what happened in crypto|morning minute|the daily\b|"
+                            r"daily (?:brief|digest|wrap)|this week in|week in review)", re.IGNORECASE)
+ROUNDUP_REASON = "round-up (a newsletter, digest, recap or wrap): never an incident's source"
+
+
+def roundup_dropped(m):
+    """An explicit round-up (ROUNDUP_DROP_RE in its link or headline): kept out of every incident, listed with its reason."""
+    return bool(m.kind != "structured" and (ROUNDUP_DROP_RE.search((m.item or {}).get("url") or "")
+                                            or ROUNDUP_DROP_RE.search(m.title or "")
+                                            or _NEWSLETTER_EXCERPT.search(m.excerpt or "")))
+
+
+_NEWSLETTER_EXCERPT = re.compile(r"\bin today['’]s newsletter\b", re.IGNORECASE)
+
+
 # Dates in text that belong to a follow-up, not to the attack ("transfers resumed by Oct. 28", "a Dec. 1 hearing").
 _FOLLOW_UP_DATE = re.compile(
     r"(?:resum\w*|reopen\w*|restor\w*|deadline|until|hearing|scheduled|due|filed|published|updated|as of|since|"
     r"by|before|extend\w* to|report(?:ed)?(?: on)?|announc\w*(?: on)?)\s+(?:on\s+|the\s+)?$",
+    re.IGNORECASE,
+)
+# A speaker's date ("X said on Nov. 27 that ..."). It is the attack's date when the item reports a new attack ("X said
+# on Nov. 27 that attackers drained its hot wallet overnight"); it is not when the item is a follow-up or its text
+# states an earlier attack date or month ("[named person] said on Nov. 28 that ... before an October breach": 2026-11-28
+# live audit, where it dated a follow-up as a new incident). See _event_dates (2026-11-29 verifier finding).
+_SPEAKER_DATE = re.compile(
+    r"(?:said|says|told|spoke|speaking|wrote|posted|testified|stated|remarks?(?: on)?|interview(?: on)?)\s+"
+    r"(?:on\s+|the\s+)?$",
     re.IGNORECASE,
 )
 _MONTH_EVENT = re.compile(
@@ -267,13 +303,24 @@ def statement_by(title, excerpt, publisher, people=None, known=frozenset(), also
     return None
 
 
-def _event_dates(text, ref):
-    """Dates in text that may be the attack's own date: dates governed by follow-up wording are skipped."""
-    out = []
+def _event_dates(text, ref, follow_up=False):
+    """Dates in text that may be the attack's own date: dates governed by follow-up wording are skipped. A speaker's
+    date is skipped only when the item is a follow-up or its text states an earlier attack date or month."""
+    out, spoken = [], []
     for value, start, _end in dates_in_text(text, ref, max_back_days=150, with_spans=True):
-        if _FOLLOW_UP_DATE.search(text[max(0, start - 30): start]):
+        before = text[max(0, start - 30): start]
+        if _FOLLOW_UP_DATE.search(before):
+            continue
+        if _SPEAKER_DATE.search(before):
+            spoken.append(value)
             continue
         out.append(value)
+    if spoken:
+        first = min(spoken)
+        month = _month_bound(text, ref)
+        earlier = any(v < first for v in out) or bool(month and month < first)
+        if not (follow_up or earlier):
+            out.extend(spoken)
     return out
 
 
@@ -360,6 +407,25 @@ def _assess_all(source_results, sources_by_id):
                 "reason": f"filed by {source.get('publisher') or source.get('name') or sid} under {ref} with an accepted report",
             }
     return found
+
+
+PERSON_SPEAKER_REASON = ("the headline's subject is a person speaking (name redacted): an opinion, never an incident "
+                         "source; its text could identify the speaker")
+_PERSON_SPEAKER = re.compile(
+    r"^\W*" + re.escape(safety.PERSON) + r"(?:['’]s)?\s*(?::|(?:,[^,]{0,60},\s*)?(?:says?|said|claims?|claimed|argues?|"
+    r"argued|warns?|warned|blames?|blamed|thinks|believes|tells|told|urges?|urged|slams?|slammed|critici[sz]es?|"
+    r"criticised|criticized|calls?|called|questions?|reveals?|revealed|explains?|admits?|admitted|accuses?|accused|"
+    r"suggests?|predicts?|insists?|defends?|denies|denied|responds?|reacts?|weighs in|speaks|spoke|recalls?|says?)\b)",
+    re.IGNORECASE)
+
+
+def _subject_opens(subject, raw_title):
+    """The incident's own subject opens the headline ("Zorblex says reported exploit was a false alarm"): an
+    organisation speaking about its own incident, not a person's view, even when the redactor took the word for a
+    surname."""
+    if not subject:
+        return False
+    return re.sub(r"^[\W_]+", "", raw_title).lower().startswith(subject.lower())
 
 
 def held_entry(item, source, hold):
@@ -462,6 +528,21 @@ def build_mentions(source_results, sources_by_id, run_date, seen_keys=None, has_
                                lane=found_lane["lane"], ai_vote=found_lane["aiVote"], orgs=orgs)
             if mention is None:
                 continue
+            if (mention.kind != "structured" and _PERSON_SPEAKER.match(mention.title or "")
+                    and not _subject_opens(mention.subject, item.get("title") or "")):
+                # a person speaking is the headline's subject ("[named person] says <Org> lost focus on security
+                # before the hack"): one person's view, not incident reporting, and its excerpt can identify the
+                # speaker by role and venue although the name is redacted. Never an incident source: held for the
+                # owner, words and link withheld (repair round 2)
+                stats["held"] = stats.get("held", 0) + 1
+                reasons = stats.setdefault("heldReasons", {})
+                reasons[PERSON_SPEAKER_REASON] = reasons.get(PERSON_SPEAKER_REASON, 0) + 1
+                if held is not None:
+                    entry, when = held_entry(item, source, {"reason": PERSON_SPEAKER_REASON})
+                    entry["held"] = "person-speaker"
+                    entry["lane"] = mention.lane or entry["lane"]
+                    held.append((entry, when, item.get("url")))
+                continue
             stats["relevant"] += 1
             stats["incident"] += 1 if incident else 0
             stats.setdefault("lanes", {}).setdefault(mention.lane, 0)
@@ -480,9 +561,14 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
         return None  # published (or listed) after the run date: not part of this run
     people = people or safety.People()
     item_names = []  # the names this item's own text had redacted (its link may spell them)
-    title, t_flags = safety.sanitize(item.get("title") or "", known, people, found=item_names)
+    title_names = []  # the names its own headline had redacted
+    title, t_flags = safety.sanitize(item.get("title") or "", known, people, found=title_names)
+    item_names.extend(title_names)
     excerpt, e_flags = safety.sanitize(item.get("excerpt") or "", known, people, found=item_names)
     lead, _ = safety.sanitize(item.get("lead") or "", known, people)
+    # a sentence that describes WHO a redacted person is ("Prominent trader and KOL [named person] ...") never ships
+    excerpt, _ = safety.drop_identifying_sentences(excerpt)
+    lead, _ = safety.drop_identifying_sentences(lead)
     raw_text = f"{item.get('title') or ''} {item.get('excerpt') or ''}"
     text = f"{title} {excerpt}"
     kind = item.get("kind") or "news"
@@ -494,7 +580,8 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
     elif kind in ("news", "blog", "postmortem"):
         ref_day = (published or listed_at or end_of_run).date()
         # dates of follow-up events ("transfers resumed by Oct. 28") are not the attack's date
-        found = _event_dates(raw_text, ref_day)
+        found = _event_dates(raw_text, ref_day, follow_up=bool(
+            classify.follow_up(raw_text) or classify.post_incident(item.get("title") or "")))
         if found:
             # a listed report (another outlet's text) dates its incident by the EARLIEST date it states
             event_date, event_kind = (min(found) if listed else max(found)), "text"
@@ -584,7 +671,8 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
         mech_status, qualifier = classify.mechanism_qualifier(f"{item.get('title') or ''}. {item.get('excerpt') or ''}")
     if qualifier:
         qualifier = safety.sanitize(truncate(qualifier, 280), known, people)[0]
-        if qualifier.endswith(".") and qualifier[:-1] in title:
+        qualifier = safety.drop_identifying_sentences(qualifier)[0] or None
+        if qualifier and qualifier.endswith(".") and qualifier[:-1] in title:
             qualifier = qualifier[:-1]  # the headline itself, without the full stop added to read it as a sentence
     if kind == "structured" and record and str(record.get("method") or "").strip().lower() in ("unknown", "other", "anomaly"):
         mech_status = "unknown"
@@ -595,10 +683,17 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
     url = item.get("url")
     names = set(people.tokens) | {name for name, _ in item_names}
     url_public, url_ref = url, None
-    if url and safety.url_names_person(url, names):
+    # the names the headline itself had redacted: its own (redact_people) and the run's that it spells
+    raw_title = item.get("title") or ""
+    headline_names = [name for name, _ in title_names] + sorted(
+        t for t in people.tokens if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", raw_title, re.I))
+    if url and (safety.url_names_person(url, names) or safety.url_slug_leads_with_name(
+            url, title, headline_names, _slug_org_words(known) if headline_names else frozenset())):
         url_public, url_ref = safety.url_origin(url), safety.url_ref(url)
     reference_url = item.get("referenceUrl")
-    reference_withheld = bool(reference_url and safety.url_names_person(reference_url, names))
+    # a social-network post resolves to the poster's profile, which may be a person's (2026-11-29 verifier finding)
+    reference_withheld = bool(reference_url and (safety.url_names_person(reference_url, names)
+                                                 or _SOCIAL_POST.search(reference_url)))
     # who the outlet relays and whose own statement it carries: organisations only (a name that may be a person's
     # groups outlets but is never written down)
     also = ({subject.lower(), core_name(subject)} | set(aliases)) if subject else set()
@@ -614,7 +709,7 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
         event_date=event_date, event_kind=event_kind, fresh=fresh, subject=subject,
         subject_method=method, aliases=aliases, surfaces=surfaces, amounts=amounts, chains=chains, type_vote=vote,
         hedge=safety.strong_hedge(hedge_text), legal=safety.legal_terms(text),
-        price=safety.price_talk(text), retail=classify.retail_cues(text),
+        price=safety.price_talk(text) or safety.market_move(text), retail=classify.retail_cues(text),
         institutional=classify.institutional_cues(text), follow_up=classify.follow_up(text),
         incident=incident, security=True,
         redactions={"names": t_flags["names"] + e_flags["names"], "code": t_flags["code"] + e_flags["code"],
@@ -632,7 +727,30 @@ def _mention(item, source, run_date, seen_keys, has_history, incident, why, know
         subject_known=classify.subject_known(subject, method) if subject else False,
         url_public=url_public, url_ref=url_ref, reference_withheld=reference_withheld,
         hidden=int(item.get("hiddenCharacters") or 0),
+        # whose OWN incident the headline is about ("Bybit's $1.4 billion hack postmortem"), a product article with no
+        # incident term, and a headline that follows up an earlier attack it does not report (see cluster_mentions)
+        owner=classify.headline_owner(title) if kind != "structured" else None,
+        product=bool(kind != "structured" and not incident and classify.product_news(f"{title}. {excerpt}")),
+        post_incident=classify.post_incident(title) if kind != "structured" else None,
     )
+
+
+_SOCIAL_POST = re.compile(r"^https?://(?:[a-z]{2,3}\.|www\.|m\.)?(?:linkedin\.com/(?:posts|in|pulse|feed)/|facebook\.com/|"
+                          r"instagram\.com/|tiktok\.com/@|threads\.net/@)", re.IGNORECASE)
+
+
+def _slug_org_words(known=frozenset()):
+    """Words of organisations' names (the news gate's allowlist, chains, the run's sources and records): a slug that
+    starts with one is about that organisation, not the person a headline named."""
+    if _ORG_SLUG_WORDS[0] is None:
+        words = set()
+        for name in classify.known_org_names() | classify.chain_names():
+            words.update(w for w in re.split(r"[^a-z0-9]+", safety.fold(name)) if len(w) >= 2)
+        _ORG_SLUG_WORDS[0] = frozenset(words)
+    return _ORG_SLUG_WORDS[0] | frozenset(known or ())
+
+
+_ORG_SLUG_WORDS = [None]
 
 
 # ---------------------------------------------------------------- clustering
@@ -659,7 +777,107 @@ def _amount_close(a, b, tolerance=0.05):
     return abs(a - b) <= tolerance * max(a, b)
 
 
+def person_record(m):
+    """True for an incident database's record whose subject is a person (the parser withheld the name)."""
+    return bool(m.kind == "structured" and (m.item or {}).get("withheldNames"))
+
+
+# what kind of attack a record describes, read from its method fields and its text: a person's record joins an
+# organisation's only when both describe the same kind (a phishing loss is never part of a protocol's oracle hack)
+_ATTACK_FAMILIES = (
+    ("key", re.compile(r"private[- ]key|key (?:leak|compromise)|seed phrase|mnemonic|compromised (?:wallet|key|account|"
+                       r"profile)|(?:wallet|key|account|profile)s? (?:had been |has been |was |were )?compromised|"
+                       r"unauthori[sz]ed (?:access|transfers?|withdrawals?)|account takeover|access control", re.I)),
+    ("phishing", re.compile(r"phish|drainer|\bpermit\b|social engineering|address poisoning|fake (?:site|website|app|"
+                            r"job|interview)|impersonat|\bscam", re.I)),
+    ("contract", re.compile(r"oracle|flash ?loan|reentran|price manipulation|protocol logic|logic (?:flaw|bug|error)|"
+                            r"smart contract|rounding|overflow|invariant", re.I)),
+)
+
+
+def _attack_families(m):
+    record = m.record or {}
+    fields = " ".join(str(record.get(k) or "") for k in ("method", "technique", "classification"))
+    text = f"{fields} {(m.item or {}).get('lead') or ''} {(m.item or {}).get('excerpt') or ''} {m.qualifier or ''}"
+    return {family for family, pattern in _ATTACK_FAMILIES if pattern.search(text)}
+
+
+_PLATFORM_NOUN = r"(?:profile|account|platform|app|wallet|extension|terminal|interface|front-?end|dashboard)"
+
+
+def _names_platform(surfaces, text):
+    """The record's text names the organisation as the person's own account ("his Acmepen profile", "their Acmepen's
+    wallet"), never only in passing ("swapped the tokens using Acmepen", "bridged via Acmepen", "through the Acmepen
+    app", "sent to an Acmepen wallet"). Repair round 5 narrowed this to the possessive form: the via/through/using
+    form, the "<noun> on/at/with <Org>" form and the determiners the/its/a/an matched a passing mention."""
+    for surface in surfaces:
+        if not re.search(r"[^\W\d_]", surface) or len(surface) < 4:
+            continue
+        name = re.escape(surface)
+        flags = re.IGNORECASE if " " in surface.strip() else 0
+        pattern = rf"(?<![A-Za-z0-9])(?:his|her|their)\s+{name}(?:['’]s)?\s+{_PLATFORM_NOUN}\b"
+        if re.search(pattern, text or "", flags):
+            return True
+    return False
+
+
+def _person_record_match(person, org):
+    """A record whose subject is a withheld person joins an organisation's record of the same breach only when its own
+    text names that organisation as the place of the key, account or profile ("his Acmepen profile"), within a day,
+    with no chain, figure or attack kind against it. Anything else stays apart and is held for the owner.
+
+    Repair round 4 removed the join with no textual link (same chain, a figure within 1%, a shared attack kind and an
+    organisation record that mentions users): it merged a private person's unrelated loss into an organisation's
+    incident."""
+    if person_record(org) or not org.subject or abs((person.event_date - org.event_date).days) > 1:
+        return False
+    amount_p = person.amounts[0][0] if person.amounts else None
+    amount_o = org.amounts[0][0] if org.amounts else None
+    if person.chains and org.chains and not set(person.chains) & set(org.chains):
+        return False
+    fam_p, fam_o = _attack_families(person), _attack_families(org)
+    # the attack families must agree when both records state one, and a phishing loss never joins a contract or
+    # oracle hack (repair round 2)
+    if fam_p and fam_o and not fam_p & fam_o:
+        return False
+    if "phishing" in fam_p and "contract" in fam_o:
+        return False
+    if amount_p and amount_o and amount_p > amount_o * 1.01:
+        return False  # one person's loss is never more than the whole incident's
+    text = f"{(person.item or {}).get('lead') or ''} {person.qualifier or ''} {(person.item or {}).get('excerpt') or ''}"
+    return _names_platform(org.surfaces, text)
+
+
+def _withhold_person_words(m):
+    """A person-subject record that joined an organisation's incident keeps only its structured fields (date, figure,
+    method, chains): its description, qualifier and cited link describe a private individual and never ship. It
+    votes only for the figure and the date."""
+    day = m.event_date.isoformat() if m.event_date else "date not stated"
+    record = m.record or {}
+    head = ["an affected user", day]
+    head.append(f"reported loss {format_usd_exact(record['amount'])}" if record.get("amount") else "loss not stated")
+    if record.get("method"):
+        head.append(f"attack method: {record['method']}")
+    if m.chains:
+        head.append(f"chains: {', '.join(m.chains)}")
+    m.title = f"{m.source.get('name') or m.publisher}: record about an affected user ({day})"
+    m.excerpt = " · ".join(head)
+    m.lead = ""
+    m.qualifier = None
+    m.mech_status = None
+    m.type_vote = None
+    m.hedge = None
+    m.reference_url = None
+    m.reference_withheld = False
+    m.origin = m.statement = None
+    m.text_withheld = "person-subject record"
+    return m
+
+
 def _structured_match(a, b):
+    if person_record(a) or person_record(b):
+        # a person's record never bridges two records (cluster_mentions attaches it to at most one seed)
+        return False
     if abs((a.event_date - b.event_date).days) > 2:
         return False
     amount_a = a.amounts[0][0] if a.amounts else None
@@ -693,7 +911,8 @@ def _refuses_seed(m, seed_date, figures):
 
 def cluster_mentions(mentions):
     """Returns (clusters, unclustered). A cluster is a list of mentions."""
-    structured = [m for m in mentions if m.kind == "structured"]
+    structured = [m for m in mentions if m.kind == "structured" and not person_record(m)]
+    persons = [m for m in mentions if m.kind == "structured" and person_record(m)]
     others = [m for m in mentions if m.kind != "structured"]
     uf = _UnionFind(len(structured))
     for i in range(len(structured)):
@@ -704,6 +923,16 @@ def cluster_mentions(mentions):
     for i, m in enumerate(structured):
         groups.setdefault(uf.find(i), []).append(m)
     seeds = list(groups.values())
+    # a record whose subject is a withheld person joins AFTER the organisations' seeds are formed, to exactly one of
+    # them; when none or several qualify it is its own incident (held for the owner), never a bridge between two
+    alone = []
+    for p in persons:
+        fits = [index for index, seed in enumerate(seeds) if any(_person_record_match(p, o) for o in seed)]
+        if len(fits) == 1:
+            seeds[fits[0]].append(_withhold_person_words(p))
+        else:
+            alone.append([p])
+    seeds.extend(alone)
     seed_info = []
     for seed in seeds:
         aliases = set().union(*(m.aliases for m in seed))
@@ -714,7 +943,17 @@ def cluster_mentions(mentions):
         seed_info.append((aliases, surfaces, date, figures, chains))
 
     leftovers = []
+    unclustered = []
     for m in others:
+        if roundup_dropped(m):
+            # a newsletter or a weekly recap mentions many stories in passing (and often prices): never an incident's
+            # source; listed with its reason, words of its excerpt left out (unclustered_entry)
+            unclustered.append(m)
+            continue
+        if m.product:
+            # a product article (a new device or app) reports no attack: never part of the company's old incident
+            unclustered.append(m)
+            continue
         if m.lane == "ai":
             # the seeds are crypto incident databases: an AI-only item never joins one ("National Cyber Security
             # Centre" in an AI story is not the Cyber Bridge hack)
@@ -729,7 +968,7 @@ def cluster_mentions(mentions):
                     m.chains, chains, m.event_date or (m.published or m.fresh).date(), seed_date,
                     m.amounts[0][0] if m.amounts else None, figures[0] if figures else None):
                 hit = max(hit, 1)
-            if not hit:
+            if not hit or (hit < 2 and _about_other(m, aliases)):
                 continue
             date_score = _date_score(m, seed_date)
             if date_score == 0 or _refuses_seed(m, seed_date, figures):
@@ -743,8 +982,10 @@ def cluster_mentions(mentions):
         else:
             seeds[best].append(m)
 
-    news = [m for m in leftovers if m.incident and m.subject]
-    rest = [m for m in leftovers if not (m.incident and m.subject)]
+    # a follow-up to an earlier attack ("Post-Hack Withdrawal Suspension Is Over", "four weeks after the hack") that
+    # found no incident to attach to never founds one: it may still join a news cluster below, or stays unclustered
+    news = [m for m in leftovers if m.incident and m.subject and not m.post_incident]
+    rest = [m for m in leftovers if not (m.incident and m.subject and not m.post_incident)]
     # complete linkage: an item joins a cluster only when it matches EVERY member (name, date and lane), so items a
     # few days apart can never chain two incidents a week apart into one, and a crypto story never merges with an AI
     # story that shares a name ("Gemini" the exchange, "Google Gemini" the model)
@@ -765,12 +1006,13 @@ def cluster_mentions(mentions):
     # unclustered ("also seen"). An AI item joins only by the incident database's
     # reference, or with the product in its TITLE and the same issue as every member:
     # a product named in passing in an excerpt is not the same incident.
-    unclustered = []
     for m in rest:
         best, best_key = None, None
         for index, members in enumerate(news_clusters):
             surfaces = set().union(*(x.surfaces for x in members))
             hit = alias_hit(surfaces, m.title, m.excerpt)
+            if hit == 1 and _about_other(m, set().union(*(x.aliases for x in members))):
+                continue
             same_ref = bool(m.ref and any(x.ref == m.ref for x in members))
             if same_ref:
                 hit = max(hit, 2)  # the incident database files both reports under one incident
@@ -787,6 +1029,13 @@ def cluster_mentions(mentions):
         else:
             news_clusters[best].append(m)
     return seeds + news_clusters, unclustered
+
+
+def _about_other(m, aliases):
+    """The item's headline is about ANOTHER organisation's incident ("Bybit's $1.4 billion hack postmortem ..."): a
+    name of the incident in its excerpt only ("... attackers like those who hit Binance") does not make it part of it
+    (2026-11-28 live audit)."""
+    return bool(m.owner) and not names_match(aliases_for(m.owner), aliases)
 
 
 def lanes_compatible(a, b):
@@ -1191,6 +1440,9 @@ def _source_entry(m):
     }
     if m.listed and m.item.get("listedUtc"):
         entry["listedUtc"] = m.item.get("listedUtc")
+    if m.text_withheld:
+        # a person-subject record joined to an organisation's incident: its structured fields only
+        entry["textWithheld"] = m.text_withheld
     if (m.source or {}).get("confirmsAlone") is False:
         entry["confirmsAlone"] = False
     if m.hidden:
@@ -1345,8 +1597,14 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
         for chain in m.chains:
             if chain not in chains:
                 chains.append(chain)
+    aliases = set().union(*(m.aliases for m in members)) | (aliases_for(name) if name != "Unknown subject" else set())
+    # an article whose headline is about another organisation's incident donates no figure and no post-mortem link,
+    # even when it names this incident too: its headline figure is that other incident's (2026-11-28 live audit)
+    other = {id(m) for m in members if m.kind != "structured" and _about_other(m, aliases)}
     losses = []
     for m in members:
+        if id(m) in other:
+            continue
         for value, quote, field in m.amounts:
             entry = {"amountUsd": value, "by": m.sid, **_url_fields(m), "quote": quote, "field": field, "tier": m.tier}
             qual = classify.qualifier_of(quote)
@@ -1362,13 +1620,14 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
             if not any(e["by"] == entry.get("by") and url_key(e) == url_key(entry) and abs(e["amountUsd"] - float(entry.get("amountUsd") or 0)) < 0.5
                        for e in losses):
                 losses.append(dict(entry, carried=True))
-    aliases = set().union(*(m.aliases for m in members)) | (aliases_for(name) if name != "Unknown subject" else set())
     status_members = [m for m in members if not (m.event_kind == "text" and date and abs((m.event_date - date).days) > 3
                                                  and not m.follow_up)]
     status, status_reason = _status(status_members, carried, aliases, no_solo)
     mech_status, mech_member = _mechanism(members, kind, generic)
     post_mortem = None
     for m in members:
+        if id(m) in other:
+            continue
         if m.kind == "postmortem" or (m.kind in ("blog", "news") and POSTMORTEM_TITLE.search(m.title)):
             post_mortem = _url_fields(m)["url"]
             break
@@ -1377,7 +1636,8 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
         notes.append("Also reported as: " + ", ".join(other_names) + ".")
     distinct = sorted({round(e["amountUsd"]) for e in losses})
     if len(distinct) > 1:
-        notes.append(f"Sources state different figures ({len(distinct)} distinct). Quote each with its source; never average.")
+        # no count (repair round 5): the daily brief counts with its own rounding rule (radarNotes), never two counts
+        notes.append("Sources state different figures. Quote each with its source; never average.")
     possible = sorted({e["by"] for e in losses if e.get("includesPossible")})
     if possible:
         notes.append("A figure from " + ", ".join(possible) + " includes amounts the source says may have been lost: "
@@ -1442,6 +1702,10 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
     named = [m for m in members if m.subject and core_name(m.subject) == core_name(name)]
     subject_known = any(m.subject_known for m in named)
     person_risk = not subject_known and (any(m.person_risk for m in named) or _small_loss_single_name(name, losses))
+    if not named and any(person_record(m) for m in members):
+        # the only subject is a person an incident database names (withheld): no organisation's record matched it, so
+        # it is a private individual's loss and goes to the owner, never to the top or a lane's best (pipeline)
+        person_risk = True
     incident = {
         "id": previous_id or (f"{day.isoformat()}-{slugify(name)}" if day else f"listed-{slugify(name)}"),
         "title": title,
@@ -1477,6 +1741,48 @@ def build_incident(members, run_date, carried=(), previous_id=None, no_solo=froz
     return incident
 
 
+def person_subject_incident(incident, members=()):
+    """An incident whose subject may be a person (personRisk) and that no list knows (subjectKnown false): held for
+    the owner, never a candidate. That covers a record whose subject is a withheld person (alone, or one that joined
+    no organisation's record) and a news item whose subject is a bare unknown word with a person cue ("Quorrin Loses
+    $40,000 To Wallet Drainer"; repair round 2). An over-redacted organisation is held too: the safe side."""
+    return bool(incident.get("personRisk") and not incident.get("subjectKnown"))
+
+
+def held_incident_id(incident):
+    """A neutral id for a held incident: its own id carries the subject's slug, which may be a person's surname."""
+    digest = hashlib.sha256((incident.get("id") or "").encode("utf-8")).hexdigest()[:10]
+    day = incident.get("dateUtc") or incident.get("firstSeenUtc") or "undated"
+    return f"{day}-held-{digest}"
+
+
+def person_review_entries(incident, members):
+    """ownerReview rows for a person-subject incident: outlet, tier, lane, date, reason, type and a neutral id and
+    link key, never its words, its subject's slug or its links (the links go to the gitignored cache by urlRef)."""
+    rows = []
+    record = any(person_record(m) for m in members)
+    reason = ("the record's only subject is a private individual (name withheld); no organisation's record of the same "
+              "breach matched it" if record else
+              "the incident's subject may be a person (a name the radar cannot place); words, id and links withheld")
+    for m in members:
+        row = {
+            "sourceId": m.sid,
+            "publisher": m.publisher,
+            "tier": m.tier,
+            "lane": m.lane or "crypto",
+            "held": "person-subject",
+            "reason": reason,
+            "suggestedType": incident.get("type"),
+            "date": m.event_date.isoformat() if m.event_date else None,
+            "dateFrom": "structured" if m.kind == "structured" else "published",
+            "incidentId": held_incident_id(incident),
+        }
+        if m.url:
+            row["urlRef"] = safety.url_ref(m.url)
+        rows.append(row)
+    return rows
+
+
 def _small_loss_single_name(name, losses):
     """One unknown plain word as a name, and every reported figure an individual's size (under $250,000): "Tanaka
     Loses $40,000 To Wallet Drainer" is more likely a victim than a protocol, so the name is never allowlisted."""
@@ -1489,17 +1795,68 @@ def _small_loss_single_name(name, losses):
     return bool(amounts) and max(amounts) < 250_000
 
 
+def loose_person_subject(m, known=()):
+    """The incident path's person test, applied to an item before it is listed in `unclustered` (repair round 4: a
+    listed report "Quorrin Loses $40,000 To Voice-Clone Scam" went out word for word, name in the title and the link,
+    because the AI lane never names a subject that could be a person). The headline's crypto-style subject, when it is
+    not a name the pipeline knows, is a person's when classify says so (subject_is_person, subject_person_risk) or when
+    it is one unknown word with an individual-size figure (_small_loss_single_name)."""
+    if m.kind == "structured":
+        return False
+    raw_title = (m.item or {}).get("title") or m.title or ""
+    subject, method = m.subject, m.subject_method
+    if not subject:
+        subject, method = classify.extract_subject(raw_title, exclude={(m.publisher or "").lower(), (m.name or "").lower()})
+    if not subject or classify.subject_known(subject, method):
+        return False
+    raw_text = f"{raw_title}. {(m.item or {}).get('excerpt') or ''}"
+    if classify.subject_is_person(subject, method, raw_text, known) or classify.subject_person_risk(subject, method,
+                                                                                                     raw_title, known):
+        return True
+    losses = [{"amountUsd": value} for value, _ in classify.title_amounts(raw_title)]
+    return _small_loss_single_name(subject, losses)
+
+
+def loose_person_entry(m):
+    """An ownerReview row for an item loose_person_subject holds: outlet, tier, lane, date and reason, never its words;
+    its link only as a reference key (the full link goes to the gitignored withheld-links cache)."""
+    when = m.published or m.listed_at
+    row = {
+        "sourceId": m.sid,
+        "publisher": m.publisher,
+        "tier": m.tier,
+        "lane": m.lane or "crypto",
+        "held": "person-subject",
+        "reason": "the item's subject may be a person (a name the radar cannot place); words and link withheld",
+        "suggestedType": None,
+        "date": when.date().isoformat() if when else None,
+        "dateFrom": "listed" if m.listed and not m.published else "published",
+    }
+    if m.url:
+        row["urlRef"] = safety.url_ref(m.url)
+    return row
+
+
 def unclustered_entry(m):
+    """A security item no incident carries: outlet, tier, lane, date and reason only, its link as a reference key (the
+    full link goes to the gitignored withheld-links cache). Repair round 5 removed its title, excerpt and full link: a
+    victim's name later in a headline ("Scammers Clone Voice of <name> ...") went out word for word in the title and
+    the link's slug, and no person test reads every word of a headline."""
+    when = m.item.get("publishedUtc")
     entry = {
         "sourceId": m.sid,
+        "publisher": m.publisher,
         "lane": m.lane or "crypto",
         "tier": m.tier,
-        "title": m.title,
-        **_url_fields(m),
-        "publishedUtc": m.item.get("publishedUtc"),
-        "excerpt": m.excerpt,
+        "publishedUtc": when,
         "reason": ("no confident subject in the headline" if m.incident else "security topic, not an incident report"),
+        "wordsWithheld": True,
     }
+    if m.url:
+        entry["urlRef"] = safety.url_ref(m.url)
+    if roundup_dropped(m):
+        # a round-up mixes many stories and often prices: never an incident's source, listed with its reason
+        entry.update(reason=ROUNDUP_REASON, roundup=True)
     if m.listed:
         entry["listedReport"] = True
         if m.item.get("listedUtc"):
@@ -1507,23 +1864,95 @@ def unclustered_entry(m):
     return entry
 
 
+ROUTED_REASON = "routed from the news lane; not an incident report"
+
+
+def routed_entries(routed, carried_urls, fresh_from, fresh_to, people=None, known=frozenset()):
+    """([(entry, full url)] to list as unclustered, [(ownerReview row, full url)]) for items the crypto news lane
+    routed to the security lanes (security precautions, fixes, leaks) that no security mention carries, inside the
+    fresh window. routed: (source, item, review) where review is the news lane's reason to hold the item (a name it
+    cannot place): such an item is held for the owner, words and link withheld. The rest are redacted like every
+    security item, never with price talk, and the link is withheld when it spells a name."""
+    out, held = [], []
+    people = people or safety.People()
+    for entry in routed:
+        source, item, review = entry if len(entry) == 3 else (*entry, None)
+        url = item.get("url")
+        when = _item_when(item)
+        if url in carried_urls or when is None or not (fresh_from <= when < fresh_to):
+            continue
+        names, title_names = [], []
+        raw_title = item.get("title") or ""
+        title, _ = safety.sanitize(raw_title, known, people, found=title_names)
+        names.extend(title_names)
+        excerpt, _ = safety.sanitize(item.get("excerpt") or "", known, people, found=names)
+        excerpt, _ = safety.drop_identifying_sentences(excerpt)
+        if safety.price_talk(title):
+            continue
+        if excerpt and safety.price_talk(excerpt):
+            excerpt = ""   # the excerpt goes into the committed file unchecked otherwise (repair round 2)
+        if review or safety.PERSON in title or safety.PERSON in excerpt:
+            held.append(({"sourceId": source["id"], "publisher": source.get("publisher") or source.get("name"),
+                          "tier": source["tier"], "lane": "crypto", "held": "routed-name",
+                          "reason": "routed from the news lane; " + (review or "a person's name was redacted from the "
+                                                                     "item"),
+                          "suggestedType": None, "date": when.date().isoformat(), "dateFrom": "published",
+                          **({"urlRef": safety.url_ref(url)} if url else {})}, url))
+            continue
+        entry = {"sourceId": source["id"], "lane": "crypto", "tier": source["tier"], "title": title, "url": url,
+                 "publishedUtc": item.get("publishedUtc"), "excerpt": excerpt, "reason": ROUTED_REASON, "routed": True}
+        headline_names = [n for n, _ in title_names] + sorted(
+            t for t in people.tokens if re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", raw_title, re.I))
+        if url and (safety.url_names_person(url, set(people.tokens) | {n for n, _ in names}) or
+                    safety.url_slug_leads_with_name(url, title, headline_names,
+                                                    _slug_org_words(known) if headline_names else frozenset())):
+            entry.update(url=safety.url_origin(url), urlWithheld="names a person", urlRef=safety.url_ref(url))
+        out.append((entry, url))
+    return out, held
+
+
 def listed_entry(incident, members):
     """An incident only an incident database lists so far (every member a listed report): a lead for the owner, never
-    a candidate. Its listing date is when the database added the reports, not when they were published."""
+    a candidate. Its listing date is when the database added the reports, not when they were published.
+
+    Repair round 5: unless its subject is a name the pipeline knows (classify.subject_known), the entry carries no
+    title, protocol, id slug, database reference or source link (a victim's name in "Deepfake of <name> Used in ..."
+    reached the committed file through the sources' links): id, type, lane, dates, outlets and reason, each link as a
+    reference key for the gitignored withheld-links cache."""
     listed = max((m.listed_at or m.fresh) for m in members)
+    reason = ("listed by an incident database only: a lead, never a candidate; read each original report before "
+              "using any fact, and cite that outlet")
+    if incident.get("subjectKnown") and not incident.get("personRisk"):
+        return {
+            "id": incident["id"],
+            "title": incident["title"],
+            "protocol": incident["protocol"],
+            "lane": incident["lane"],
+            "type": incident["type"],
+            "incidentRefs": sorted({m.ref for m in members if m.ref}),
+            "listedUtc": listed.date().isoformat(),
+            "dateUtc": incident["dateUtc"],
+            "dateNote": incident.get("dateNote"),
+            "sources": incident["sources"],
+            "reason": reason,
+        }
+    sources = []
+    for m in sorted(members, key=lambda m: (m.sid, m.url or "")):
+        row = {"id": m.sid, "publisher": m.publisher, "tier": m.tier, "publishedUtc": m.item.get("publishedUtc")}
+        if m.listed and m.item.get("listedUtc"):
+            row["listedUtc"] = m.item.get("listedUtc")
+        if m.url:
+            row["urlRef"] = safety.url_ref(m.url)
+        sources.append(row)
     return {
-        "id": incident["id"],
-        "title": incident["title"],
-        "protocol": incident["protocol"],
+        "id": None,   # numbered per run by the pipeline ("listed-<listed date>-<n>"), never a slug of the subject
         "lane": incident["lane"],
         "type": incident["type"],
-        "incidentRefs": sorted({m.ref for m in members if m.ref}),
         "listedUtc": listed.date().isoformat(),
         "dateUtc": incident["dateUtc"],
-        "dateNote": incident.get("dateNote"),
-        "sources": incident["sources"],
-        "reason": ("listed by an incident database only: a lead, never a candidate; read each original report before "
-                   "using any fact, and cite that outlet"),
+        "sources": sources,
+        "wordsWithheld": True,
+        "reason": reason + "; the subject is not a name the radar knows, so its words and links are withheld",
     }
 
 

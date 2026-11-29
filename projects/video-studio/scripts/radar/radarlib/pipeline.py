@@ -216,6 +216,16 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     corrections = [{"incidentId": c["incident"]["id"], **{k: v for k, v in c.items() if k != "incident"}}
                    for c in corrections]
     candidates.sort(key=lambda inc: (-inc["score"]["total"], -max_loss(inc), inc["protocol"].lower()))
+    # an incident whose only subject is a person an incident database names (no organisation's record of the same
+    # breach matched it) is a private individual's loss: held for the owner, words withheld, never a candidate
+    members_of = {id(inc): members for inc, members in built}
+    person_held, held_ids, person_urls = [], set(), {}
+    for inc in [i for i in candidates if cluster.person_subject_incident(i, members_of.get(id(i), ()))]:
+        candidates.remove(inc)
+        held_ids.add(inc["id"])
+        person_held.extend(cluster.person_review_entries(inc, members_of.get(id(inc), ())))
+        person_urls.update({safety.url_ref(m.url): m.url for m in members_of.get(id(inc), ()) if m.url})
+    corrections = [c for c in corrections if c["incidentId"] not in held_ids]
     top = candidates[:TOP_N]
     also = candidates[TOP_N:]
     # each lane's best incidents (an incident in both lanes counts in each), so an AI story is never lost below the
@@ -223,21 +233,56 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     lane_top = {lane: [inc["id"] for inc in candidates if inc.get("lane", "crypto") in (lane, "both")][:TOP_N]
                 for lane in ("crypto", "ai")}
     # Market stories that only mention a hack in passing are not listed (no price talk).
-    loose = [cluster.unclustered_entry(m) for m in unclustered
-             if fresh_from <= m.fresh < fresh_to and not safety.price_talk(m.title)]
+    # the incident path's person test runs on every item before it is listed (repair round 4): a hit is held for the
+    # owner, words withheld, link only as a reference key
+    known_names = run_names.get("known", frozenset())
+    fresh_loose = [m for m in unclustered if fresh_from <= m.fresh < fresh_to and not safety.price_talk(m.title)]
+    loose_held = [m for m in fresh_loose if cluster.loose_person_subject(m, known_names)]
+    person_held.extend(cluster.loose_person_entry(m) for m in loose_held)
+    person_urls.update({safety.url_ref(m.url): m.url for m in loose_held if m.url})
+    loose = [cluster.unclustered_entry(m) for m in fresh_loose if m not in loose_held]
     loose.sort(key=lambda e: (e["tier"], e["publishedUtc"] or e.get("listedUtc") or ""), reverse=False)
+    # explicit round-ups are never an incident's source: listed in unclustered with their reason, and counted
+    roundups = sum(1 for e in loose if e.get("roundup"))
+    if roundups:
+        warnings.append(f"{roundups} round-up item(s) in the window (newsletters, digests, recaps, wraps) were not used "
+                        "as incident sources; they are listed in unclustered with the reason 'round-up'")
     listed_only.sort(key=lambda e: e["listedUtc"] or "", reverse=True)
+    # repair round 5: unclustered items and listed leads whose subject the radar cannot place carry no words and no
+    # link; each link is a per-run counter ("ref-<run date>-u<n>", "ref-<run date>-l<n>") mapped to the full link in
+    # the gitignored withheld-links cache, and an unplaced listed lead's id is a per-run counter too
+    url_by_hash = {safety.url_ref(m.url): m.url for m in mentions if m.url}
+    loose_urls = {}
+    for n, entry in enumerate((e for e in loose if e.get("urlRef")), 1):
+        ref = f"ref-{run_date.isoformat()}-u{n}"
+        if url_by_hash.get(entry["urlRef"]):
+            loose_urls[ref] = url_by_hash[entry["urlRef"]]
+        entry["urlRef"] = ref
+    listed_n, per_day = 0, {}
+    for entry in listed_only:
+        if entry.get("id") is None:
+            per_day[entry["listedUtc"]] = per_day.get(entry["listedUtc"], 0) + 1
+            entry["id"] = f"listed-{entry['listedUtc']}-{per_day[entry['listedUtc']]}"
+            for row in entry["sources"]:
+                if row.get("urlRef"):
+                    listed_n += 1
+                    ref = f"ref-{run_date.isoformat()}-l{listed_n}"
+                    if url_by_hash.get(row["urlRef"]):
+                        loose_urls[ref] = url_by_hash[row["urlRef"]]
+                    row["urlRef"] = ref
     # items the AI lane holds back for the owner (sexual-abuse or intimate-image stories): counted, with their reason
     # and outlet, never their words; the fresh window applies as for unclustered items
     owner_review = [entry for entry, when, _ in held if when is not None and fresh_from <= when < fresh_to]
+    owner_review.extend(person_held)
     owner_review.sort(key=lambda e: (e["date"] or "", e["sourceId"]), reverse=True)
     held_urls = {entry["urlRef"]: url for entry, when, url in held if url and entry.get("urlRef")
                  and when is not None and fresh_from <= when < fresh_to}
+    held_urls.update(person_urls)
     if owner_review:
         by_reason = {}
         for entry in owner_review:
             by_reason[entry["reason"]] = by_reason.get(entry["reason"], 0) + 1
-        warnings.append(f"{len(owner_review)} AI-lane item(s) held back for the owner's review, words withheld: "
+        warnings.append(f"{len(owner_review)} item(s) held back for the owner's review, words withheld: "
                         + "; ".join(f"{reason} ({n})" for reason, n in sorted(by_reason.items()))
                         + ". See ownerReview in the radar file; the links are in the gitignored withheld-links cache")
 
@@ -321,6 +366,33 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=history_dir, run_names=run_names,
         incidents=candidates, lookback_days=lookback_days, max_age_days=max_age_days)
     doc["general"] = general_block
+    # security items the news lane routes to the security lanes ("X Urges Immediate Upgrade") that those lanes carry
+    # nowhere: listed as unclustered, so a routed item never disappears from every lane
+    # an item the security lanes hold for the owner (a person speaking, a sensitive story) is carried too: never
+    # listed or held a second time through the routed path
+    carried_urls = {m.url for m in mentions} | {url for _entry, _when, url in held if url}
+    routed, routed_held = cluster.routed_entries(general_private.pop("routed", ()), carried_urls, fresh_from, fresh_to,
+                                                 run_names.get("peopleCrypto"), run_names.get("known", frozenset()))
+    if routed:
+        doc["unclustered"].extend(e for e, _ in routed)
+        doc["counts"]["unclustered"] = len(doc["unclustered"])
+        general_links = dict(general_links, **{e["urlRef"]: url for e, url in routed if e.get("urlRef")})
+    if routed_held:
+        # a routed item with a name the radar cannot place: held for the owner, counted, words and link withheld
+        doc["ownerReview"].extend(e for e, _ in routed_held)
+        doc["ownerReview"].sort(key=lambda e: (e["date"] or "", e["sourceId"]), reverse=True)
+        doc["counts"]["ownerReview"] = len(doc["ownerReview"])
+        general_links = dict(general_links, **{e["urlRef"]: url for e, url in routed_held if e.get("urlRef")})
+        doc["warnings"].append(f"{len(routed_held)} item(s) routed from the news lane held back for the owner's review "
+                               "(a name the radar cannot place), words withheld")
+    # repair round 4: a held row's ids are plain counters per run and date, in the order of the rows (date, outlet), never
+    # a hash of text that holds the name ("held-<date>-<n>", "ref-<run date>-<n>"); the withheld-links cache maps each
+    # reference to its link for the owner
+    links_by_ref = dict(general_links)
+    links_by_ref.update(held_urls)
+    links_by_ref.update({m.url_ref: m.url for m in mentions if m.url_ref})
+    held_refs = renumber_held_rows(doc["ownerReview"], run_date, links_by_ref)
+    held_urls = dict(held_urls, **held_refs)
     json_path = md_path = None
     if write:
         os.makedirs(out_dir, exist_ok=True)
@@ -330,6 +402,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         _atomic_write(md_path, render_markdown(doc))
         withheld = {m.url_ref: m.url for m in mentions if m.url_ref}
         withheld.update(held_urls)
+        withheld.update(loose_urls)
         withheld.update(general_links)
         if withheld and cache_dir:
             # the full links the brief withholds (they spell a person's name): kept in the gitignored cache only, for
@@ -346,6 +419,27 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             _atomic_write(os.path.join(private_dir, f"{run_date.isoformat()}.json"),
                           json.dumps(general_private, ensure_ascii=False, indent=2) + "\n")
     return doc, json_path, md_path
+
+
+def renumber_held_rows(rows, run_date, links_by_ref):
+    """Give held rows ids that carry no hash of their withheld text: incidentId "held-<incident date>-<n>" (one per
+    incident, counted per date in the rows' order) and urlRef "ref-<run date>-<n>". Returns {new ref: full link} for
+    the gitignored withheld-links cache. The rows are already ordered by date and outlet, fields with no name in them."""
+    new_ids, per_day, links = {}, {}, {}
+    for n, row in enumerate(rows, 1):
+        old = row.get("incidentId")
+        if old:
+            if old not in new_ids:
+                day = old.split("-held-")[0] if "-held-" in old else "undated"
+                per_day[day] = per_day.get(day, 0) + 1
+                new_ids[old] = f"held-{day}-{per_day[day]}"
+            row["incidentId"] = new_ids[old]
+        if row.get("urlRef"):
+            url = links_by_ref.get(row["urlRef"])
+            row["urlRef"] = f"ref-{run_date.isoformat()}-{n}"
+            if url:
+                links[row["urlRef"]] = url
+    return links
 
 
 def _atomic_write(path, text):

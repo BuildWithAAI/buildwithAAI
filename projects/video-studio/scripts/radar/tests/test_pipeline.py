@@ -206,8 +206,11 @@ class Cli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
-                code = radar.main(["collect", "--date", "2026-11-24", "--offline-fixtures", "--out-dir", out, "--quiet"])
+                # the cache goes to the temporary folder, never the repository's .cache (2026-11-29 verifier finding)
+                code = radar.main(["collect", "--date", "2026-11-24", "--offline-fixtures", "--out-dir", out, "--quiet",
+                                   "--cache-dir", os.path.join(out, "cache")])
             self.assertEqual(code, 0)
+            self.assertTrue(os.path.exists(os.path.join(out, "cache", "general-private", "2026-11-24.json")))
             self.assertTrue(os.path.exists(os.path.join(out, "2026-11-24.json")))
             self.assertTrue(os.path.exists(os.path.join(out, "2026-11-24.md")))
             self.assertRegex(stdout.getvalue(), r"#1 +\d")

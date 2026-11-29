@@ -202,6 +202,9 @@ def _crypto_relevance(item, source):
         return False, False, "no crypto context"
     if item.get("kind") == "postmortem" and (incident or item.get("subject")):
         return True, True, "post-mortem"
+    if incident and rule_story(title):
+        # a regulator or rule story that only cites a hack: a security topic, never an incident report
+        return True, False, "a regulator or rule story that cites a hack (not an incident report)"
     if incident:
         return True, True, f"incident term {incident.group(1)!r}"
     if topic or forced:
@@ -844,9 +847,13 @@ def institutional_cues(text):
 
 FOLLOW_UP_RE = re.compile(
     r"\b(recover\w*|freez\w*|frozen|forfeit\w*|seiz\w*|launder\w*|mixers?|bounty|post-?mortem|"
-    r"reimburs\w*|compensat\w*|refund\w*|indict\w*|charged|arrest\w*|stolen in|tied to|linked to|"
+    # "refundable $100 deposits" on a product page is not a refund to victims (2026-11-28 live audit, Ledger case)
+    r"reimburs\w*|compensat\w*|refund(?!able)\w*|indict\w*|charged|arrest\w*|stolen in|tied to|linked to|"
     r"(?:hack|theft|exploit|heist|breach)-linked|hack loot|loot|trac(?:e|es|ed|ing)|"
-    r"after (?:the|its|a) \w*\s?(?:hack|exploit|breach)|in the wake|"
+    # "Post-Hack Withdrawal Suspension Is Over", "after its October breach", "following the hack" (2026-11-28 audit)
+    r"post-?(?:hack|exploit|breach|theft|heist|attack|incident|drain)|"
+    r"(?:after|following) (?:the|its|a|an|their) (?:[\w$.,]+\s){0,2}?(?:hack|exploit|breach|theft|heist|attack)|"
+    r"in the wake|"
     r"(?:days|weeks|months) after|shut down|shuts down|to shut)\b",
     re.IGNORECASE,
 )
@@ -855,6 +862,95 @@ FOLLOW_UP_RE = re.compile(
 def follow_up(text):
     match = FOLLOW_UP_RE.search(text or "")
     return match.group(1).lower() if match else None
+
+
+# A headline that follows up an EARLIER attack and reports no attack of its own: "Binance Says Post-Hack Withdrawal
+# Suspension Is Over", "X completes withdrawal recovery four weeks after $6.3B hack". Such an item attaches to the
+# earlier incident or stays unclustered; it never founds a new incident dated the day it was published (2026-11-28
+# live audit: two follow-ups became a second, "confirmed" Binance incident). "Y exploited for $2M weeks after Z hack"
+# reports its own attack before the back-reference and is not one.
+_POST_INCIDENT_MOD = re.compile(r"\bpost-?(?:hack|exploit|breach|theft|heist|attack|incident|drain)\b", re.IGNORECASE)
+_BACK_REFERENCE = re.compile(
+    r"\b(?:(?:\w+\s+)?(?:days?|weeks?|months?|years?)\s+after|after|following|in the wake of|since)\s+"
+    r"(?:the|its|a|an|their|\w+['’]s)?\s*(?:[\w$.,\-]+\s+){0,3}?(?:hack|exploit|breach|theft|heist|attack|drain)s?\b",
+    re.IGNORECASE,
+)
+
+
+def post_incident(title):
+    """The words that make a headline a follow-up to an earlier attack it does not itself report, or None."""
+    title = title or ""
+    match = _POST_INCIDENT_MOD.search(title)
+    if match:
+        return match.group(0).lower()
+    for match in _BACK_REFERENCE.finditer(title):
+        if not _first_unnegated(INCIDENT_RE, title[: match.start()]):
+            return match.group(0).lower()
+    return None
+
+
+# A regulator, lawmaker or rule story that cites a hack ("UK Regulator Cites Binance Hack as It Plans Tougher DeFi
+# Rules"): the hack is its reason, not its news. It is a security topic, never an incident report (2026-11-28 audit).
+_RULE_ACTOR = (r"(?:regulators?|watchdogs?|supervisors?|lawmakers?|legislators?|senators?|congress(?:wo)?m[ae]n|"
+               r"congress|parliament|ministers?|ministry|treasury|central bank|government|policymakers?|"
+               r"(?-i:FCA|SEC|CFTC|ESMA|EBA|FSA|FSC|FATF|IOSCO|MAS|OCC|FinCEN|SFC|AMF|BaFin|FINMA|CNMV|CONSOB|ASIC))")
+_RULE_CITES = re.compile(
+    rf"\b{_RULE_ACTOR}\s+(?:\w+\s+){{0,2}}?(?:cites?|cited|citing|points? to|pointed to|pointing to|references?|"
+    r"referenced|invokes?|invoked|flags?|flagged|uses?|used)\b[^.;:]{0,60}?\b(?:hacks?|exploits?|breach(?:es)?|"
+    r"thefts?|heists?|attacks?)\b",
+    re.IGNORECASE,
+)
+_RULE_TOPIC = re.compile(
+    r"\b(?:rules?|rulebook|regulations?|regulatory|framework|bill|laws?|legislation|guidance|licen[cs]\w*|"
+    r"authori[sz]ation|crackdown|oversight|consultation|standards?|requirements?)\b",
+    re.IGNORECASE,
+)
+
+
+def rule_story(title):
+    """The words of a headline about a regulator or rule that only cites a hack, or None."""
+    match = _RULE_CITES.search(title or "")
+    if match and _RULE_TOPIC.search(title[match.end():] + " " + title[: match.start()]):
+        return match.group(0)
+    return None
+
+
+# A product article (a new device, app or edition from a company): it reports no attack and is never part of that
+# company's old incident ("Ledger Atom Pairs Android Apps With a Crypto Signer", 2026-11-28 live audit). Only read on an
+# item that has no incident term (cluster._mention).
+PRODUCT_RE = re.compile(
+    r"\b(?:launch(?:es|ed|ing)?|unveil(?:s|ed|ing)?|introduc(?:es|ed|ing)|debut(?:s|ed|ing)?|rolls? out|rolled out|"
+    r"pre-?orders?|founders? edition|pairs\s+(?:\w+\s+){0,3}?(?:apps?|devices?|phones?)\b|"
+    r"(?:new|latest|next-gen\w*)\s+(?:hardware |mobile )?(?:device|hardware wallet|app|signer|phone|card|edition|product)s?|"
+    r"lists\s+(?:the\s+)?(?:\w+\s+){0,3}?at\s+\$|priced at\s+\$|ships? (?:in|this|next))",
+    re.IGNORECASE,
+)
+
+
+def product_news(text):
+    match = PRODUCT_RE.search(text or "")
+    return match.group(0).lower() if match else None
+
+
+# "Bybit's $1.4 billion hack postmortem ...": the organisation whose OWN incident a headline is about. An article whose
+# headline is about another organisation's incident never joins an incident on a name in its excerpt, never donates a
+# figure and never raises a correction (2026-11-28 live audit: that CoinDesk article became a Binance loss).
+_OWNER_INCIDENT = re.compile(
+    r"(?<![\w.])([A-Z][\w.\-]*(?:\s[A-Z][\w.\-]*){0,2})['’]s\s+(?:[\w$.,\-]+\s+){0,3}?"
+    r"(?:hack|exploit|breach|heist|theft|drain|attack|compromise|incident|post-?mortem)s?\b"
+)
+
+
+def headline_owner(title):
+    """The name before "'s" whose incident a headline is about, or None (a place is never one: "South Korea's")."""
+    for match in _OWNER_INCIDENT.finditer(title or ""):
+        owner = match.group(1)
+        low = owner.lower()
+        if any(w in safety._PLACES or w in safety._DEMONYMS for w in low.split()) or low in (
+                "north korea", "dprk", "lazarus", "us", "u.s.", "uk", "eu"):
+            continue
+        return owner
+    return None
 
 
 # ---------------------------------------------------------------- reported losses
@@ -1413,8 +1509,10 @@ def extract_subject(title, exclude=()):
         subject = subject[: subject.rfind("-")]
     if subject and (subject.lower() in excluded or core_name(subject) in excluded):
         return None, None
-    if subject and _SUBJECT_PERSON_FIRST.match(subject):
-        return None, None  # "Investor Kiro", "Trader Mateo", "Whale Kirov": a person word opens it
+    if subject and _SUBJECT_PERSON_ANY.search(subject):
+        # "Investor Kiro", "Trader Mateo", "Whale Kirov", and a person word after an organisation's name
+        # ("Fixturex User Quorrin Vexley"): the subject is a person, so the headline has no subject to cluster on
+        return None, None
     return subject, method
 
 
@@ -1889,11 +1987,16 @@ def subject_known(subject, method=None):
 # The crypto lane names an incident after its headline's subject, and a victim's or a trader's name is a headline's
 # subject too ("Crypto Investor Kiro Loses $2 Million ...", "Trader Mateo Loses ...", "Kruw Wallet Drained ...").
 
-_SUBJECT_PERSON_FIRST = re.compile(
-    r"^(?:" + "|".join(sorted(set(safety._PERSON_ROLE_LIST) | {"user", "users", "holder", "holders", "investor",
-                                                               "trader", "retiree", "whale", "influencer", "victim"},
-                              key=len, reverse=True))
-    + r"|" + _PERSON_WORDS + r")s?\b", re.IGNORECASE)
+_SUBJECT_PERSON_ALT = (
+    r"(?:" + "|".join(sorted(set(safety._PERSON_ROLE_LIST) | {"user", "users", "holder", "holders", "investor",
+                                                             "trader", "retiree", "whale", "influencer", "victim",
+                                                             "customer"},
+                             key=len, reverse=True))
+    + r"|" + _PERSON_WORDS + r")s?")
+_SUBJECT_PERSON_FIRST = re.compile(r"^" + _SUBJECT_PERSON_ALT + r"\b", re.IGNORECASE)
+# the same words at any position: "<Org> User <First Last>" is a person described by where the account was, never
+# the name of an organisation. extract_subject refuses it, so the headline has no confident subject.
+_SUBJECT_PERSON_ANY = re.compile(r"(?<![A-Za-z0-9])" + _SUBJECT_PERSON_ALT + r"(?![A-Za-z0-9])", re.IGNORECASE)
 # what an item's own text says about a person: a person word or a personal pronoun
 _TEXT_PERSON_CUE = re.compile(
     r"\b(?:victims?|investors?|traders?|retirees?|pensioners?|whales?|holders?|influencers?|he|she|his|her|him|himself|"

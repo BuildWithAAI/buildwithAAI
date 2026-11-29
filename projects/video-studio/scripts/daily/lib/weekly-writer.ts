@@ -9,7 +9,7 @@ import type {ChannelConfig} from './channel.ts';
 import type {CorrectionCandidate} from './corrections.ts';
 import {figuresComparison, fundFlowOpportunity, outletCount} from './opportunities.ts';
 import {safeSource} from './persons.ts';
-import {incidentName, incidentTitle} from './radar.ts';
+import {incidentName, incidentTitle, sourceKey} from './radar.ts';
 import type {BriefFact, BriefFigure, BriefIncident, BriefSource, MustNotSay, Opportunity} from './types.ts';
 import {clip, shortDate, usdExact} from './util.ts';
 import {PLAN_MAX_WORDS, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, knownNames, weekNumbers, type Budget, type Coverage, type Rundown, type Slot, type WeekEntry, type WeekRange} from './weekly.ts';
@@ -24,7 +24,7 @@ export type OpsecTip = {id: string; topic: string; fix: string; detail: string};
 export type OneFix = {from: 'incident' | 'opsec-tip'; incidentId?: string; tipId?: string; topic: string; fix: string | null; detail: string | null; sourceIds: string[]; budget: Budget};
 export type RecordedCorrection = {id: string; slug: string; date: string; correct: string; wrong?: string; status: string};
 
-export type RundownRow = {slot: string; prefix: string; incidentId: string; kind: string; lane: string; type: string; category?: string; stage?: string; stageLabel?: string; title: string; status: string; weeklyScore: number; related: string[]; mergedIds: string[]; airedAs: string | null; includedByOwner: boolean; segments: string[]; sceneIds: string[]; budget: Budget; storedWords: number; capacityWords: number};
+export type RundownRow = {slot: string; prefix: string; incidentId: string; kind: string; lane: string; type: string; category?: string; stage?: string; stageLabel?: string; title: string; status: string; weeklyScore: number; inWeek: {date: string; sourceId: string; publisher: string; why: string} | null; stageBySource?: Array<{publisher: string; stage: string; stageLabel: string}>; related: string[]; mergedIds: string[]; airedAs: string | null; includedByOwner: boolean; segments: string[]; sceneIds: string[]; budget: Budget; storedWords: number; capacityWords: number};
 
 export type WeeklyBrief = {
 	version: 1;
@@ -56,14 +56,15 @@ export type WeeklyBrief = {
 	alternates: Array<{id: string; title: string; lane: string; status: string; weeklyScore: number}>;
 	developing: Array<{id: string; title: string; lane: string; why: string}>;
 	duplicates: Array<{id: string; of: string}>;
-	held: Array<{id: string; category: string; stage: string; reason: string; publishers: string[]}>;
+	/** Held crypto-news stories, counted only (never listed: they stay in the radar's private cache). */
+	held: {count: number; byReason: Record<string, number>; byCategory: Record<string, number>};
 	airedThisWeek: Array<{incidentId: string; slug: string}>;
 	radar: Array<{path: string; sha256: string; runDate: string; mode: string; generalBlock: boolean; sweep: boolean}>;
 	rules: string[];
 	notes: string[];
 };
 
-type Part = {sources: BriefSource[]; facts: BriefFact[]; incident: BriefIncident; losses: WeeklyBrief['reportedLosses']; figures: BriefFigure[]; mustNotSay: MustNotSay[]; opps: Opportunity[]};
+type Part = {sources: BriefSource[]; facts: BriefFact[]; incident: BriefIncident; losses: WeeklyBrief['reportedLosses']; figures: BriefFigure[]; mustNotSay: MustNotSay[]; opps: Opportunity[]; inWeekSourceId: string | null};
 
 /** One story's sources, facts, figures, rules and analyses, with every id prefixed by its slot. */
 const partOf = (e: WeekEntry, prefix: string, slot: string, slug: string): Part => {
@@ -83,10 +84,13 @@ const partOf = (e: WeekEntry, prefix: string, slot: string, slug: string): Part 
 	const rules = mustNotSayFor(inc, idx, developing).map((m) => ({rule: m.rule, text: `[${prefix}] ${m.text}`}));
 	const raw = inc.general ? [outletCount(inc, idx.idFor)] : [fundFlowOpportunity(inc, slug), figuresComparison(inc, idx.idFor, (id) => idx.byId.get(id)?.publisher ?? id)];
 	const opps = raw.map((r) => ({...r.opp, id: pid(r.opp.id), sourceIds: r.opp.sourceIds.map(pid), title: `[${prefix}] ${r.opp.title}`}));
-	return {sources, facts, incident, losses, figures, mustNotSay: rules, opps};
+	// the brief id of the item that puts the story in the week (it is one of the story's own sources)
+	const iw = e.inWeek ? inc.sources.find((s) => s.id === e.inWeek!.sourceId && sourceKey(s) === e.inWeek!.url) : undefined;
+	const iwId = iw ? idx.idFor(iw.id, iw.url) : undefined;
+	return {sources, facts, incident, losses, figures, mustNotSay: rules, opps, inWeekSourceId: iwId ? pid(iwId) : null};
 };
 
-const rowOf = (s: Slot, sceneIds: string[]): RundownRow => {
+const rowOf = (s: Slot, sceneIds: string[], inWeekSourceId: string | null): RundownRow => {
 	const inc = s.entry.inc;
 	return {
 		slot: s.slot,
@@ -99,6 +103,8 @@ const rowOf = (s: Slot, sceneIds: string[]): RundownRow => {
 		title: incidentTitle(inc),
 		status: inc.status !== 'confirmed' || s.entry.wentBack ? 'developing' : 'confirmed',
 		weeklyScore: s.entry.weeklyScore,
+		inWeek: s.entry.inWeek ? {date: s.entry.inWeek.date, sourceId: inWeekSourceId ?? s.entry.inWeek.sourceId, publisher: s.entry.inWeek.publisher, why: s.entry.inWeek.why} : null,
+		...(inc.general?.stageBySource.length ? {stageBySource: inc.general.stageBySource} : {}),
 		related: s.related.map((r) => r.id),
 		mergedIds: s.entry.mergedIds,
 		airedAs: s.entry.airedAs ?? null,
@@ -168,6 +174,7 @@ export const buildWeeklyBrief = (i: WeeklyInput): WeeklyBrief => {
 	const mustNotSay: MustNotSay[] = [];
 	for (const m of parts.flatMap((p) => p.mustNotSay)) if (!mustNotSay.some((x) => x.rule === m.rule && x.text === m.text)) mustNotSay.push(m);
 	const picked = new Set(parts.map((p) => p.incident.id));
+	const inWeekOf = (id: string): string | null => parts.find((p) => p.incident.id === id)?.inWeekSourceId ?? null;
 	return {
 		version: 1,
 		schema: WEEKLY_SCHEMA,
@@ -181,8 +188,8 @@ export const buildWeeklyBrief = (i: WeeklyInput): WeeklyBrief => {
 		status: 'confirmed',
 		format: 'weekly-roundup',
 		coverage: {...i.coverage, allowedThin: i.allowedThin},
-		rundown: r.slots.map((s, k) => rowOf(s, plan.stories[k])),
-		scamOfTheWeek: r.scam ? rowOf(r.scam, plan.scam) : null,
+		rundown: r.slots.map((s, k) => rowOf(s, plan.stories[k], inWeekOf(s.entry.id))),
+		scamOfTheWeek: r.scam ? rowOf(r.scam, plan.scam, inWeekOf(r.scam.entry.id)) : null,
 		oneFix: i.oneFix && r.fixed.oneFix ? {...i.oneFix, sourceIds: i.oneFix.incidentId && slotOf(i.oneFix.incidentId) ? parts.find((p) => p.incident.id === i.oneFix!.incidentId)!.sources.filter((s) => s.tier !== 'C').map((s) => s.id) : [], budget: r.fixed.oneFix} : null,
 		corrections: i.recorded,
 		correctionsToPin: i.toPin.filter((c) => !c.recorded).map((c) => ({key: c.key, slug: c.slug, severity: c.severity, change: c.change, command: c.command})),
@@ -281,6 +288,8 @@ const storyBlock = (b: WeeklyBrief, row: RundownRow, out: string[]): void => {
 	out.push(`### ${row.slot}: ${cell(row.title)}`, '');
 	out.push(`- **Status: ${row.status.toUpperCase()}.** Lane: ${row.lane === 'general' ? `crypto news (${cell(row.category ?? '')})` : cell(row.lane)}${row.stageLabel ? ` · stage: **${cell(row.stageLabel)}**` : ` · type: ${cell(row.type)}`} · scenes ${row.sceneIds.join(', ')} · budget ${budgetText(row.budget)}.`);
 	out.push(`- The stored text of this story is ${row.storedWords} words; the budget's maximum is what it can carry (${row.capacityWords} spoken words at most). If you cannot fill the minimum from the facts below, cut the story; never pad.`);
+	out.push(row.inWeek ? `- **Why it is this week's news:** ${cell(row.inWeek.why)}: \`${cell(row.inWeek.sourceId)}\` (${cell(row.inWeek.publisher)}, ${cell(row.inWeek.date)}).` : "- **Why it is this week's news:** no item about it was published this week (included by the owner).");
+	if (row.stageBySource && row.stageBySource.length > 1) out.push(`- Stage per outlet: ${row.stageBySource.map((x) => `${cell(x.publisher)}: ${cell(x.stageLabel)}`).join('; ')}.${row.stageLabel === 'sources disagree on the stage' ? ' The outlets disagree: tell the story at no single stage, say who reports what, and never the most final one.' : ''}`);
 	if (row.airedAs) out.push(`- It already ran as a Short this week (\`${cell(row.airedAs)}\`): a short recap, at the budget's minimum. A corrected claim is never repeated.`);
 	if (row.includedByOwner) out.push('- Included by the owner (--include).');
 	if (row.mergedIds.length) out.push(`- The radar also had it as ${row.mergedIds.map((x) => `\`${cell(x)}\``).join(', ')}: the same story.`);
@@ -365,7 +374,7 @@ export const renderWeeklyWriterMd = (b: WeeklyBrief, ch: ChannelConfig): string 
 	);
 	if (b.alternates.length) out.push('## Alternates', '', ...b.alternates.map((a) => `- \`${cell(a.id)}\` (${cell(a.lane)}, ${a.status}, weekly score ${a.weeklyScore}): ${cell(a.title)}`), '');
 	if (b.developing.length) out.push('## Developing (not picked)', '', ...b.developing.slice(0, 25).map((a) => `- \`${cell(a.id)}\` (${cell(a.lane)}): ${cell(a.title)}. ${cell(clip(a.why, 160))}`), '');
-	if (b.held.length) out.push('## Held for the owner (never offered)', '', `${b.held.length} crypto-news stories were held by the radar (${[...new Set(b.held.map((h) => h.reason))].join(', ')}). Their headlines and links are only in the gitignored cache on the machine that ran the radar.`, '');
+	if (b.held.count) out.push('## Held for the owner (never offered)', '', `${b.held.count} crypto-news stories were held by the radar (${Object.entries(b.held.byReason).map(([k, v]) => `${v} ${k}`).join(', ')}). Their headlines and links are only in the gitignored cache on the machine that ran the radar.`, '');
 	return out.join('\n');
 };
 

@@ -44,6 +44,7 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 	const general = isGeneralStory(inc);
 	if (inc.status !== 'confirmed') reasons.push(general ? 'developing: not confirmed by a primary document or by two outlets that do not credit each other' : 'developing: not confirmed by an unhedged tier-A source or two tier-B outlets');
 	if (!inc.shortReady.ready) for (const m of inc.shortReady.missing) if (m !== 'not confirmed') reasons.push(`radar short check: ${m}`);
+	if (inc.general?.stageDisputed && !inc.shortReady.missing.includes('sources disagree on the stage')) reasons.push('radar short check: sources disagree on the stage');
 	// the same story under another id, or its twin in another lane (a forfeiture action about a hack we covered)
 	const related = new Set([...(inc.general?.relatedIds ?? []), ...(inc.general?.relatedIncidentIds ?? [])]);
 	const covered = ctx.previous.find(
@@ -74,7 +75,8 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 		strongAnalysis: a.available,
 		chains: inc.chains,
 		lane: inc.lane ?? 'crypto',
-		...(inc.general ? {category: inc.general.category, stage: inc.general.stage} : {}),
+		// a story whose outlets disagree on the stage is listed at none of them
+		...(inc.general ? {category: inc.general.category, stage: inc.general.stageDisputed ? 'sources disagree' : inc.general.stage} : {}),
 	};
 };
 

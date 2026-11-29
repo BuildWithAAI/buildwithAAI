@@ -213,7 +213,7 @@ _ROLE_CUES = (
     r"whale|programmer|scammer|fraudster|administrator|governor|commissioner|chairperson|"
     r"secretary|mayor|agent|detective|inspector|officer|journalist|reporter|podcaster|rapper|"
     r"actor|singer|athlete|arrested|charged|indicted|sentenced|extradited|identified as|"
-    r"nicknamed|alias|aka"
+    r"nicknamed|alias|aka|kol|key opinion leader|content creator|personality|celebrity"
 )
 _ROLE_NAME = re.compile(
     rf"\b(?i:{_ROLE_CUES})\s+({_NAME_TOKEN}(?:\s+{_PARTICLE}{_NAME_TOKEN}){{1,2}})"
@@ -232,6 +232,12 @@ _SPEECH = re.compile(
     r"warned|warns|claimed|claims|denied|denies|admitted|admits|pleaded|testified)\b"
 )
 _ACCORDING = re.compile(rf"\baccording to\s+({_NAME_TOKEN}\s+{_NAME_TOKEN})\b")
+# a speaker named at the END of a headline, after a speech verb: "Samplechain Pauses Bridge, Says Mira Tollbridge"
+# (2026-11-29 verifier finding: a Title Case headline let the pair through)
+_SPEECH_AFTER = re.compile(
+    rf"[,:;—–-]\s*(?i:says|said|warns|warned|claims|claimed|tells|told|confirms|confirmed|according to)\s+"
+    rf"({_NAME_TOKEN}\s+{_NAME_TOKEN})(?=\s*[.!?\"'”’)]*\s*$)"
+)
 # "Feds Charge X Y Over ...", "Police Arrest X Y": a name pair right after a legal action verb is the person it is taken
 # against, even in a Title Case headline (no given-name list needed)
 _LEGAL_NAME = re.compile(
@@ -895,11 +901,38 @@ model series volume issue number item line figure table note article act rule sp
 # "Kiro, A Retiree, Loses ...", "Sora, Hacker Behind ..., Arrested", "Lena Weiss, a developer at Acme, ...": a name with
 # a person's role in apposition is a person's
 # (never "developer", "operator" or "contractor": "Dunamu, the operator of Upbit", "Offchain Labs, the developer of ...")
+# "pseudonymous" and "anonymous" make any role a person's ("Halvek, a pseudonymous developer, said ..."; repair round 2)
 _APPOSITION_ROLES = "|".join(sorted(set(_PERSON_ROLE_LIST) | set(
-    "programmer consultant freelancer entrepreneur billionaire".split()), key=len, reverse=True))
+    "programmer consultant freelancer entrepreneur billionaire pseudonymous anonymous".split()), key=len, reverse=True))
 _APPOSITION_ROLE = re.compile(
     rf"(?<![\w\[\]'’@.-])({_NAME_TOKEN}(?:\s+{_PARTICLE}{_NAME_TOKEN}){{0,2}}),\s+(?:(?:(?i:a|an|the)\s+)?"
     rf"(?:[\w-]+\s+){{0,2}}?(?i:{_APPOSITION_ROLES})\b|(?i:who)\b)")
+
+
+# "A pseudonymous developer, Halvek, said ...", "an anonymous builder named Halvek": a pseudonym's role before the name
+# (repair round 2). "developer" alone stays out: "AI developer Cline" is a product's maker
+_PSEUDONYMOUS_ROLE = re.compile(
+    r"\b(?i:pseudonymous|anonymous|pseudo-anonymous)\s+(?:[a-z-]+\s+){0,2}?"
+    r"(?i:developers?|devs?|builders?|coders?|contributors?|users?|persons?|individuals?|figures?|researchers?|"
+    r"engineers?|traders?|founders?)"
+    rf"(?:\s*,\s*|\s+(?i:named|called|known as|dubbed)\s+)[\"'“‘«]?({_NAME_OR_HANDLE})")
+
+
+def _replace_pseudonymous(text, known, found=None):
+    out, pos, count = [], 0, 0
+    for match in _PSEUDONYMOUS_ROLE.finditer(text):
+        name = match.group(1)
+        bare = _POSSESSIVE.sub("", name)
+        if _is_product([bare]) or _known_word(bare, known):
+            continue
+        if found is not None:
+            found.append((bare, True))
+        out.append(text[pos:match.start(1)])
+        out.append(PERSON)
+        pos = match.start(1) + len(bare)
+        count += 1
+    out.append(text[pos:])
+    return "".join(out), count
 
 
 def _replace_appositions(text, known, found=None):
@@ -1110,10 +1143,12 @@ def redact_people(text, known=None, found=None):
         total += n
     text, n = _replace_first_names(text, found=local)
     total += n
+    text, n = _replace_trailing_speaker(text, known, found=local)
+    total += n
     # one name after a person-only role word, a name before a legal action, a name with an age, a Title Case headline
     # that opens with a name and a person's verb
-    for replace in (_replace_role_persons, _replace_legal_after, _replace_aged, _replace_appositions, _replace_lead_name,
-                    _replace_by_handles):
+    for replace in (_replace_role_persons, _replace_legal_after, _replace_aged, _replace_pseudonymous,
+                    _replace_appositions, _replace_lead_name, _replace_by_handles):
         text, n = replace(text, known, found=local)
         total += n
     # "John Cline ... Cline said": the surname of a person named in this text is a person
@@ -1143,6 +1178,32 @@ def redact_people(text, known=None, found=None):
     if found is not None:
         found.extend(local + lone)
     return text, total
+
+
+# what a headline says after "Says" that is not a speaker: "Says Funds Unaffected", "Says Users Safe"
+_NOT_SPEAKER = frozenset("""funds fund users user assets deposits deposit customers customer withdrawals balances balance
+wallets wallet systems system operations services service reserves reserve investors holders clients client accounts
+account data network networks chain protocol platform exchange bridge team teams staff company firm report reports probe
+safe secure intact fine okay ok sound solvent unaffected untouched recovered frozen paused restored resumed normal stable
+none no all most some""".split())
+
+
+def _replace_trailing_speaker(text, known, found=None):
+    """A speaker named at the END of a headline, after a speech verb ("Samplechain Pauses Bridge, Says Mira
+    Tollbridge"): a pair of capitalised words that is neither a known organisation nor a status phrase ("Says Funds
+    Unaffected") is a person, even in a Title Case headline (2026-11-29 verifier finding)."""
+    match = _SPEECH_AFTER.search(text or "")
+    if not match:
+        return text, 0
+    tokens = match.group(1).split()
+    plains = [fold(_plain(t)) for t in tokens]
+    if (any(p in _NOT_SPEAKER for p in plains) or re.search(r"(?:ed|ing|ly)$", plains[-1])
+            or not all(_name_word(t, known, ai_ok=False) for t in tokens)
+            or any(_known_entity(t, known) for t in tokens)):
+        return text, 0
+    if found is not None:
+        found.append((match.group(1), True))
+    return text[:match.start(1)] + PERSON + text[match.end(1):], 1
 
 
 def _replace_first_names(text, found=None):
@@ -1340,6 +1401,32 @@ def url_names_person(url, names):
     return False
 
 
+def url_slug_leads_with_name(url, title, headline_names, org_words=frozenset()):
+    """A link whose slug starts with the person the item's own headline named: the headline had a name redacted at its
+    start ("[named person] says ..."), and the slug's first word is not a known organisation's word. Also a one-word
+    name of two letters (a nickname) that the headline redacted and the slug spells anywhere: url_names_person skips
+    names shorter than 3 letters (2026-11-28 live audit). Only the item's own headline counts, never the run's names,
+    so a link is not withheld for a name that some other item redacted."""
+    if not url or not headline_names:
+        return False
+    parts = urllib.parse.urlsplit(url)
+    segments = [s for s in fold(urllib.parse.unquote(parts.path)).split("/") if s]
+    words_all = [w for w in re.split(r"[^a-z0-9]+", " ".join(segments)) if w]
+    for name in headline_names:
+        pieces = [w for w in re.split(r"[^a-z0-9]+", fold(name)) if w]
+        if len(pieces) == 1 and len(pieces[0]) == 2 and pieces[0].isalpha() and pieces[0] in words_all:
+            return True
+    if not (title or "").lstrip().startswith(PERSON):
+        return False
+    # the article's own slug: the last path segment with letters in it (decrypt puts a number segment first)
+    slug = next((s for s in reversed(segments) if re.search(r"[a-z]{2,}", s)), "")
+    words = [w for w in re.split(r"[^a-z0-9]+", slug) if w and not w.isdigit()]
+    if not words:
+        return False
+    first = words[0]
+    return not (first in org_words or first in _ORG_WORDS or first in AI_NAMES or first in AI_PRODUCT_HEADS)
+
+
 def url_ref(url):
     """A stable key for a withheld link (the same article always gets the same key)."""
     return "u:" + hashlib.sha256((url or "").encode("utf-8")).hexdigest()[:16]
@@ -1423,6 +1510,41 @@ def sanitize(text, known=None, people=None, found=None):
     return text, {"names": names, "code": code, "instructions": instructions}
 
 
+# words that, next to a redacted name, describe WHICH private individual it is ("Prominent Solana trader and KOL
+# [named person]", "his wallet (Pump.fun label [named person])"): the redaction keeps the name out, the description
+# would still point to him (2026-11-29 verifier finding)
+_DESCRIPTOR = re.compile(
+    r"\b(?:prominent|well-known|popular|famous|notable|top|veteran|known)\s+(?:\w+\s+){0,2}(?:trader|investor|user|"
+    r"collector|holder|whale|influencer|streamer|creator|personality)s?\b|"
+    r"\b(?:KOLs?|key opinion leaders?|influencers?|streamers?|youtubers?|content creators?|celebrit(?:y|ies)|"
+    r"memecoin traders?|whales?|degens?)\b|\blabel(?:led|ed)?\s+(?:as\s+)?\[named person\]",
+    re.IGNORECASE,
+)
+_SENTENCE = re.compile(r".+?(?:[.!?…]+(?=\s|$)|$)\s*", re.S)
+
+
+def identifying_descriptor(text):
+    return bool(_DESCRIPTOR.search(text or ""))
+
+
+def drop_identifying_sentences(text):
+    """Every sentence that holds a redacted name together with a descriptor of who the person is (a role such as
+    "trader and KOL", or a wallet label) is dropped whole; the rest of the text is kept. Returns (text, dropped)."""
+    if not text or PERSON not in text:
+        return text, 0
+    kept, dropped = [], 0
+    for sentence in _SENTENCE.findall(text):
+        if PERSON in sentence and _DESCRIPTOR.search(sentence):
+            dropped += 1
+            continue
+        kept.append(sentence)
+    if not dropped:
+        return text, 0
+    out = re.sub(r"\s{2,}", " ", "".join(kept)).strip()
+    out = re.sub(r"^[\s·]+|[\s·]+$", "", out)
+    return out, dropped
+
+
 _PRICE = re.compile(
     r"\b(?:price|prices|priced|rall(?:y|ies|ied)|surg(?:e|es|ed|ing)|plung(?:e|es|ed|ing)|"
     r"soar(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|crash(?:es|ed|ing)?|pump(?:s|ed|ing)?(?!\.fun)|"
@@ -1437,6 +1559,23 @@ _PRICE = re.compile(
 
 def price_talk(text):
     return bool(_PRICE.search(text or ""))
+
+
+# A token's percentage move ("ATOS fell about 94% in an hour") and trading-volume wording ("more perps volume", "$500
+# million in daily trades"): price_talk misses both. Used ONLY to attach the "do not repeat price talk" / "leave that
+# out" notes (repair round 4); it drops and holds nothing.
+_MARKET_MOVE = re.compile(
+    r"\b(?:fell|falls?|dropped|drops?|plunged|plunges?|slid|slides?|sank|sinks?|tumbled|tumbles?|crashed|crashes|"
+    r"dumped|rose|rises?|jumped|jumps?|surged|surges?|soared|soars?|rallied|rallies|spiked|spikes?|gained|gains?)\s+"
+    r"(?:by\s+)?(?:about\s+|nearly\s+|almost\s+|roughly\s+|some\s+|more than\s+|over\s+|up to\s+)?\d+(?:\.\d+)?\s?%|"
+    r"\b(?:trading|perps?|spot|derivatives|futures|daily|24-hour|24h|dex)\s+volumes?\b|"
+    r"\bvolumes?\s+(?:on|of|in)\s+(?:perps?|futures|derivatives|spot)\b|"
+    r"\bin daily trades\b|\bdaily trading\b|\bmarket (?:cap|capitali[sz]ation)\b",
+    re.IGNORECASE)
+
+
+def market_move(text):
+    return bool(_MARKET_MOVE.search(text or ""))
 
 
 _LEGAL = re.compile(
@@ -1459,10 +1598,34 @@ _STRONG_HEDGE = re.compile(
 )
 
 
+# A headline that ends by crediting an unnamed report ("...Than US and EU: Report", "... - report"): the outlet relays a
+# report it did not check, so the item is hedged (2026-11-28 live audit). Matched at the end of the headline, which the
+# radar's hedge text follows with ". ".
+_REPORT_TAIL = re.compile(
+    r"(?:(?:\s*[:|]\s*|\s+[-–—]\s+|\s*\(\s*)reports?\s*\)?|,\s*(?:a\s+)?reports?\s+(?:says?|claims?|shows?))"
+    r"\s*(?:[.!?]+(?=\s|$)|$)", re.IGNORECASE)
+
+
 def strong_hedge(text):
     """The first strong hedge word in text (lower-case), or None."""
     match = _STRONG_HEDGE.search(text or "")
-    return match.group(1).lower() if match else None
+    if match:
+        return match.group(1).lower()
+    return "report" if _report_tail(text or "") else None
+
+
+_REPORT_WORD = re.compile(r"reports?\b", re.IGNORECASE)
+
+
+def _report_tail(text):
+    """_REPORT_TAIL tried only at the few start positions before each "report" (its separators are at most a dozen
+    characters long once leading whitespace is skipped): a search over a long run of whitespace was quadratic (repair
+    round 2)."""
+    for hit in _REPORT_WORD.finditer(text):
+        for start in range(max(0, hit.start() - 12), hit.start() + 1):
+            if _REPORT_TAIL.match(text, start):
+                return True
+    return False
 
 
 _STEPS = re.compile(r"(?im)^\s*(?:\d+[.)]\s|step\s*\d+|first,\s|then,\s|next,\s|finally,\s)")

@@ -13,7 +13,7 @@ after it, so the radar drafts research and never a script. Python 3 standard lib
 cd projects/video-studio
 python3 scripts/radar/radar.py collect --date 2026-11-24                     # live
 python3 scripts/radar/radar.py collect --date 2026-11-24 --offline-fixtures  # recorded fixtures
-python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # 362 tests, about 11 s
+python3 -m unittest discover -s scripts/radar/tests -t scripts/radar         # 495 tests, about 13 s
 ```
 
 | Output | Where |
@@ -429,21 +429,37 @@ the thing is.
 
 | Category | Stages (provisional first) | Notes |
 | --- | --- | --- |
-| `regulation` (rule or law change) | `proposed`, `advanced` (one step of several: a committee, one chamber, a signature still due), `passed`, `in-force`, `withdrawn` | A regulator's remark, a petition or a company asking for a rule is not a rule (`no-action`). |
-| `enforcement` (legal action) | `alleged`, `settled`, `decided` | Carries `outcome`: `pending`, `against`, `for`, `settled` or `unknown`. A settlement is never a finding; a dismissal or acquittal is `for`. |
-| `launch` (launch or upgrade) | `announced`, `postponed`, `live` | A token sale, airdrop, presale or listing is promotion and excluded. |
-| `company` (company event) | `reported`, `announced`, `completed` | `reported` (a deal known only from unnamed sources) never confirms. |
+| `regulation` (rule or law change) | `unstated`, `considered` (weighs, studies, explores, reviews, asks whether: nothing proposed yet), `proposed`, `advanced` (one step of several: a committee, one chamber, a signature still due), `passed`, `in-force`, `withdrawn` | A regulator's remark, a petition or a company asking for a rule is not a rule (`no-action`). A rule that "takes effect March 1" was issued (`passed`); `in-force` only without a later date. |
+| `enforcement` (legal action) | `alleged`, `settled`, `decided` | Carries `outcome`: `pending`, `against`, `for`, `settled` or `unknown`. A settlement is never a finding; a dismissal or acquittal is `for`; a court judgment is `decided`; a proposed settlement is `alleged`. "Settled" needs a legal object ("settled two insurance premiums" is a payment). |
+| `launch` (launch or upgrade) | `unstated`, `announced`, `postponed`, `cancelled`, `live` | A token sale, airdrop, presale or listing is promotion and excluded (a stock exchange, a central bank or a regulated institution launching a stablecoin is not). A date that is set or scheduled is `announced`, never `live`. `postponed` is never "cancelled" unless a source says so. |
+| `company` (company event) | `unstated`, `reported`, `announced`, `completed` | `reported` (a deal known only from unnamed sources) never confirms. |
 
 The stage is read from the headline's main clause, then the whole headline. An excerpt may only add a
 **provisional** stage, and a final stage in the headline is downgraded when the excerpt says the act is still
-pending (a vote, a signature, a court's approval). When the outlets of one story disagree, the story takes the
-least final stage, says so in `stageNote`, and cannot be confirmed.
+pending (a vote, a signature, a court's approval). Background never gives a stage (since the 2026-11-28 audit):
+"after delays", "the delayed upgrade", a sentence about the old rule ("Under existing rules ... could"), what a
+document's section says ("Section 5 calls for"), "the decision comes after ...", and a past "was delayed" are blanked
+before the stage is read; "May" the month is not "may"; a clause is never cut at "Dec." or "U.S.". When no source
+text states the stage, the stage is `unstated` ("stage not stated"; a legal action keeps `alleged`) and the story
+stays developing. When the outlets of one story disagree on the stage, the story takes the least final stated
+stage, its title says "sources disagree on the stage", `stageNote` and the note "Stage by source" list each outlet's
+stage, and it cannot be confirmed. `stageBySource` lists every outlet's stage with the quoted words it rests on (none
+when the outlet states no stage; withheld with the wording when the story may name a person).
 
 **What is excluded** (counted per reason in `general.counts.excluded`; none of it is exported): `source-rule`,
 `sponsored`, `opinion`, `roundup`, `explainer`, `off-topic`, `out-of-scope`, `retrospective`, `price` (price moves,
 flows, market reaction, forecasts, the markets sections), `holdings` (treasury buys, wallet moves), `financial-results`,
 `question` (a headline that asks), `no-action` (nobody did anything the lane has a stage for), `security-incident`,
-`promotion`, and `undated`. Prediction-market stories are out of scope (`PREDICTION_MARKETS_IN_SCOPE = False`).
+`promotion`, `security-item` (a precaution or a product paused, restored or patched after a security review, a
+security fix, an urgent upgrade, and anything in an outlet's `/security/` section: the security lanes read those),
+and `undated`. Since the 2026-11-28 audit: a coin name followed by Ledger, Chain, lending or a network word is a
+network, not a price story ("XRP Ledger Lending Clears Vote Threshold"); delisting and shutdowns are company events;
+a legal settlement, lawsuit or court is never financial results; "adds ... trading" is a launch, not a purchase (a
+firm buying another firm's shares stays `holdings`); a strong crypto word in the headline overrides an off-topic
+section tag; a headline whose explainer tail is a sentence of its own (". Here's what to know") is read without the
+tail (a colon still marks an explainer); a markets-section item passes only when every price rule passes it and it
+is a firm's own business event (winding down, delisting, a lending vote). Market sizes ("$800 million in
+stablecoins") are not figures. Prediction-market stories are out of scope (`PREDICTION_MARKETS_IN_SCOPE = False`).
 Section and tag patterns live in each source's `general` block in `sources.json` (`priceUrlPatterns`, `priceTags`,
 `sponsoredTags`, `opinionUrlPatterns`, `opinionTags`, `roundupUrlPatterns`, `explainerUrlPatterns`, `explainerTags`,
 `offTopicTags`, `legalTags`, `sectionCategory`); an unknown key there is a configuration error.
@@ -467,21 +483,33 @@ is not a known organisation), `person-subject` (the story is about someone the r
 The owner reads the held headlines and links in the gitignored `.cache/radar/general-private/<date>.json`.
 
 **One story from several outlets.** Two reports merge when they cite the same document or measure, or share an
-organisation that is not an authority plus two topic words (or two organisations plus one, or the same dollar
-figure). Reports that share only an authority or a country need two topic words and a distinctive token (a number
-or an organisation), and every pair in such a group must match. A country alone never merges two reports. Reports
-the radar would not merge but that share an authority or organisation are cross-referenced in `relatedIds` with a
-note ("possibly the same act").
+organisation that is not an authority plus two topic words (or two organisations plus one, the same dollar
+figure, the same calendar day, or one headline word and five shared words across headline and excerpt), or one
+names an organisation in its headline that the other names in its excerpt, plus two topic words. Reports that
+share only an authority or a country need two topic words and a distinctive token (a number or an organisation).
+Since the 2026-11-28 audit one act of one jurisdiction also merges (`same_act`): the same category (never a legal
+action: two cases of one regulator stay two), the same country or authority, no two different named organisations or
+named measures, and three shared headline stems, or two plus four across headline and excerpt. Topic words use the
+lane's own stemmer (`_gstem`: possessives, hyphen variants and verb forms folded; the security lanes keep theirs).
+Every pair in a group without a named organisation must match; a pass after clustering joins two groups whose union
+still meets that rule. A country alone never merges two reports. Merging never adds a vote: outlets that credit one
+another stay one group. Reports the radar would not merge but that share an authority or organisation are
+cross-referenced in `relatedIds` with a note ("possibly the same act"). A business story's actors are the names
+that act: a fund's asset ("Spot Chainlink Fund") or a venue after a preposition ("on Nasdaq") is not joined to them
+with "and".
 
 **Status.** `confirmed` needs a primary document, or two groups of tier-A/B outlets that do not credit each other,
-do not hedge and name the same party; no stage disagreement; a stage other than `reported`; and, for a company or
-enforcement story, one outlet that cites the acting side's own statement, a filing or a court record. A rumour
+do not hedge and name the same party; at least two of those groups state the stage; no stage disagreement; a stage
+other than `reported` or `unstated`; and, for a company or enforcement story, one outlet that cites the acting side's
+own statement, a filing or a court record. A launch or company story is "announced by the company" only when an
+outlet cites the company; otherwise its reason says "reported by N outlets". A rumour
 ("sources say", "reportedly", "in talks", a headline ending ": FT") never votes, and an outlet that credits another
 outlet joins that outlet's group. Tier C never votes. Everything else that is not held is `developing`, with the
 reason in `statusReason`.
 
-**Score** (0 to 100, reasons on every factor): importance 30 (category and stage, weighted by who acts), outlets 25
-(independent groups, tier A 1.0, tier B 0.6), recency 20, reach 15 (who the sources say it touches), novelty 10
+**Score** (0 to 100, reasons on every factor): importance 30 (category and stage, weighted by who acts: a place counts as an acting state only in a legal story, never "Russia's VTB"), outlets 25
+(independent groups, tier A 1.0, tier B 0.6), recency 20, reach 15 (who the sources say it touches; a staking
+"deposit" touches no user), novelty 10
 (against the last 14 days of radar files). Money never changes the score: a figure is listed in `figures[]` with
 its role (fine, settlement, raise ...), its `qualifier` (how firm: sought, proposed, agreed, ordered), its `bound`
 (how exact: up to, at least, more than, nearly, less than, about), the outlet and the quoted words. Nothing is a
@@ -500,6 +528,53 @@ Each source entry says whether it `votes` and how to cite it (`citeAs`).
 by the same fetcher under the same robots.txt and spacing rules. No regulator, court or company page is read yet,
 so the "primary document" route to `confirmed` is coded and tested but has no source: the hosts the owner would
 have to approve are listed, unfetched, in the build spec's proposal list.
+
+### Verifier fixes of 2026-11-29 (after the live audit of 2026-11-28)
+
+- **A person an incident database names joins the organisation's record of the same breach.** A tracker record whose
+  subject is a withheld person ("Name (@handle)", see rule 4) attaches, after the organisations' records are grouped, to
+  exactly ONE of them (never a bridge between two; when several fit it is held) when the dates are at most one day
+  apart and the person record's text names that organisation as the place of the key or account ("their <Org>
+  profile", "via <Org>"; a name in passing such as "swapped the funds on <Org>" never counts), with no chain, figure or
+  kind of attack against it. (Repair round 4 removed the join on chain, a figure within 1% and a shared kind of attack
+  with no textual link: it merged a private person's unrelated loss into an organisation's incident.) A joined
+  record ships its structured fields only (date, figure, method, chains; `textWithheld: "person-subject record"`,
+  title "<tracker>: record about an affected user (<date>)"): no description, qualifier, cited link or type vote. Any
+  sentence that holds a redacted name next to a descriptor of who the person is ("prominent trader", "KOL", a wallet
+  label) is dropped from every security item (repair round 1, 2026-11-29). The incident keeps the
+  organisation's name and lists the figure once per source. A person record that matches no organisation is
+  `personRisk: true` and goes to `ownerReview` (`held: "person-subject"`: outlet, tier, date and type only), never to
+  `top`, `alsoSeen`, `laneTop` or the crypto news lane's incident cross-references.
+- **Round-ups and recaps are never an incident's source**: an explicit round-up (a newsletter, "In today's
+  newsletter", a digest, "| Weekly recap", "round-up", a wrap, the news lane's round-up headlines) neither joins an
+  incident nor is carried over from an earlier radar file; it is listed in `unclustered` with `roundup: true`, the
+  reason "round-up ...", its headline and excerpt withheld (repair round 4). The loose "... and more" only keeps an item
+  from being the freshest or an independent source, as before the repair.
+- **Routed security items stay visible.** A news-lane item excluded as `security-item` ("X Urges Immediate Upgrade")
+  that no security mention carries is listed in `unclustered`, inside the fresh window, with `routed: true` and the
+  reason "routed from the news lane; not an incident report". It first gets the news lane's name reading: a redacted
+  name, or a name the radar cannot place (other than the headline's opening actor), sends it to `ownerReview`
+  (`held: "routed-name"`, words and link withheld) instead (repair round 1, 2026-11-29).
+- **Stages from numeric dates.** "take effect on 1 April" or "in 2027" is `passed`, not `in-force`; "sets mainnet
+  launch for 2027" and "schedules fork for 2027" are `announced` (the date guards and the schedule word now match
+  digits; before, a doubled escape in a raw string matched a literal backslash).
+- **A judgment is decided only when someone wins, obtains, secures, is awarded or enters one** (or "judgment against
+  / in favour of"); "files motion for summary judgment" and "seeks default judgment" stay `alleged`.
+- **Financial results stay out.** An earnings or revenue headline is dropped as `financial-results` even with a legal
+  word in it ("revenue jumps despite SEC charges"); only a results word that is the object of a settlement, payment,
+  fine or ruling, with no results verb ("to Pay $290 Million to Settle ... Revenue Lawsuit"), is a legal story.
+- **Two acts never merge on shared verbs.** `same_act` leaves act and stage verbs, modals and filler (approve,
+  propose, issue, plan, move, must, will, would, could, sets) out of both stem counts, and refuses when each headline
+  puts its own word before a shared act object ("licensing deadline" and "reporting deadline").
+- **Another company's story never joins through an excerpt.** The headline-org-in-the-other-excerpt rule applies only
+  when the two headlines do not name different organisations.
+- Titles and links: a business story whose voting headlines name no actor takes the organisation another member's
+  headline names (B3); an act that several countries' headlines share is titled "Several countries"; "UK Treasury"
+  and "HM Treasury" are the UK authority; a launch and a company story that share a calendar day, a topic word and an
+  organisation are cross-referenced (`relatedIds`); a link is not withheld for a word the item's own published
+  headline shows or for the item's own organisation; the "considered" stage label is "under consideration"; a
+  security follow-up filed under a markets section is excluded as `security-incident`, not `price`.
+- `radar.py collect --no-network` never opens a connection and reads the cache only (audits and replays).
 
 ## Fixtures and tests
 
@@ -543,6 +618,8 @@ have to approve are listed, unfetched, in the build spec's proposal list.
   excerpts on 2026-11-29: 91 hits, none of them a person (protocol and company names, headline words).
 - `tests/test_lane_snapshots.py` (6 tests) pins the two security lanes: the byte identity above, every security key
   with the real `sources.json`, all 11 incidents of the recorded day, and no general id in any security list.
+- `tests/test_verifier_fixes.py` holds one regression test per finding of the two verifiers of 2026-11-29 (every
+  name in it is made up; the news-lane cases quote real organisations' stored headlines only).
 - `tests/test_general_lane.py` (94 tests) covers the lane rule by rule: configuration, each exclusion, the misses of
   the first live run, category and stage, rumours, names, parties, clustering, status, figures and facts, the
   score, the offline run, the invented multi-outlet run, and history and corrections.
@@ -596,3 +673,46 @@ have to approve are listed, unfetched, in the build spec's proposal list.
     carries no `relatedIncidentIds`.
   - *Weak rows.* A protocol pausing a feature or a headline with no named actor can still be a candidate, low in
     the ranking; the Short bar keeps them out of a Short, not out of the list.
+
+### Repair round 4 (2026-11-29): remove or narrow
+
+- **Loss figures in the daily brief** (`scripts/daily/lib/util.ts` `figureGroups`): two quotes are one figure only when
+  the more precise one, rounded to the less precise quote's own stated unit (every digit written counts: "$10 million"
+  is good to $1M, "$10.39 million" to $10k, a comma-grouped whole dollar amount is exact), equals it, and the two differ
+  by at most 0.5%. Exact values are grouped first; a rounded quote joins a group only when it matches exactly one. The
+  brief, its notes, the figures comparison and the weekly take their count from this one function; "agree" and "within
+  rounding" appear only when there is one group.
+- **Person records** join an organisation only by naming it as the place of the key or account (above).
+- **Delay wording is a stage.** A delayed, postponed, deferred, pushed-back, put-off, tabled or stalled vote reads
+  `considered` since repair round 5 (round 4 made it `proposed`; it read `unstated`; "stalls" read `withdrawn`), so it disputes a "passes" report: the story takes the
+  least final stage and says "sources disagree on the stage". In a legal action an appeal, a stay, an adjourned or
+  delayed hearing, and a ruling on a motion or request ("denies summary judgment", "rejects bid to dismiss") stay
+  `alleged`.
+- **The unclustered list gets the incident path's person test** (`cluster.loose_person_subject`): an item whose headline
+  subject may be a person (for example a listed report "<Name> Loses $40,000 To ...") goes to `ownerReview`
+  (`held: "person-subject"`), words withheld, its link only as a reference key.
+- **Held ids carry no hash of the name**: a held incident is `held-<date>-<n>`, a held news story
+  `g-<date>-held-<n>`, a held row's link key `ref-<run date>-<n>` (counted in the order of fields with no name in them);
+  the withheld-links cache maps each key to its link. The public `urlRef` of a withheld link in a source or an
+  unclustered entry is still `u:` + a hash of the link: it is the cross-run identity of that article.
+- **Price-talk notes**: a token's percentage move or trading-volume wording (`safety.market_move`) adds the incident's
+  "do not repeat price talk" note, an unclustered entry's `note`, and the news lane's "leave that out" note for any
+  outlet. It drops and holds nothing.
+- **Score reason**: a novelty reason never calls a first-seen date the incident's date. **Header**: a run that made no
+  HTTP request says "(replay, no network)".
+
+### Repair round 5 (2026-11-29): removed or narrowed
+
+- **Person records join only through the person's own account**: `cluster._names_platform` accepts only
+  "his/her/their <Org>('s) <platform noun>". The via/through/using form, the "<noun> on/at/with <Org>" form and the
+  determiners the/its/a/an are gone: they matched an organisation named only as the place where funds were moved.
+- **Unclustered items carry no words**: outlet, tier, lane, date, reason and `urlRef` (`ref-<run date>-u<n>`, mapped to
+  the link in the gitignored withheld-links cache), with `wordsWithheld: true`. No title, excerpt, full link or price
+  note (a victim's name later in a headline went out word for word). Round-ups keep `roundup: true` and their reason.
+  Items routed from the news lane (`routed: true`) are unchanged.
+- **Listed leads whose subject the radar does not know** (`subjectKnown` false or `personRisk`) carry id
+  `listed-<listed date>-<n>`, type, lane, dates, outlets and reason, each source link as `ref-<run date>-l<n>`; no
+  title, protocol, database reference or link. A known subject's lead keeps its earlier shape.
+- **The radar's figures note has no count** ("Sources state different figures."): the daily brief gives the one count
+  (`radarNotes`, its rounding rule).
+- **A withheld link** says "it names a person" only when that is its reason.
