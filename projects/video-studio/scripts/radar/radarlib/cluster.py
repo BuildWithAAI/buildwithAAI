@@ -1564,6 +1564,29 @@ def refs_equal(a, b):
     return a == b
 
 
+def date_only_ref(ref):
+    """A news ref whose time part is midnight ("<outlet>@<date>T00:00:00Z"): a feed that gives a date only, so every
+    item of that outlet and day has the same ref."""
+    return isinstance(ref, str) and bool(NEWS_REF_RE.match(ref)) and ref.endswith("T00:00:00Z")
+
+
+def duplicate_refs(refs):
+    """The refs that occur more than once in refs (one outlet's two items of the same second, two rows of one file)."""
+    seen, dup = set(), set()
+    for ref in refs:
+        if not ref:
+            continue
+        (dup if ref in seen else seen).add(ref)
+    return dup
+
+
+def ref_ambiguous(ref, ambiguous=()):
+    """Repair round 3 (blocking): a ref that may stand for two different articles is never used to match an incident
+    or a story across days, to carry a source or to compare a figure: a midnight news ref (date_only_ref), or a ref in
+    `ambiguous` (it occurs on more than one source item of today's run or more than one row of a history file)."""
+    return bool(ref) and (ref in ambiguous or date_only_ref(ref))
+
+
 def ref_in(ref, refs):
     """Is ref equal (refs_equal, identity) to one of refs?"""
     return bool(ref) and not _ref_na(ref) and ref in refs

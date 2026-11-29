@@ -36,7 +36,7 @@ describe('Title Case role words before a private person\'s name', () => {
 			'Security Researcher Sora Reports Agent Hijack',
 			'Student Hacker Kiro Arrested For AI Phishing Kit',
 			'Hacker ‘Sora’ Sold Access Stolen With AI Phishing Kit',
-			'Investor Kiro’s Wallet Drained After Fake Airdrop',
+			'Investor Brivo’s Wallet Drained After Fake Airdrop',
 			'VICTIM KIRO LOSES $40,000 TO VOICE CLONE SCAM',
 		]) {
 			assert.equal(isSafeQuote(headline, 'Example Wire', products), false, headline);

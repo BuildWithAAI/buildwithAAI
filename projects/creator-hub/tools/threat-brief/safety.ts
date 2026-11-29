@@ -68,7 +68,7 @@ export type NameAllow = {
 	/**
 	 * The names from the allowlist file and the show (makeAllow), as tokens and phrases. Only these may hide a role word
 	 * and the word after it, or a name before a legal verb: a name added for one day (extendAllow: an incident's
-	 * subject, its "also reported as" names) is the radar's reading of a headline and may itself be "Investor Kiro".
+	 * subject, its "also reported as" names) is the radar's reading of a headline and may itself be "Investor Brivo".
 	 */
 	trustedTokens: ReadonlySet<string>;
 	trustedPhrases: readonly string[];
@@ -676,7 +676,7 @@ export const scanNames = (original: string, ctx: ScanContext): Finding[] => {
 	// the person checks read the text with allowed multi-word names blanked
 	const blank = blankPhrases(original, ctx.allow);
 	// the role, apposition and legal-verb checks blank only trusted names (the allowlist file, the show, publishers): a
-	// name added for the day ("Investor Kiro", an incident's subject read from a headline) never hides a role and a name
+	// name added for the day ("Investor Brivo", an incident's subject read from a headline) never hides a role and a name
 	const strict = ctx.allow ? blankPhrases(original, {phrases: ctx.allow.trustedPhrases}) : original;
 	for (const m of text.matchAll(PLACEHOLDER_NAME)) add('placeholder', 'error', "the radar's redaction placeholder: a person was named in the source. Leave this text out", m[0]);
 	for (const m of text.matchAll(HANDLE)) {
@@ -922,8 +922,8 @@ export const personTokens = (text: string, allow?: NameAllow): Set<string> => {
 };
 
 /**
- * A subject the radar read from a headline that looks like a person: a role word and the word after it ("Trader Kruw",
- * "Investor Kiro", "Memecoin Whale Kruw"), a given name and another word, or any other person check. Such a name is
+ * A subject the radar read from a headline that looks like a person: a role word and the word after it ("Trader Vosk",
+ * "Investor Brivo", "Memecoin Whale Vosk"), a given name and another word, or any other person check. Such a name is
  * never added to the day's allow set, and the brief names its incident by type instead.
  */
 export const looksPersonal = (name: string, allow?: NameAllow): boolean => {
@@ -942,7 +942,7 @@ export const looksPersonal = (name: string, allow?: NameAllow): boolean => {
 };
 
 /**
- * The words of a subject that may be a person ("Trader Kruw" -> Kruw, "Investor Kiro" -> Kiro): role words, common words
+ * The words of a subject that may be a person ("Trader Vosk" -> Vosk, "Investor Brivo" -> Kiro): role words, common words
  * and organisation words are left out.
  */
 export const subjectWords = (name: string): string[] =>

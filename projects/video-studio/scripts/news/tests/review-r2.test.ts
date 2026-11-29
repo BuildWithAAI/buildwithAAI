@@ -21,7 +21,7 @@ const r5 = (edit: Edit, ai = true): string[] => {
 	const sb = load('storyboard.json');
 	const brief = load('brief.json');
 	// the daily brief's incident marks the lane (scripts/daily brief.json incident.lane)
-	if (ai) brief.incident = {id: '2026-11-23-fixtureswap', lane: 'ai', type: 'prompt-injection'};
+	if (ai) brief.incident = {id: '2026-11-23-w20261123-1', lane: 'ai', type: 'prompt-injection'};
 	edit(sb, brief);
 	return runRules({storyboard: sb, brief, corrections: null, allowlist: ALLOW, slug: sb.slug})
 		.findings.filter((f) => f.severity === 'error' && f.rule === 'R5')

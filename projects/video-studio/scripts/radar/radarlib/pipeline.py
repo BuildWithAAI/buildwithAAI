@@ -166,6 +166,10 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
                                               max_age_days=max_age_days, held=held, run=run_names,
                                               seen_refs=hist["seenRefs"])
     clusters, unclustered = cluster.cluster_mentions(mentions)
+    # a ref on two source items of today's run (one outlet, two items of the same second) is ambiguous: never used to
+    # match, carry or correct across days (repair round 3); so is one on two rows of a history file (load_history)
+    ambiguous = set(hist.get("ambiguousRefs") or ()) | cluster.duplicate_refs(cluster.article_ref(m) for m in mentions)
+    hist["ambiguousRefs"] = ambiguous
     # sources that never confirm an incident alone (a single researcher's blog): one outlet's vote
     no_solo = frozenset(sid for sid, s in sources_by_id.items() if s.get("confirmsAlone") is False)
 
@@ -191,19 +195,23 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     corrections = []
     listed_only = []
     person_listed = []   # listed leads about a person (person risk or a person's tracker record): never public (spec 2.2)
+    tied_subjects = set()   # (lane, canonical subject, date) of rows omitted for a D1 tie (repair round 7)
     for index, (incident, members) in enumerate(built):
         latest = cluster.freshest(members)
         if latest is None:
             # only an incident database lists it so far: a lead, never a candidate (the listing date is not coverage)
             listed_at = max((m.listed_at or m.fresh) for m in members)
             if fresh_from <= listed_at < fresh_to:
-                incident.update(vet.vet_incident(incident, members))
+                incident.update(vet.vet_incident(incident))
                 incident["id"] = public_incident_id(incident, None, f"l{index}")
                 entry = cluster.listed_entry(incident, members)
                 entry.update({k: incident[k] for k in ("subjectVetted", "subjectCanonical", "subjectBasis")})
+                why = vet.person_row(incident, members) or publish.stored_person_row(entry)
+                if why:
+                    # a row about a person (P4): the public copy omits it; the full file says so for every reader
+                    entry["publicOmit"] = why
+                    person_listed.append((entry, why))
                 listed_only.append(entry)
-                if incident.get("personRisk") or any(vet.person_row_member(m) for m in members):
-                    person_listed.append((entry, "personRisk" if incident.get("personRisk") else "personRecord"))
             continue
         if not (fresh_from <= latest < fresh_to):
             continue
@@ -215,20 +223,37 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             # carried entries are redacted with today's names (a crypto incident with the crypto items' names only)
             people = run_names.get("peopleCrypto" if incident.get("lane", "crypto") == "crypto" else "people")
             carried = [] if retracted else history_mod.carried_sources(previous, incident, no_solo, people=people,
-                                                                       known=run_names.get("known", frozenset()))
+                                                                       known=run_names.get("known", frozenset()),
+                                                                       ambiguous=ambiguous)
             incident = cluster.build_incident(members, run_date, carried=carried, previous_id=previous.get("id"),
                                               no_solo=no_solo)
             built[index] = (incident, members)
         # vetting (spec section 3): the canonical name, if any, is the only one an id or the public copy may carry
-        incident.update(vet.vet_incident(incident, members))
+        incident.update(vet.vet_incident(incident))
+        why = vet.person_row(incident, members) or publish.stored_person_row(incident)
+        if not why and previous and previous.get("publicOmit") in publish.OMITTED_KEYS:
+            # a carried omission (repair round 7): the earlier row this one continues was about a person, so today's
+            # row is too, even when today's items alone carry no person signal
+            why = previous["publicOmit"]
+        if why:
+            incident["publicOmit"] = why    # a row about a person (P4): omitted from the public copy, counted
+            if incident.get("subjectVetted") and (publish._stored_tied(incident, None) or vet.tied_person_signal(
+                    [t for m in members for t in vet.member_texts(m)], incident.get("protocol"))):
+                tied_subjects.add(publish.tie_key(incident))
+        sharers = [] if previous else history_mod.ambiguous_sharers(incident, hist)
+        same = history_mod.possibly_same(incident, sharers)
+        if same:
+            incident["possiblySameAs"] = same   # D5: for a person to check; local full file only, never a match
         incident["id"] = public_incident_id(incident, previous.get("id") if previous else None, index)
         type_counts = {}
         for other, kind in type_counts_all:
             if other != index:
                 type_counts[kind] = type_counts.get(kind, 0) + 1
-        incident["score"] = score_mod.score(incident, members, run_date, window_start, previous, type_counts)
+        incident["score"] = score_mod.score(incident, members, run_date, window_start, previous, type_counts,
+                                            history_omits=bool(hist.get("omittedPersonRows")),
+                                            possibly_seen=bool(sharers))
         incident["shortReady"] = score_mod.sourcing_bar(incident, incident["score"])
-        changes = history_mod.corrections(incident, previous)
+        changes = history_mod.corrections(incident, previous, ambiguous)
         if changes:
             incident["notes"].append("Changed since the " + previous["radarDate"] + " radar: " + "; ".join(changes) + ".")
             # the incident's id is read after ids are made unique below (a renamed duplicate gets "-2")
@@ -239,6 +264,10 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
             if problems:
                 incident["notes"].append(f"Generated {name} flagged: {', '.join(problems)}.")
         candidates.append(incident)
+
+    # a row omitted for a person signal tied to its allowlisted subject takes that day's other rows of its lane with
+    # the same canonical subject with it (repair round 7: two items about one event that did not cluster)
+    publish.omit_tied_siblings(candidates, tied_subjects)
 
     def max_loss(inc):
         return max([e["amountUsd"] for e in inc["reportedLosses"]] or [0])
@@ -265,8 +294,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
     corrections = [c for c in corrections if c["incidentId"] not in held_ids]
     # withheld incidents and listed leads get neutral ids, numbered per run in rank order (spec 2.5); then the ids are
     # made unique again (a carried id may meet another)
-    number_withheld(candidates, (), run_date, omitted=lambda inc: bool(inc.get("personRisk")) or any(
-        vet.person_row_member(m) for m in members_of.get(id(inc), ())))
+    number_withheld(candidates, (), run_date, omitted=lambda inc: bool(inc.get("personRisk") or inc.get("publicOmit")))
     seen_ids = {}
     for inc in sorted(candidates, key=lambda i: (i["dateUtc"] or i["firstSeenUtc"], i["title"])):
         base = inc["id"]
@@ -336,9 +364,16 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
 
     seen_keys = sorted({m.key for m in mentions if m.kind == "structured" and m.event_date
                         and (run_date - m.event_date).days <= lookback_days})
-    # the same records by their name-free refs (a person's record is left out: spec 2.3)
+    # the same records by their name-free refs (a person's record is left out: spec 2.3), and every ref of a row about
+    # a person whose subject may be the person (vet.subject_may_be_person: not allowlisted, or a signal tied to it, D1; P4: any incident built today, fresh or not, that a
+    # person signal marks; its subject may be the person). An organisation's row keeps its own records' refs and loses
+    # only its person's records (person_row_member above), so an old organisation incident never looks new again.
+    person_refs = {cluster.article_ref(m) for inc, members in built
+                   if (vet.person_row(inc, members) or publish.stored_person_row(inc))
+                   and vet.subject_may_be_person(inc, members) for m in members}
     seen_refs = sorted({cluster.article_ref(m) for m in mentions if m.kind == "structured" and m.event_date
-                        and (run_date - m.event_date).days <= lookback_days and not vet.person_row_member(m)} - {None})
+                        and (run_date - m.event_date).days <= lookback_days and not vet.person_row_member(m)}
+                       - person_refs - {None})
     source_rows = []
     for source in config["sources"]:
         if not source.get("enabled", True) or (only and source["id"] not in only):
@@ -473,8 +508,7 @@ def run_collect(run_date, offline=False, out_dir=None, cache_dir=DEFAULT_CACHE, 
         if public_dir:
             # the public copy: a default-deny projection of the file just written (rows about a person omitted)
             omit = {e["id"]: why for e, why in person_listed}
-            omit.update({inc["id"]: "personRecord" for inc in candidates
-                         if any(vet.person_row_member(m) for m in members_of.get(id(inc), ()))})
+            omit.update({inc["id"]: inc["publicOmit"] for inc in candidates if inc.get("publicOmit")})
             publish.write_public(doc, public_dir, sources_cfg=config, omit_ids=omit, full_dir=out_dir)
     return doc, json_path, md_path
 

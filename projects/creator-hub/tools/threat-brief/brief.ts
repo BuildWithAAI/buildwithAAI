@@ -489,7 +489,7 @@ const dateOf = (incident: RadarIncident): BriefIncident['date'] => {
  */
 /**
  * An incident named by its type, never by its subject: an AI-lane subject read only from a headline's shape, a subject
- * the radar flags as possibly a person (personRisk), or one that looks like a person here ("Trader Kruw", "Investor
+ * the radar flags as possibly a person (personRisk), or one that looks like a person here ("Trader Vosk", "Investor
  * Kiro"), in any lane.
  */
 const byType = (incident: RadarIncident, allow: NameAllow): boolean =>
@@ -541,13 +541,19 @@ export const buildBrief = (radar: Radar, options: BuildOptions): BuildResult => 
 	const pool: RadarIncident[] = [];
 	for (const incident of [...radar.top, ...radar.alsoSeen]) {
 		if (pool.some((x) => x.id === incident.id)) continue;
+		// a row the radar's public copy omits as about a person is never a candidate (P4, repair round 4)
+		if (incident.publicOmit) {
+			// D1 (repair round 7): such a row may carry a vetted name in its id ("<date>-<subject>"): the note names neither
+			notes.push('a row the radar marks as about a person (its public copy omits it) was left out; its id and name are not shown');
+			continue;
+		}
 		if (incident.sources.every((s) => s.listed)) {
 			notes.push(`${incident.id}: only an incident database lists it (discovery only), so the brief leaves it out`);
 			continue;
 		}
 		pool.push(incident);
 	}
-	// a subject that may be a person (personRisk, "Trader Kruw") is never allowed, in any lane, nor is an "also reported
+	// a subject that may be a person (personRisk, "Trader Vosk") is never allowed, in any lane, nor is an "also reported
 	// as" name that looks like one; the publishers, chains and the brand are configuration and trusted
 	const known = pool.filter((i) => !byType(i, options.allow));
 	const alsoKnownAs = known
@@ -597,7 +603,13 @@ export const buildBrief = (radar: Radar, options: BuildOptions): BuildResult => 
 
 	const nameOf = (id: string): string => pool.flatMap((i) => i.sources).find((s) => s.id === id)?.publisher ?? radar.sourceNames[id] ?? id;
 	const corrections: string[] = [...(options.showCorrections ?? []).map((c) => c.replace(/\s+/g, ' ').trim()).filter(Boolean)];
+	// D1 (repair round 7): a correction about a row the radar omits as about a person names that row: left out too
+	const personRows = new Set([...radar.top, ...radar.alsoSeen].filter((i) => i.publicOmit).map((i) => i.id));
 	for (const c of radar.corrections) {
+		if (personRows.has(c.incidentId)) {
+			notes.push('a correction about a row the radar marks as about a person was left out; its id and name are not shown');
+			continue;
+		}
 		const parsed = c.changes.map((ch) => parseChange(ch, nameOf));
 		const unreadable = c.changes.filter((_, i) => parsed[i] === null);
 		if (unreadable.length > 0) notes.push(`${c.incidentId}: correction text not understood, left out: ${unreadable.join('; ')}`);

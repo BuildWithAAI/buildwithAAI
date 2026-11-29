@@ -24,6 +24,8 @@ import {incidentName, readRadarFile} from './radar.ts';
 import type {DailyBrief, Opportunity, PacketSummary, RadarFile, RadarIncident, StepResult} from './types.ts';
 import {DAILY_BRIEF_SCHEMAS} from './types.ts';
 import {useStudioRoot} from './public-brief.ts';
+import {gateInputChanges, gateInputsMessage, publicStoryboardProblems} from './check-public.ts';
+import {NOT_ON_ALLOWLIST} from '../../news/lib/names.ts';
 import {fileSize, isRecord, localTime, parseDateSlug, readJson, rel, scrubEnv, sha256, sha256File, writeAtomic, writeJson} from './util.ts';
 import {isRealAnalysis} from './writer.ts';
 
@@ -399,6 +401,18 @@ const buildLocked = async (
 		else if (gate && fresh && gate.verdict === 'fail')
 			say(step({id: 'news-gate', title: 'News gate', status: 'failed', blocking: true, note: `FAIL: ${gate.counts.errors} error(s). Fix each one (listed below) or switch to an alternate.`, command: [process.execPath, ...args], exitCode: r.status, durationMs: r.durationMs}));
 		else say(step({id: 'news-gate', title: 'News gate', status: 'failed', blocking: true, note: `It did not produce a report for this storyboard (exit ${r.status ?? 'none'}).`, command: [process.execPath, ...args], exitCode: r.status, durationMs: r.durationMs, outputTail: outputTail(r, 1500)}));
+	}
+	// 2b. the public check of the storyboard (repair round 4): the same check check-public runs before the commit (the
+	// news gate in public mode against brief.public.json). A name off the reviewed allowlist (a withheld subject, an
+	// organisation-shaped or handle-shaped name the full gate reads as an organisation) fails here, before the voice,
+	// so the owner never approves a video whose folder could not be committed.
+	{
+		const t0 = Date.now();
+		const problems = publicStoryboardProblems(root, ep.storyboard, rel(root, ep.storyboard));
+		// D2: the same warning as check-public --all when the gate's own code and data are not HEAD's (--staged refuses)
+		const inputs = gateInputsMessage(gateInputChanges(root, o.exec, env));
+		const warn = inputs ? ` WARNING: ${inputs}; check-public --staged will refuse to run.` : '';
+		say(step({id: 'public-gate', title: 'Public check (what is committed)', status: problems.length ? 'failed' : 'passed', blocking: problems.length > 0, note: (problems.length ? `FAIL: ${problems.length} problem(s): ${problems.slice(0, 6).join('; ')}. ${NOT_ON_ALLOWLIST}` : 'Passed: the storyboard can be committed as it is.') + warn, durationMs: Date.now() - t0}));
 	}
 	const gatesOk = steps.every((s) => !s.blocking) && pre.blockers.length === 0;
 

@@ -65,6 +65,14 @@ describe('approve', () => {
 			assert.equal(rec.versionHash, versionHash(sha256File(s.ep.storyboard) as string, sha256File(s.ep.render) as string));
 			assert.equal(rec.upload.automated, false);
 			assert.equal(rec.upload.youtubeVideoId, null);
+			// the public record names the exact bytes approved (verify6 minor), and carries no text field
+			const pub = JSON.parse(readFileSync(s.ep.approvalPublic, 'utf8')) as Record<string, unknown>;
+			assert.equal(pub.storyboardSha256, sha256File(s.ep.storyboard));
+			// no publish kit here, so the build wrote no episode.json: the approval says so (null), and check-public then
+			// refuses any staged episode.json
+			assert.equal(existsSync(s.ep.episodeJson), false);
+			assert.equal(pub.episodeSha256, null);
+			assert.deepEqual(Object.keys(pub).sort(), ['approvedAt', 'decision', 'developing', 'episodeSha256', 'postApproval', 'schema', 'slug', 'storyboardSha256', 'versionHash']);
 			assert.deepEqual(rec.postApproval.map((p) => [p.id, p.mode, p.status]), [['announcer', 'local-draft', 'written'], ['threat-brief', 'local-draft', 'written']]);
 			const dir = s.ep.postApproval;
 			for (const f of ['announcer/x.txt', 'announcer/telegram.txt', 'announcer/youtube-community.txt', 'threat-brief/threat-brief.html', 'threat-brief/threat-brief.md', 'threat-brief/threat-brief.txt']) assert.ok(existsSync(join(dir, f)), f);

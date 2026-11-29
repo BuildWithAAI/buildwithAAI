@@ -203,6 +203,8 @@ describe('weekly prepare and weekly check', () => {
 			const writer = readFileSync(join(root, 'content', 'zoora-security', r.slug!, 'WRITER.md'), 'utf8');
 			for (const part of ['> Thin week: 1 of 7', '## Rundown', '### lead:', 'R7.roundup-needs-fund-flow', '"format": "weekly-roundup"', '"stories": [', '"segment": "sources"', 'add a story or publish nothing']) assert.ok(writer.includes(part), part);
 			assert.ok(!writer.includes('"shorts"'));
+			// studio team (repair round 7): card bullets keep the source's modality
+			assert.ok(writer.includes('- **Card bullets keep the source\'s modality** ("ordered", "proposed", "says", "alleges"): a bullet never states as done what the source only orders, proposes or alleges'), 'the modality line');
 		} finally {
 			cleanup();
 		}

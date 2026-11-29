@@ -1,10 +1,10 @@
 {
-  "id": "2026-11-23-fixtureswap",
+  "id": "2026-11-23-w20261123-1",
   "title": "FixtureSwap: reported key compromise (developing)",
   "protocol": "FixtureSwap",
   "subjectVetted": true,
   "subjectCanonical": "FixtureSwap",
-  "subjectBasis": "record",
+  "subjectBasis": "allowlist",
   "chains": [
     "Ethereum"
   ],

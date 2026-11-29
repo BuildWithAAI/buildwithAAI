@@ -13,6 +13,31 @@ import {join} from 'node:path';
 import {fullUnderContentError, isFullSchema, isPublicSchema, publicToRadarFile, readRadarFile} from './radar.ts';
 import type {RadarFile, RadarIncident} from './types.ts';
 import {addDays, daysBetween, isDate, isRecord, parseDateSlug, readJson, str} from './util.ts';
+import {duplicateRefs} from './match.ts';
+
+/** The ref of each source entry of a radar file's rows, as read (radar history.article_ref): one list per row. */
+const rowRefs = (doc: Record<string, unknown>): string[][] => {
+	const rows = [...['top', 'alsoSeen', 'listedOnly'].flatMap((g) => (Array.isArray(doc[g]) ? (doc[g] as unknown[]) : [])), ...(isRecord(doc.general) && Array.isArray(doc.general.stories) ? doc.general.stories : [])];
+	return rows.filter(isRecord).map((r) => (Array.isArray(r.sources) ? r.sources : []).filter(isRecord).map((s) => (typeof s.ref === 'string' && s.ref) || (typeof s.urlRef === 'string' && s.urlRef) || (typeof s.url === 'string' && s.url) || '').filter(Boolean));
+};
+/** The refs a radar file itself makes ambiguous: on more than one source entry of it (repair round 3, radar history.py). */
+export const fileAmbiguousRefs = (doc: unknown): Set<string> => (isRecord(doc) ? duplicateRefs(rowRefs(doc)) : new Set());
+/**
+ * Every ref that a radar file of [from, to] in `dirs` (the full files, the public copies) makes ambiguous. A ref two
+ * items of one second shared on one day stays ambiguous on every later day, though only one of them is still listed.
+ */
+export const ambiguousRefsIn = (dirs: ReadonlyArray<string | null>, from: string, to: string): Set<string> => {
+	const out = new Set<string>();
+	for (const dir of dirs)
+		if (dir && existsSync(dir))
+			for (const name of readdirSync(dir)) {
+				const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
+				if (!m || m[1] < from || m[1] > to) continue;
+				const r = readJson(join(dir, name));
+				if (r.ok) for (const x of fileAmbiguousRefs(r.data)) out.add(x);
+			}
+	return out;
+};
 
 export const WINDOW_DAYS = 30;
 
@@ -143,6 +168,8 @@ export type RadarHistory = {
 	generalFiles: string[];
 	/** Files left out (a full radar file under content/ is never read). */
 	problems: string[];
+	/** Refs a loaded file makes ambiguous (on two source entries of it): never identity (repair round 5). */
+	ambiguousRefs?: Set<string>;
 };
 
 /**
@@ -157,6 +184,7 @@ export const loadRadarHistory = (fullDir: string | null, publicDir: string | nul
 	const generalStories: RadarHistory['generalStories'] = new Map();
 	const generalFiles: string[] = [];
 	const problems: string[] = [];
+	const ambiguousRefs = new Set<string>();
 	const modeOk = (mode: unknown) => mode === 'live' || (o.offline === true && mode === 'offline-fixtures');
 	const dates = new Set<string>();
 	for (const dir of [fullDir, publicDir])
@@ -192,6 +220,8 @@ export const loadRadarHistory = (fullDir: string | null, publicDir: string | nul
 		}
 		if (!file) continue;
 		files.push({date, path, ...(isPublic ? {public: true} : {})});
+		const rawDoc = readJson(path);
+		if (rawDoc.ok) for (const x of fileAmbiguousRefs(rawDoc.data)) ambiguousRefs.add(x);
 		if (file.general) {
 			generalFiles.push(date);
 			for (const story of file.general.stories) {
@@ -214,7 +244,7 @@ export const loadRadarHistory = (fullDir: string | null, publicDir: string | nul
 			} else incidents.set(inc.id, {incident: inc, seenOn: [date], public: isPublic});
 		}
 	}
-	return {files, incidents, from, to, generalStories, generalFiles, problems};
+	return {files, incidents, from, to, generalStories, generalFiles, problems, ambiguousRefs};
 };
 
 /**

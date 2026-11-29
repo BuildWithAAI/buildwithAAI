@@ -14,6 +14,11 @@
  *   sources     storyboard.sources: checked by R4 source-public-form (built from sources.json only)
  *
  * Paths use [] for any array index and * for any object key at that level.
+ *
+ * Repair round 3 (verify3:code): the check walks EVERY leaf and EVERY key, not only string values. A number, boolean or
+ * null is allowed only at a path NONSTRING_FIELDS lists with that type; every object key must lead to a listed path;
+ * the keys under scenes[].onScreen and showUi are closed sets (the keys the show reads, ONSCREEN_KEYS, SHOWUI_KEYS);
+ * an unknown key is an error whatever its value (a key is committed text, and a name in it would be published).
  */
 
 export type FieldClass = 'unit' | 'note' | 'vocab' | 'id' | 'structural' | 'sources';
@@ -90,12 +95,59 @@ export const STORYBOARD_FIELDS: ReadonlyArray<readonly [string, FieldClass]> = [
 	['sources[].quote', 'sources'],
 ];
 
+/**
+ * The paths that hold a number or a boolean (the show's and the episode engine's own types: src/episode/types.ts
+ * StoryboardScene, src/show/types.ts RektReport and BadgerBeat). Anything else that is not a string is an error.
+ */
+export const NONSTRING_FIELDS: ReadonlyArray<readonly [string, 'number' | 'boolean']> = [
+	['version', 'number'],
+	['fiction', 'boolean'],
+	['news.developing', 'boolean'],
+	['scenes[].minDurationSec', 'number'],
+	['scenes[].showSources', 'boolean'],
+	['scenes[].badger.present', 'boolean'],
+	['scenes[].zoo.present', 'boolean'],
+	['scenes[].chart.seed', 'number'],
+	['scenes[].chart.illustrative', 'boolean'],
+	['scenes[].chart.candles.from', 'number'],
+	['scenes[].chart.candles.to', 'number'],
+	['scenes[].rekt.usd', 'number'],
+	['scenes[].rekt.alt.usd', 'number'],
+	['scenes[].badgerBeats[].hold', 'number'],
+	['scenes[].badgerBeats[].after', 'number'],
+	['thumbnails[].badger', 'boolean'],
+];
+
+/**
+ * The onScreen keys the show and the episode engine read (src/show/segments.ts str/list, the scene components and
+ * src/episode): a closed set. Read from src/show by hand, not imported (another team owns it); a new key the show
+ * learns is added here after a review.
+ */
+export const ONSCREEN_KEYS = ['attribution', 'badgerCue', 'bullets', 'button', 'correct', 'cues', 'date', 'detail', 'developing', 'disclosure', 'explainer', 'fix', 'flag', 'how', 'kicker', 'label', 'links', 'loss', 'lossAlt', 'lowerThird', 'nodes', 'pair', 'quote', 'ref', 'source', 'steps', 'tell', 'title', 'wrong'] as const;
+/** The showUi label keys (src/show/types.ts ShowUiLabels and the news tag labels of src/show/studio/types.ts TagLabelKey). */
+export const SHOWUI_KEYS = [
+	'developing', 'developingMark', 'asOf', 'reportedBy', 'alsoReported', 'logScale', 'rektMeter', 'howItWorked', 'conceptOnly', 'redFlag', 'oneFix', 'scamOfTheWeek', 'howItWorks', 'howItWillWork', 'tell', 'fix', 'correction', 'weSaid', 'correct', 'sources', 'source', 'accessed', 'linksBelow', 'explainer', 'latest', 'subscribe', 'linkedBelow',
+	'tagHack', 'tagScam', 'tagAiSecurity', 'tagOpsecTip', 'tagRegulation', 'tagEnforcement', 'tagLaunch', 'tagCompany', 'tagCorrection',
+] as const;
+
 /** The keys a storyboard source may have in public form (spec 6.3); anything else (a quote above all) is refused by R4. */
 export const SOURCE_KEYS = ['id', 'title', 'url', 'publisher', 'publishedAt', 'accessed', 'status'] as const;
 
 const compile = (pattern: string): RegExp =>
 	new RegExp(`^${pattern.replace(/[.+?^${}()|\\]/g, '\\$&').replace(/\[\]/g, '\\[\\]').replace(/\*/g, '[^.\\[\\]]+')}$`);
 const TABLE = STORYBOARD_FIELDS.map(([p, c]) => ({re: compile(p), cls: c, pattern: p}));
+const NONSTRING = NONSTRING_FIELDS.map(([p, t]) => ({re: compile(p), type: t}));
+/** Every path a key may lead to: the prefixes (at "." and "[]") of the listed patterns. */
+const PREFIXES = [...new Set([...STORYBOARD_FIELDS, ...NONSTRING_FIELDS].flatMap(([p]) => {
+	const out: string[] = [];
+	for (let i = 1; i <= p.length; i++) if (i === p.length || p[i] === '.' || p[i] === '[') out.push(p.slice(0, i));
+	return out;
+}))].map(compile);
+const KEY_SHAPE = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
+const ONSCREEN_SET = new Set<string>(ONSCREEN_KEYS);
+const SHOWUI_SET = new Set<string>(SHOWUI_KEYS);
+/** Maps keyed by incident id (checked as ids below), not by field name. */
+const ID_KEYED = new Set(['news.categories', 'news.stages']);
 
 export const classify = (path: string): FieldClass | null => TABLE.find((t) => t.re.test(path))?.cls ?? null;
 
@@ -187,6 +239,49 @@ const vocabOk = (leaf: StringLeaf, sb: unknown): boolean => {
 export const storyboardFieldCheck = (sb: unknown, o: FieldContext = {}): {problems: FieldProblem[]; notes: StringLeaf[]} => {
 	const problems: FieldProblem[] = [];
 	const notes: StringLeaf[] = [];
+	// every key and every non-string leaf (repair round 3): a key is committed text, so it is a field name of the table
+	// (or a closed onScreen / showUi key, or an incident id under news.categories / news.stages); a number, boolean or
+	// null sits only where NONSTRING_FIELDS lists its type
+	const unknownKey = (concrete: string, why: string) => problems.push({path: concrete, rule: 'unknown-field', message: `storyboard key at "${concrete}" ${why}: a key is published like any value, so only reviewed field names are allowed (scripts/news/lib/storyboard-fields.ts).`});
+	const walk = (v: unknown, path: string, concrete: string): void => {
+		if (Array.isArray(v)) {
+			v.forEach((x, i) => walk(x, `${path}[]`, `${concrete}[${i}]`));
+			return;
+		}
+		if (v && typeof v === 'object') {
+			for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+				const cp = concrete ? `${concrete}.${k}` : k;
+				if (ID_KEYED.has(path)) {
+					walk(x, `${path}.*`, cp);
+					continue;
+				}
+				if (!KEY_SHAPE.test(k)) {
+					unknownKey(cp, 'is not a plain field name');
+					continue;
+				}
+				if (/(^|\.)onScreen$/.test(path) && path.startsWith('scenes[]') && !ONSCREEN_SET.has(k)) {
+					unknownKey(cp, `is not an onScreen key the show reads (${ONSCREEN_KEYS.join(', ')})`);
+					continue;
+				}
+				if (path === 'showUi' && !SHOWUI_SET.has(k)) {
+					unknownKey(cp, 'is not a showUi label key of the show');
+					continue;
+				}
+				const kp = path ? `${path}.${k}` : k;
+				if (!PREFIXES.some((re) => re.test(kp))) {
+					unknownKey(cp, 'is not a classified storyboard field');
+					continue;
+				}
+				walk(x, kp, cp);
+			}
+			return;
+		}
+		if (typeof v === 'string') return; // the string table below
+		const want = NONSTRING.find((n) => n.re.test(path))?.type;
+		const got = typeof v === 'number' && Number.isFinite(v) ? 'number' : typeof v === 'boolean' ? 'boolean' : 'other';
+		if (!want || want !== got) problems.push({path: concrete, rule: 'unknown-field', message: `storyboard field "${path}" holds a ${v === null ? 'null' : typeof v} where the table lists ${want ? `a ${want}` : 'no such value'} (scripts/news/lib/storyboard-fields.ts).`});
+	};
+	walk(sb, '', '');
 	const doc = (sb ?? {}) as {scenes?: unknown; sources?: unknown};
 	const idsOf = (list: unknown): Set<string> => new Set((Array.isArray(list) ? list : []).map((x) => (x && typeof x === 'object' ? (x as {id?: unknown}).id : undefined)).filter((x): x is string => typeof x === 'string'));
 	const sceneIds = idsOf(doc.scenes);

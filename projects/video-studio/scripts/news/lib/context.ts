@@ -110,7 +110,7 @@ export const buildContext = (input: BuildInput): Ctx => {
 
 	// allowlist
 	const al = validateAllowlist(input.allowlist);
-	for (const pr of al.problems) inputErr('allowlist', `allowlist.json: ${pr.msg}`, 'Fix scripts/news/allowlist.json (see README "Allowlist").', 'allowlist');
+	for (const pr of al.problems) inputErr('allowlist', `allowlist.json: ${pr.msg}`, 'allowlist.json is not the reviewed file: restore it (git checkout -- scripts/news/allowlist.json). Only the owner edits it, in a reviewed edit.', 'allowlist');
 	const allowFile = al.file ?? EMPTY_ALLOW;
 	if (allowFile.tickers?.length) setKnownTickers(allowFile.tickers);
 

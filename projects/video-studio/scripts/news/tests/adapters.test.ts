@@ -62,8 +62,10 @@ describe('brief.json reader', () => {
 		assert.equal(brief!.incidents[0].name, 'FixtureSwap');
 		assert.equal(brief!.incidents[0].developing, true);
 		assert.ok(brief!.facts.some((f) => f.id === 'e1' && f.text.startsWith('FixtureSwap said attackers drained')));
-		// the other incidents' protocols, and the names that open structured tracker records ("FixtureLend | 2026-10-02 | ...")
-		assert.deepEqual(brief!.entities, [{name: 'OtherProto', kind: 'protocol'}, {name: 'FixtureLend', kind: 'protocol'}]);
+		// the other incidents' VETTED protocols only. Repair round 3 (P2): the name that opens a structured tracker record
+		// ("FixtureLend | 2026-10-02 | ...") is never allowlisted from the record's shape (it is not on the allowlist)
+		assert.deepEqual(brief!.entities, [{name: 'OtherProto', kind: 'protocol'}]);
+		assert.ok(!brief!.entities.some((e) => e.name === 'FixtureLend'), 'a tracker record name never vets');
 		const lendFact = brief!.facts.find((f) => f.text.includes('FixtureLend'));
 		assert.deepEqual(lendFact?.sourceIds, ['src-tracker']);
 		// the same file without vetting: the other incident's name is never allowlisted, and the picked one is nameKnown false

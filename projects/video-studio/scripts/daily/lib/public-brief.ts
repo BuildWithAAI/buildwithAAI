@@ -15,7 +15,6 @@ import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {STUDIO_ROOT} from './paths.ts';
 import {normName} from './match.ts';
-import {looksPersonal} from '../../news/lib/names.ts';
 import type {BriefSource, DailyBrief} from './types.ts';
 import {GENERAL_CATEGORIES} from './types.ts';
 import {isRecord} from './util.ts';
@@ -25,6 +24,7 @@ export const WEEKLY_PUBLIC_SCHEMA = 'zoora-security/weekly-brief-public@1';
 export const APPROVAL_PUBLIC_SCHEMA = 'zoora-security/approval-public@1';
 export const SOURCES_JSON = join(STUDIO_ROOT, 'scripts', 'radar', 'sources.json');
 export const ALLOWLIST_JSON = join(STUDIO_ROOT, 'scripts', 'news', 'allowlist.json');
+export const CHANNEL_JSON = join(STUDIO_ROOT, 'content', 'zoora-security', 'channel.json');
 
 // ---------------------------------------------------------------------------------------------------------------
 // sources.json: the registry of outlets (ids, publisher names, reviewed public addresses)
@@ -44,8 +44,35 @@ export const useStudioRoot = (root: string): void => {
 	if (p !== SOURCES_JSON && existsSync(p) && !extraRoots.includes(p)) extraRoots.push(p);
 	const a = join(root, 'scripts', 'news', 'allowlist.json');
 	if (a !== ALLOWLIST_JSON && existsSync(a) && !extraAllowlists.includes(a)) extraAllowlists.push(a);
+	const c = join(root, 'content', 'zoora-security', 'channel.json');
+	if (c !== CHANNEL_JSON && existsSync(c) && !extraChannels.includes(c)) extraChannels.push(c);
 };
 const extraAllowlists: string[] = [];
+const extraChannels: string[] = [];
+
+/**
+ * The closed vocabularies of the weekly's One Fix (repair round 5, P1): a tip id is an id of channel.json "opsecTips",
+ * a topic is a key of channel.json "evergreen" or the topic of an OPSEC tip. Read from this checkout's channel.json and
+ * a studio root's (useStudioRoot); a missing file gives empty sets (nothing passes).
+ */
+export const oneFixVocabulary = (): {tipIds: Set<string>; topics: Set<string>} => {
+	const tipIds = new Set<string>();
+	const topics = new Set<string>();
+	for (const path of [CHANNEL_JSON, ...extraChannels])
+		try {
+			const d = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+			if (!isRecord(d)) continue;
+			if (isRecord(d.evergreen)) for (const k of Object.keys(d.evergreen)) topics.add(k);
+			for (const t of Array.isArray(d.opsecTips) ? d.opsecTips : [])
+				if (isRecord(t)) {
+					if (typeof t.id === 'string') tipIds.add(t.id);
+					if (typeof t.topic === 'string') topics.add(t.topic);
+				}
+		} catch {
+			// fail closed
+		}
+	return {tipIds, topics};
+};
 
 /** The radar's sources.json as a map by id (read once per path; without a path, this checkout's plus useStudioRoot's). A missing or broken file gives an empty registry: nothing can be cited. */
 export const loadRegistry = (path?: string): Registry => {
@@ -115,13 +142,17 @@ export const publicFormOf = (s: Pick<BriefSource, 'feed' | 'tracker' | 'listedRe
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// vetted subjects (spec section 3, the checks that need no record data)
+// vetted subjects (spec section 3; repair round 3, P2: a name is public ONLY as an exact allowlist string. The record
+// rule (rule 2, a name vetted from a DefiLlama record's shape) is removed here as in the radar: there is no other basis)
 
-const ORG_WORDS = new Set(['protocol', 'finance', 'exchange', 'network', 'labs', 'lab', 'bridge', 'dao', 'swap', 'dex', 'defi', 'perps', 'lend', 'lending', 'chain', 'capital', 'markets', 'market', 'fund', 'vault', 'vaults', 'pool', 'pools', 'v1', 'v2', 'v3', 'v4']);
 const ALLOW_KEYS = ['organisations', 'protocols', 'securityFirms', 'chains'] as const;
 
 const allowlists = new Map<string, Set<string>>();
-/** The allowlist strings a subject may EQUAL (the four keys of section 3, and alias-group members of a group that holds one). */
+/**
+ * The allowlist strings a subject may EQUAL: the entries of the four keys of section 3, as the allowlist spells them
+ * (radar vet.is_allowlist_string). An alias-group member is NOT one (repair round 4, parity with Python): the radar
+ * publishes the group's entry, never the alias.
+ */
 export const vetStrings = (path?: string): Set<string> => {
 	if (path === undefined) {
 		// this checkout's allowlist, plus a studio root's own (useStudioRoot)
@@ -141,9 +172,6 @@ export const vetStrings = (path?: string): Set<string> => {
 	try {
 		const d = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 		for (const k of ALLOW_KEYS) for (const x of Array.isArray(d[k]) ? (d[k] as unknown[]) : []) if (typeof x === 'string' && x.trim()) out.add(x);
-		const base = new Set([...out].map(normName));
-		for (const g of Array.isArray(d.aliases) ? (d.aliases as unknown[]) : [])
-			if (Array.isArray(g) && g.some((x) => typeof x === 'string' && base.has(normName(x)))) for (const x of g) if (typeof x === 'string' && x.trim()) out.add(x);
 		// a string on a never-vet list (blocked, officials, show, terms, ambiguousNames) never vets, as in radar vet._index
 		// (repair round 2: TS accepted the overlapping entries Python refuses)
 		const never = new Set(['blocked', 'officials', 'show', 'terms', 'ambiguousNames'].flatMap((k) => (Array.isArray(d[k]) ? (d[k] as unknown[]) : []).filter((x): x is string => typeof x === 'string').map(normName)));
@@ -156,26 +184,20 @@ export const vetStrings = (path?: string): Set<string> => {
 };
 
 const NEVER_KEYS = ['blocked', 'officials', 'show', 'terms', 'ambiguousNames'] as const;
-const PERSON_KEYS = ['blocked', 'officials'] as const;
-export type NeverLists = {never: Set<string>; personTokens: Set<string>};
+export type NeverLists = {never: Set<string>};
 const nevers = new Map<string, NeverLists | null>();
 /**
- * The allowlist's never-vet lists (radar vet._never_hit): whole names of blocked, officials, show, terms and
- * ambiguousNames, and the tokens of blocked and official entries. Null when this checkout's allowlist cannot be read
- * (fail closed: no record name is then published).
+ * The allowlist's never-vet lists: whole names of blocked, officials, show, terms and ambiguousNames. A string on one
+ * of them never vets, even when another key of the allowlist lists it. Null when this checkout's allowlist cannot be
+ * read (fail closed: vetStrings then vets nothing).
  */
 export const neverLists = (path?: string): NeverLists | null => {
 	if (path === undefined) {
 		const key = `merged:${extraAllowlists.join('|')}`;
 		if (nevers.has(key)) return nevers.get(key) ?? null;
 		const base = neverLists(ALLOWLIST_JSON);
-		const merged = base ? {never: new Set(base.never), personTokens: new Set(base.personTokens)} : null;
-		if (merged)
-			for (const p of extraAllowlists) {
-				const x = neverLists(p);
-				for (const n of x?.never ?? []) merged.never.add(n);
-				for (const t of x?.personTokens ?? []) merged.personTokens.add(t);
-			}
+		const merged = base ? {never: new Set(base.never)} : null;
+		if (merged) for (const p of extraAllowlists) for (const n of neverLists(p)?.never ?? []) merged.never.add(n);
 		nevers.set(key, merged);
 		return merged;
 	}
@@ -184,7 +206,7 @@ export const neverLists = (path?: string): NeverLists | null => {
 	try {
 		const d = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 		const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]) : []).filter((x): x is string => typeof x === 'string');
-		out = {never: new Set(NEVER_KEYS.flatMap((k) => list(k).map(normName))), personTokens: new Set(PERSON_KEYS.flatMap((k) => list(k).flatMap((x) => normName(x).split(' ').filter((t) => t && !ORG_WORDS.has(t)))))};
+		out = {never: new Set(NEVER_KEYS.flatMap((k) => list(k).map(normName)))};
 	} catch {
 		out = null;
 	}
@@ -193,27 +215,24 @@ export const neverLists = (path?: string): NeverLists | null => {
 };
 
 const SHAPE_BAD = /[()[\]{}@/\\#|:]/;
-/**
- * Rule 0 plus (c) and the TS half of (d): the shape a DefiLlama record name must have to be published, and not on a
- * never-vet list (the whole name or its first token on any of them, or any token of a blocked or official entry).
- */
-export const recordNameOk = (name: string, lists: NeverLists | null = neverLists()): boolean => {
-	if (!name || SHAPE_BAD.test(name) || name !== name.trim() || /\s{2,}/.test(name)) return false;
-	const tokens = normName(name).split(' ').filter(Boolean);
-	if (!tokens.length || tokens.length > 2) return false;
-	if (tokens.length === 2 && !ORG_WORDS.has(tokens[1])) return false;
-	if (!lists) return false;
-	if (lists.never.has(normName(name)) || lists.never.has(tokens[0]) || tokens.some((t) => lists.personTokens.has(t))) return false;
-	return !looksPersonal(name);
-};
 
-/** A published subject: exactly an allowlist string (or "A and B" / "A, B and C" of them), or, with basis record, a record-shaped name. */
-export const subjectOk = (subject: string, basis: 'allowlist' | 'record' | null = null, allow: Set<string> = vetStrings(), lists: NeverLists | null = neverLists()): boolean => {
+/**
+ * A published subject (P2): exactly an allowlist string, spelled as the allowlist spells it (or "A and B" / "A, B and
+ * C" of them), after the rule 0 shape gate. Nothing else is ever public, and there is no other basis than
+ * "allowlist": a name becomes public only by a person adding it to scripts/news/allowlist.json in a reviewed edit.
+ */
+export const subjectOk = (subject: unknown, allow: Set<string> = vetStrings()): boolean => {
 	if (typeof subject !== 'string' || !subject || SHAPE_BAD.test(subject)) return false;
 	if (allow.has(subject)) return true;
-	const parts = subject.split(/, | and /);
-	if (parts.length > 1 && parts.every((p) => allow.has(p))) return true;
-	return basis === 'record' && recordNameOk(subject, lists);
+	const parts = joinParts(subject);
+	return parts.length > 1 && parts.every((p) => allow.has(p));
+};
+
+/** ["A"] or the parts of "A and B" / "A, B and C", split as the radar splits them (vet._parts: the LAST " and ", then ", "). */
+export const joinParts = (raw: string): string[] => {
+	const k = raw.lastIndexOf(' and ');
+	if (k < 0) return [raw];
+	return [...raw.slice(0, k).split(', '), raw.slice(k + ' and '.length)];
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -242,19 +261,68 @@ export const publicIdOk = (id: string, subject: string | null, category?: string
 	return new RegExp(`^(?:\\d{4}-\\d{2}-\\d{2}|undated)-${esc(radarSlug(subject))}(?:-\\d+)?$`).test(id);
 };
 
+const slugSets = new WeakMap<Set<string>, Set<string>>();
+const slugsOf = (allow: Set<string>): Set<string> => {
+	let s = slugSets.get(allow);
+	if (!s) slugSets.set(allow, (s = new Set([...allow].map((a) => radarSlug(a)))));
+	return s;
+};
+/** Can the dash tokens be cut into 1..max allowlist slugs joined by "-" only? */
+const dashParts = (tokens: string[], slugs: Set<string>, max: number): boolean => {
+	const ok = (i: number, left: number): boolean => {
+		if (!left) return false;
+		for (let j = tokens.length; j > i; j--) {
+			if (!slugs.has(tokens.slice(i, j).join('-'))) continue;
+			if (j === tokens.length || ok(j, left - 1)) return true;
+		}
+		return false;
+	};
+	return tokens.length > 0 && ok(0, max);
+};
 /**
- * A NAMED incident id whose slug is the slug of an allowlist entry (vetStrings): "<date>-<slug>" or "<date>-<slug>-<n>".
- * The weekly public brief keeps such ids (its rows carry no subject to check a record-vetted name against, so those
- * stay neutral-only).
+ * Is the slug that of one allowlist string, or of "A and B" / "A, B and C" of them, as the radar slugs a joined subject
+ * ("a-and-b", "a-b-and-c")? A comma join appears only before the final "and" (repair round 4: "a-b" alone, a comma
+ * join the radar never writes, is refused). At most `max` parts.
+ */
+const segments = (tokens: string[], slugs: Set<string>, max: number): boolean => {
+	if (slugs.has(tokens.join('-'))) return true;
+	for (let k = 1; k < tokens.length - 1; k++)
+		if (tokens[k] === 'and' && slugs.has(tokens.slice(k + 1).join('-')) && dashParts(tokens.slice(0, k), slugs, max - 1)) return true;
+	return false;
+};
+const withoutCounter = (slug: string): string[] => {
+	const bare = slug.replace(/-\d+$/, '');
+	return bare !== slug ? [slug, bare] : [slug];
+};
+/**
+ * A NAMED incident id whose slug is made only of allowlist entries (vetStrings): "<date>-<slug>" or
+ * "<date>-<slug>-<n>", where <slug> is the radar slug of an allowlist string or of "A and B" / "A, B and C" of them
+ * (radar publish._incident_id_ok for a published subject). Never a name the allowlist does not hold.
  */
 export const allowlistIdOk = (id: string, allow: Set<string> = vetStrings()): boolean => {
 	const m = /^(?:\d{4}-\d{2}-\d{2}|undated)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(typeof id === 'string' ? id : '');
 	if (!m) return false;
-	const slugs = new Set([...allow].map((a) => radarSlug(a)));
-	const bare = m[1].replace(/-\d+$/, '');
-	return slugs.has(m[1]) || (bare !== m[1] && slugs.has(bare));
+	const slugs = slugsOf(allow);
+	return withoutCounter(m[1]).some((x) => segments(x.split('-'), slugs, 3));
 };
-const weeklyIdOk = (id: string, allow: Set<string> = vetStrings()): boolean => publicIdOk(id, null) || allowlistIdOk(id, allow);
+/** A NAMED crypto-news story id "g-<date>-<slug(actor 1)>[-<slug(actor 2)>]-<category>[-<n>]" of allowlisted actors (radar _story_id_ok). */
+export const allowlistStoryIdOk = (id: string, allow: Set<string> = vetStrings()): boolean => {
+	const m = /^g-\d{4}-\d{2}-\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(typeof id === 'string' ? id : '');
+	if (!m) return false;
+	const slugs = slugsOf(allow);
+	return withoutCounter(m[1]).some((x) => {
+		const cat = GENERAL_CATEGORIES.find((c) => x.endsWith(`-${c}`));
+		return !!cat && dashParts(x.slice(0, -(cat.length + 1)).split('-'), slugs, 2);
+	});
+};
+/**
+ * THE public id test (repair round 3): an incident or story id is public when it is neutral (w-counter, listed, hand)
+ * or made only of allowlist slugs: exactly the ids the radar's public copy publishes. The daily public brief, the
+ * weekly public brief, the weekly skeleton and the storyboard gate all use it; no id is ever vetted from a record.
+ */
+export const publicIncidentIdOk = (id: string, allow: Set<string> = vetStrings()): boolean =>
+	publicIdOk(id, null) || allowlistIdOk(id, allow) || allowlistStoryIdOk(id, allow);
+const weeklyIdOk = publicIncidentIdOk;
 
 /** The type words a neutral episode slug may carry (select.ts dateSlugFor of a withheld subject). */
 export const TYPE_SLUG_WORDS = ['exploit', 'phishing', 'wallet drainer', 'rug pull', 'key compromise', 'social engineering', 'bridge exploit', 'oracle manipulation', 'governance attack', 'prompt injection', 'AI agent exploit', 'malicious AI tool', 'AI model supply-chain attack', 'data exposure through an AI tool', 'AI-assisted attack', 'deepfake or voice-clone scam', 'AI-generated phishing', 'AI-washing case', 'regulation story', 'court or enforcement story', 'launch or upgrade', 'company story', 'security incident', 'crypto news story', 'AI-security incident'];
@@ -282,7 +350,11 @@ export const publicSlugOk = (slug: string, subject: string | null, id?: {id: str
 const REF_SID = '[a-z0-9][a-z0-9-]{1,40}';
 export const NEWS_REF = new RegExp(`^${REF_SID}@\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$`);
 export const RECORD_REF = new RegExp(`^(${REF_SID}@\\d{4}-\\d{2}-\\d{2})\\$(\\d{1,15}|na)$`);
-export const isRef = (s: unknown): s is string => typeof s === 'string' && (NEWS_REF.test(s) || RECORD_REF.test(s));
+/**
+ * A name-free ref "<sources.json id>@<UTC time>" or "<sources.json id>@<date>$<amount|na>" (radar publish._ref_ok):
+ * its source part must be a REGISTERED outlet id (repair round 3: a free slug there could spell a person's name).
+ */
+export const isRef = (s: unknown, reg: Registry = loadRegistry()): s is string => typeof s === 'string' && (NEWS_REF.test(s) || RECORD_REF.test(s)) && reg.has(s.split('@')[0]);
 
 /** A brief source id: a sources.json id (-2, -3 ... for more articles), h<n>, hist-<n>, the 30-day tracker list, or a weekly slot prefix. */
 export const sourceIdOk = (id: string, reg: Registry = loadRegistry()): boolean => {
@@ -336,7 +408,7 @@ export type DailyBriefPublic = {
 	incident: {
 		id: string;
 		subject: string | null;
-		subjectBasis?: 'allowlist' | 'record' | null;
+		subjectBasis?: 'allowlist' | null;
 		subjectWithheld: boolean;
 		type: string;
 		lane: string;
@@ -367,7 +439,7 @@ const publicSourceOf = (s: BriefSource & {publisherId?: string; ref?: string}, r
 	return {
 		id: s.id,
 		feed,
-		...(isRef(s.ref) ? {ref: s.ref} : {}),
+		...(isRef(s.ref, reg) ? {ref: s.ref} : {}),
 		publisher: publisherName(feed, reg) as string,
 		tier: V.tier.includes(s.tier) ? s.tier : 'C',
 		kind: V.kind.includes(s.kind) ? s.kind : 'other',
@@ -389,7 +461,7 @@ const publicSourceOf = (s: BriefSource & {publisherId?: string; ref?: string}, r
  * has no public form (its id is not a sources.json id form, or its feed is not registered) and would otherwise be
  * left out silently. prepare and publish-brief refuse on any problem (fail closed).
  */
-export const publicBriefChecked = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<string>; lists?: NeverLists | null; publicPath?: string | null; legacy?: boolean} = {}): {doc: DailyBriefPublic; problems: string[]} => {
+export const publicBriefChecked = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<string>; publicPath?: string | null; legacy?: boolean} = {}): {doc: DailyBriefPublic; problems: string[]} => {
 	const reg = o.reg ?? loadRegistry();
 	const doc = publicBrief(brief, {...o, reg});
 	const kept = new Set(doc.sources.map((s) => s.id));
@@ -397,18 +469,17 @@ export const publicBriefChecked = (brief: DailyBrief, o: {reg?: Registry; allow?
 	return {doc, problems: [...problems, ...validatePublicBrief(doc, o)]};
 };
 
-export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<string>; lists?: NeverLists | null; publicPath?: string | null; legacy?: boolean} = {}): DailyBriefPublic => {
+export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<string>; publicPath?: string | null; legacy?: boolean} = {}): DailyBriefPublic => {
 	const reg = o.reg ?? loadRegistry();
 	const allow = o.allow ?? vetStrings();
 	const bi = brief.incident;
-	const basis = (bi as {subjectBasis?: string}).subjectBasis === 'record' ? 'record' : 'allowlist';
-	// a legacy brief (before vetting) has no subject: its name is published only when it EQUALS an allowlist entry (rule 1)
+	// a legacy brief (before vetting) has no subject: its name is published only when it EQUALS an allowlist entry (rule 1).
+	// P2: whatever the local brief records, a subject is published only as an exact allowlist string
 	const raw = typeof bi.subject === 'string' ? bi.subject : o.legacy && typeof bi.protocol === 'string' && allow.has(bi.protocol) ? bi.protocol : null;
-	const lists = 'lists' in o ? (o.lists ?? null) : neverLists();
-	const subject = raw && subjectOk(raw, basis, allow, lists) ? raw : null;
+	const subject = raw && subjectOk(raw, allow) ? raw : null;
 	const g = bi.general;
 	const category = g?.category ?? null;
-	const id = publicIdOk(bi.id, subject, category) ? bi.id : `hand-${brief.date}-1`;
+	const id = publicIdOk(bi.id, subject, category) && publicIncidentIdOk(bi.id, allow) ? bi.id : `hand-${brief.date}-1`;
 	const sources = brief.sources.map((s) => publicSourceOf(s, reg)).filter((x): x is PublicSource => !!x);
 	const ids = new Set(sources.map((s) => s.id));
 	return {
@@ -423,7 +494,7 @@ export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<s
 		incident: {
 			id,
 			subject,
-			...(subject ? {subjectBasis: basis as 'allowlist' | 'record'} : {}),
+			...(subject ? {subjectBasis: 'allowlist' as const} : {}),
 			subjectWithheld: !subject,
 			type: inVocab('type', bi.type) ? bi.type : 'other',
 			lane: V.lane.includes(bi.lane ?? 'crypto') ? (bi.lane ?? 'crypto') : 'crypto',
@@ -433,7 +504,7 @@ export const publicBrief = (brief: DailyBrief, o: {reg?: Registry; allow?: Set<s
 			mechanismKnown: bi.mechanismKnown === true,
 			userSide: bi.userSide === true,
 			docRef: typeof bi.docRef === 'string' && DOCREF.test(bi.docRef) ? bi.docRef : null,
-			sourceKeys: [...new Set([...(bi.sourceKeys ?? []), ...brief.sources.map((s) => (s as {ref?: string}).ref)].filter(isRef))],
+			sourceKeys: [...new Set([...(bi.sourceKeys ?? []), ...brief.sources.map((s) => (s as {ref?: string}).ref)].filter((k) => isRef(k, reg)))],
 			...(g
 				? {
 						general: {
@@ -479,7 +550,7 @@ const sourceProblems = (p: Problems, s: unknown, path: string, reg: Registry, ke
 	const feed = typeof s.feed === 'string' ? s.feed : typeof s.id === 'string' ? (s.id.replace(/^s\d{1,2}-/, '').replace(/-\d{1,3}$/, '')) : '';
 	if ('feed' in s) need(p, typeof s.feed === 'string' && reg.has(s.feed), `${path}.feed`, 'not a sources.json id');
 	need(p, typeof s.publisher === 'string' && s.publisher === publisherName(feed, reg), `${path}.publisher`, 'not the sources.json name of its feed');
-	if ('ref' in s) need(p, isRef(s.ref), `${path}.ref`, 'not a name-free ref');
+	if ('ref' in s) need(p, isRef(s.ref, reg), `${path}.ref`, 'not a name-free ref of a sources.json outlet');
 	if ('tier' in s) need(p, V.tier.includes(String(s.tier)), `${path}.tier`, 'not a tier');
 	if ('kind' in s) need(p, V.kind.includes(String(s.kind)), `${path}.kind`, 'not a source kind');
 	if ('publishedAt' in s) need(p, s.publishedAt === null || (typeof s.publishedAt === 'string' && ISO.test(s.publishedAt)), `${path}.publishedAt`, 'not a UTC time');
@@ -491,13 +562,12 @@ const sourceProblems = (p: Problems, s: unknown, path: string, reg: Registry, ke
 };
 
 /** Every problem of a public brief (daily or weekly). Empty = valid. Problems name paths and rules, never values. */
-export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Set<string>; lists?: NeverLists | null} = {}): string[] => {
+export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Set<string>} = {}): string[] => {
 	const reg = o.reg ?? loadRegistry();
 	const allow = o.allow ?? vetStrings();
-	const lists = 'lists' in o ? (o.lists ?? null) : neverLists();
 	const p: Problems = [];
 	if (!isRecord(doc)) return ['brief: not a JSON object'];
-	if (doc.schema === WEEKLY_PUBLIC_SCHEMA) return validatePublicWeekly(doc, reg);
+	if (doc.schema === WEEKLY_PUBLIC_SCHEMA) return validatePublicWeekly(doc, reg, allow);
 	if (doc.schema !== DAILY_PUBLIC_SCHEMA) return [`schema: not ${DAILY_PUBLIC_SCHEMA} or ${WEEKLY_PUBLIC_SCHEMA}`];
 	if (!onlyKeys(p, doc, ALLOWED.top, 'brief')) return p;
 	need(p, doc.version === 1, 'version', 'must be 1');
@@ -509,15 +579,14 @@ export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Se
 	const inc = doc.incident;
 	let subject: string | null = null;
 	if (onlyKeys(p, inc, ALLOWED.incident, 'incident')) {
-		const basis = inc.subjectBasis === 'record' ? 'record' : inc.subjectBasis === 'allowlist' ? 'allowlist' : null;
 		if (inc.subject !== null) {
-			need(p, typeof inc.subject === 'string' && subjectOk(inc.subject, basis, allow, lists), 'incident.subject', 'not a vetted subject (allowlist string or a record-shaped name)');
-			need(p, basis !== null, 'incident.subjectBasis', 'a published subject needs its basis');
-			if (typeof inc.subject === 'string' && subjectOk(inc.subject, basis, allow, lists)) subject = inc.subject;
+			need(p, subjectOk(inc.subject, allow), 'incident.subject', 'not an exact allowlist string (a name is public only by a reviewed allowlist edit)');
+			need(p, inc.subjectBasis === 'allowlist', 'incident.subjectBasis', 'a published subject has the basis "allowlist" (there is no other)');
+			if (subjectOk(inc.subject, allow)) subject = inc.subject as string;
 		} else need(p, !('subjectBasis' in inc), 'incident.subjectBasis', 'only with a published subject');
 		need(p, inc.subjectWithheld === (subject === null), 'incident.subjectWithheld', 'must say whether the subject is withheld');
 		const g = inc.general;
-		need(p, typeof inc.id === 'string' && publicIdOk(inc.id, subject, isRecord(g) ? String(g.category ?? '') : null), 'incident.id', 'not a public id for its subject (neutral, the slug of the vetted subject, or hand-<date>-<n>)');
+		need(p, typeof inc.id === 'string' && publicIdOk(inc.id, subject, isRecord(g) ? String(g.category ?? '') : null) && publicIncidentIdOk(inc.id, allow), 'incident.id', 'not a public id for its subject (neutral, the slug of the allowlisted subject, or hand-<date>-<n>)');
 		need(p, inVocab('type', inc.type), 'incident.type', 'not a radar type');
 		need(p, V.lane.includes(String(inc.lane)), 'incident.lane', 'not a lane');
 		need(p, inc.dateUtc === '' || (typeof inc.dateUtc === 'string' && DATE.test(inc.dateUtc)), 'incident.dateUtc', 'not a date');
@@ -525,7 +594,7 @@ export const validatePublicBrief = (doc: unknown, o: {reg?: Registry; allow?: Se
 		if ('mechanismStatus' in inc) need(p, V.mechanismStatus.includes(String(inc.mechanismStatus)), 'incident.mechanismStatus', 'not a mechanism status');
 		for (const k of ['mechanismKnown', 'userSide'] as const) if (k in inc) need(p, typeof inc[k] === 'boolean', `incident.${k}`, 'not a boolean');
 		if ('docRef' in inc) need(p, inc.docRef === null || (typeof inc.docRef === 'string' && DOCREF.test(inc.docRef)), 'incident.docRef', 'not a document ref');
-		need(p, Array.isArray(inc.sourceKeys) && inc.sourceKeys.every(isRef), 'incident.sourceKeys', 'refs only');
+		need(p, Array.isArray(inc.sourceKeys) && inc.sourceKeys.every((k) => isRef(k, reg)), 'incident.sourceKeys', 'name-free refs of sources.json outlets only');
 		if ('general' in inc && onlyKeys(p, g, ALLOWED.general, 'incident.general')) {
 			need(p, V.category.includes(String(g.category)), 'incident.general.category', 'not a category');
 			need(p, inVocab('categoryLabel', g.categoryLabel), 'incident.general.categoryLabel', 'not a category label');
@@ -572,7 +641,6 @@ export type WeeklyBriefPublic = {
 	sources: Array<{id: string; publisher: string; citeAs: string; urlPublic: string}>;
 };
 
-const TIP_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
 /** The weekly brief in public form: rundown ids (public form only), the One Fix's ids, and the cited sources in public form. */
 export const publicWeeklyBrief = (b: {week: string; slug: string; generatedAt: string; rundown: Array<{incidentId: string; lane: string; status: string}>; scamOfTheWeek?: {incidentId: string; lane: string; status: string} | null; oneFix: {from: string; tipId?: string; topic: string; incidentId?: string} | null; sources: Array<BriefSource & {publisherId?: string}>}, reg: Registry = loadRegistry()): WeeklyBriefPublic => ({
@@ -580,10 +648,10 @@ export const publicWeeklyBrief = (b: {week: string; slug: string; generatedAt: s
 	week: b.week,
 	slug: b.slug,
 	generatedAt: b.generatedAt,
-	// every slot is kept (repair round 2): an id that is not in weekly public form (a record-vetted slug, a named crypto-
-	// news id) is replaced by its slot number, never dropped, so the rundown keeps its length
+	// every slot is kept (repair round 2): an id that is not in public form (publicIncidentIdOk: neutral, or made of
+	// allowlist slugs, as the radar's public copy publishes it) is replaced by its slot number, never dropped
 	rundown: [...b.rundown, ...(b.scamOfTheWeek ? [b.scamOfTheWeek] : [])].map((r, i) => ({id: weeklyIdOk(r.incidentId) ? r.incidentId : `slot-${i + 1}`, lane: V.lane.includes(r.lane) ? r.lane : 'crypto', status: V.status.includes(r.status) ? r.status : 'developing'})),
-	oneFix: b.oneFix ? {from: b.oneFix.from === 'opsec-tip' ? 'opsec-tip' : 'incident', tipId: b.oneFix.tipId && TIP_ID.test(b.oneFix.tipId) ? b.oneFix.tipId : null, topic: b.oneFix.topic && TIP_ID.test(b.oneFix.topic) ? b.oneFix.topic : null, incidentId: b.oneFix.incidentId && weeklyIdOk(b.oneFix.incidentId) ? b.oneFix.incidentId : null} : null,
+	oneFix: b.oneFix ? {from: b.oneFix.from === 'opsec-tip' ? 'opsec-tip' : 'incident', tipId: b.oneFix.tipId && oneFixVocabulary().tipIds.has(b.oneFix.tipId) ? b.oneFix.tipId : null, topic: b.oneFix.topic && oneFixVocabulary().topics.has(b.oneFix.topic) ? b.oneFix.topic : null, incidentId: b.oneFix.incidentId && weeklyIdOk(b.oneFix.incidentId) ? b.oneFix.incidentId : null} : null,
 	sources: b.sources
 		.map((s) => {
 			const ps = publicSourceOf(s, reg);
@@ -592,7 +660,7 @@ export const publicWeeklyBrief = (b: {week: string; slug: string; generatedAt: s
 		.filter((x): x is {id: string; publisher: string; citeAs: string; urlPublic: string} => !!x),
 });
 
-const validatePublicWeekly = (doc: Record<string, unknown>, reg: Registry): string[] => {
+const validatePublicWeekly = (doc: Record<string, unknown>, reg: Registry, allow: Set<string>): string[] => {
 	const p: Problems = [];
 	onlyKeys(p, doc, ['schema', 'week', 'slug', 'generatedAt', 'rundown', 'oneFix', 'sources'], 'brief');
 	need(p, typeof doc.week === 'string' && /^\d{4}-W\d{2}$/.test(doc.week), 'week', 'not an ISO week');
@@ -600,15 +668,17 @@ const validatePublicWeekly = (doc: Record<string, unknown>, reg: Registry): stri
 	need(p, typeof doc.generatedAt === 'string' && ISO.test(doc.generatedAt), 'generatedAt', 'not a UTC time');
 	(Array.isArray(doc.rundown) ? doc.rundown : [null]).forEach((r, i) => {
 		if (!onlyKeys(p, r, ['id', 'lane', 'status'], `rundown[${i}]`)) return;
-		need(p, typeof r.id === 'string' && (weeklyIdOk(r.id) || r.id === `slot-${i + 1}`), `rundown[${i}].id`, 'a neutral id, the slug of an allowlist entry, or slot-<its position>');
+		need(p, typeof r.id === 'string' && (weeklyIdOk(r.id, allow) || r.id === `slot-${i + 1}`), `rundown[${i}].id`, 'a neutral id, the slug of an allowlist entry, or slot-<its position>');
 		need(p, V.lane.includes(String(r.lane)), `rundown[${i}].lane`, 'not a lane');
 		need(p, V.status.includes(String(r.status)), `rundown[${i}].status`, 'not a status');
 	});
 	if (doc.oneFix !== null && onlyKeys(p, doc.oneFix, ['from', 'tipId', 'topic', 'incidentId'], 'oneFix')) {
 		const f = doc.oneFix;
 		need(p, f.from === 'incident' || f.from === 'opsec-tip', 'oneFix.from', 'not incident or opsec-tip');
-		for (const k of ['tipId', 'topic'] as const) need(p, f[k] === null || (typeof f[k] === 'string' && TIP_ID.test(f[k] as string)), `oneFix.${k}`, 'not an id');
-		need(p, f.incidentId === null || (typeof f.incidentId === 'string' && weeklyIdOk(f.incidentId)), 'oneFix.incidentId', 'a neutral id or the slug of an allowlist entry');
+		const vocab = oneFixVocabulary();
+		need(p, f.tipId === null || (typeof f.tipId === 'string' && vocab.tipIds.has(f.tipId)), 'oneFix.tipId', 'not an OPSEC tip id of channel.json');
+		need(p, f.topic === null || (typeof f.topic === 'string' && vocab.topics.has(f.topic)), 'oneFix.topic', 'not an evergreen topic or OPSEC tip topic of channel.json');
+		need(p, f.incidentId === null || (typeof f.incidentId === 'string' && weeklyIdOk(f.incidentId, allow)), 'oneFix.incidentId', 'a neutral id or the slug of an allowlist entry');
 	}
 	(Array.isArray(doc.sources) ? doc.sources : [null]).forEach((s, i) => sourceProblems(p, s, `sources[${i}]`, reg, ['id', 'publisher', 'citeAs', 'urlPublic']));
 	return p;
@@ -617,28 +687,37 @@ const validatePublicWeekly = (doc: Record<string, unknown>, reg: Registry): stri
 // ---------------------------------------------------------------------------------------------------------------
 // approval.public.json (spec 6.5)
 
-export type ApprovalPublic = {schema: typeof APPROVAL_PUBLIC_SCHEMA; slug: string; decision: 'approved'; approvedAt: string; versionHash: string; developing: boolean; postApproval: Array<{id: string; mode: string; status: string}>};
+export type ApprovalPublic = {schema: typeof APPROVAL_PUBLIC_SCHEMA; slug: string; decision: 'approved'; approvedAt: string; versionHash: string; storyboardSha256: string; episodeSha256: string | null; developing: boolean; postApproval: Array<{id: string; mode: string; status: string}>};
 const PA = {id: ['announcer', 'threat-brief'], mode: ['local-draft', 'hub-dry-run', 'hub-live', 'hub-failed'], status: ['written', 'failed']};
 
-/** The owner's approval without his reply, his name, commands, notes or file lists: ids and closed vocabularies only. */
-export const publicApproval = (a: {slug: string; decision: string; approvedAt: string; versionHash: string; developing: boolean; postApproval?: Array<{id: string; mode: string; status: string}>}): ApprovalPublic => ({
+/**
+ * The owner's approval without his reply, his name, commands, notes or file lists: ids, hashes and closed vocabularies
+ * only. storyboardSha256 and episodeSha256 are the sha256 of the exact bytes of storyboard.json and episode.json he
+ * approved (verify6 minor; episodeSha256 null when the build wrote no episode.json): check-public refuses a staged
+ * storyboard.json or episode.json whose bytes differ, and any staged episode.json when episodeSha256 is null.
+ */
+export const publicApproval = (a: {slug: string; decision: string; approvedAt: string; versionHash: string; developing: boolean; postApproval?: Array<{id: string; mode: string; status: string}>}, files: {storyboardSha256: string; episodeSha256: string | null}): ApprovalPublic => ({
 	schema: APPROVAL_PUBLIC_SCHEMA,
 	slug: a.slug,
 	decision: 'approved',
 	approvedAt: a.approvedAt,
 	versionHash: a.versionHash,
+	storyboardSha256: files.storyboardSha256,
+	episodeSha256: files.episodeSha256,
 	developing: a.developing === true,
 	postApproval: (a.postApproval ?? []).filter((x) => PA.id.includes(x.id) && PA.mode.includes(x.mode) && PA.status.includes(x.status)).map((x) => ({id: x.id, mode: x.mode, status: x.status})),
 });
 
 export const validatePublicApproval = (doc: unknown, subject: string | null = null): string[] => {
 	const p: Problems = [];
-	if (!onlyKeys(p, doc, ['schema', 'slug', 'decision', 'approvedAt', 'versionHash', 'developing', 'postApproval'], 'approval')) return p;
+	if (!onlyKeys(p, doc, ['schema', 'slug', 'decision', 'approvedAt', 'versionHash', 'storyboardSha256', 'episodeSha256', 'developing', 'postApproval'], 'approval')) return p;
 	need(p, doc.schema === APPROVAL_PUBLIC_SCHEMA, 'schema', `not ${APPROVAL_PUBLIC_SCHEMA}`);
 	need(p, typeof doc.slug === 'string' && publicSlugOk(doc.slug, subject), 'slug', 'not a public folder slug');
 	need(p, doc.decision === 'approved', 'decision', 'must be approved');
 	need(p, typeof doc.approvedAt === 'string' && ISO.test(doc.approvedAt), 'approvedAt', 'not a UTC time');
 	need(p, typeof doc.versionHash === 'string' && /^[0-9a-f]{64}$/.test(doc.versionHash), 'versionHash', 'not a sha256');
+	need(p, typeof doc.storyboardSha256 === 'string' && /^[0-9a-f]{64}$/.test(doc.storyboardSha256), 'storyboardSha256', 'not a sha256 (the approved storyboard.json)');
+	need(p, 'episodeSha256' in doc && (doc.episodeSha256 === null || (typeof doc.episodeSha256 === 'string' && /^[0-9a-f]{64}$/.test(doc.episodeSha256))), 'episodeSha256', 'not a sha256 or null (the approved episode.json)');
 	need(p, typeof doc.developing === 'boolean', 'developing', 'not a boolean');
 	(Array.isArray(doc.postApproval) ? doc.postApproval : [null]).forEach((x, i) => {
 		if (!onlyKeys(p, x, ['id', 'mode', 'status'], `postApproval[${i}]`)) return;

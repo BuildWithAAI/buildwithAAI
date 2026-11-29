@@ -6,8 +6,8 @@ import os
 
 from . import classify, safety
 from .cluster import (
-    ROUNDUP_RE, Carried, _org_name_ok, aliases_for, article_ref, entry_keys, keys_known, lanes_compatible, names_match,
-    record_ref, ref_identity, ref_in, ref_seen, refs_equal, statement_by, url_key,
+    ROUNDUP_RE, Carried, _org_name_ok, aliases_for, article_ref, duplicate_refs, entry_keys, keys_known, lanes_compatible,
+    names_match, record_ref, ref_ambiguous, ref_identity, ref_in, ref_seen, refs_equal, statement_by, url_key,
 )
 
 
@@ -15,6 +15,15 @@ PUBLIC_SCHEMA = "zoora-security/radar-public@1"
 # what a correction line is about (the prefix of each change string): the public copy keeps the kinds only
 CHANGE_KINDS = ("status", "type", "figure-new", "figure-changed")
 PUBLIC_STATUS_NOTE = "status compared on public history"
+
+
+def omitted_person_rows(doc):
+    """How many rows a public copy left out as about a person (counts.publicOmitted personRisk + personRecord; a held
+    item, personHeld, was never a row of any history)."""
+    if not is_public(doc):
+        return 0
+    omitted = (doc.get("counts") or {}).get("publicOmitted") or {}
+    return sum(v for k, v in omitted.items() if k in ("personRisk", "personRecord") and isinstance(v, int))
 
 
 def history_dirs(directories):
@@ -109,10 +118,17 @@ def _with_refs(inc):
 def load_history(directories, run_date, days=14):
     """Earlier live radar runs (full files, or the public copy where only it exists): incidents with their name-free
     refs, and the records already seen. directories: one path or a list."""
-    history = {"files": [], "incidents": [], "seenKeys": set(), "seenRefs": set()}
+    history = {"files": [], "incidents": [], "seenKeys": set(), "seenRefs": set(), "ambiguousRefs": set(),
+               "omittedPersonRows": 0}
     for day, name, doc in history_docs(directories, run_date, days):
         public = is_public(doc)
         history["files"].append(name)
+        history["omittedPersonRows"] += omitted_person_rows(doc)
+        # a ref on more than one source entry of the file (two rows, or one outlet's two items of one second) is
+        # ambiguous: never used to match, carry or correct (repair round 3)
+        history["ambiguousRefs"] |= duplicate_refs(
+            article_ref(s) for group in ("top", "alsoSeen") for inc in doc.get(group, []) if isinstance(inc, dict)
+            for s in _with_refs(inc)[0])
         history["seenKeys"].update(k for k in doc.get("seenRecordKeys", []) if isinstance(k, str))
         history["seenRefs"].update(k for k in doc.get("seenRecordRefs", []) if isinstance(k, str))
         for group, top in (("top", True), ("alsoSeen", False)):
@@ -127,7 +143,8 @@ def load_history(directories, run_date, days=14):
                     "public": public,
                     "id": inc.get("id"),
                     "protocol": protocol,
-                    "aliases": aliases_for(protocol or ""),
+                    # "Unknown subject" is no name: two such incidents never match by it (repair round 3)
+                    "aliases": aliases_for(protocol or "") if protocol != "Unknown subject" else set(),
                     # radar files from before the AI lane carry no lane: they held crypto incidents only
                     "lane": inc.get("lane") or "crypto",
                     "dateUtc": inc.get("dateUtc"),
@@ -143,6 +160,8 @@ def load_history(directories, run_date, days=14):
                     "refs": {s["ref"] for s in sources if s.get("ref")},
                     "sources": sources,
                     "lossEntries": losses,
+                    # the full file's own person-row mark: a row that continues it stays omitted (repair round 7)
+                    "publicOmit": None if public else inc.get("publicOmit"),
                 })
     return history
 
@@ -182,12 +201,15 @@ def match_previous(incident, history):
     """Most recent previous radar entry for the same incident, or None. A crypto incident never continues an AI one or
     the reverse: the lanes must be compatible and the types of one family ("DeepSeek" the token rug pull is not
     "DeepSeek" the chatbot's data exposure)."""
-    aliases = aliases_for(incident["protocol"])
+    aliases = aliases_for(incident["protocol"]) if incident.get("protocol") != "Unknown subject" else set()
     when = incident.get("dateUtc") or incident.get("firstSeenUtc")
     if not when:
         return None
     date = dt.date.fromisoformat(when)
-    refs = {article_ref(s) for s in incident.get("sources", [])} - {None}
+    # an ambiguous ref (cluster.ref_ambiguous) never matches: midnight, or on two items of today's run or two rows of a
+    # history file
+    ambiguous = history.get("ambiguousRefs", ())
+    refs = {r for r in (article_ref(s) for s in incident.get("sources", [])) if r and not ref_ambiguous(r, ambiguous)}
     best = None
     for prev in history["incidents"]:
         try:
@@ -197,9 +219,11 @@ def match_previous(incident, history):
         if abs((prev_date - date).days) > 3:
             continue
         # the same name, a shared article or record (ref), or, for an earlier entry whose name the public copy
-        # withheld, the fallback key (spec 4.3)
+        # withheld, the fallback key (spec 4.3). A shared ref counts only when nothing contradicts it: never when both
+        # sides have names and the names differ (repair round 3)
         named = bool(prev["aliases"]) and names_match(aliases, prev["aliases"])
-        shared = any(ref_in(ref, prev.get("refs", ())) for ref in refs)
+        contradicted = bool(aliases) and bool(prev["aliases"]) and not named
+        shared = not contradicted and any(ref_in(ref, prev.get("refs", ())) for ref in refs)
         if not (named or shared or (not prev["aliases"] and fallback_match(incident, prev))):
             continue
         if not lanes_compatible(incident.get("lane"), prev.get("lane")) or not families_compatible(incident.get("type"), prev.get("type")):
@@ -207,6 +231,35 @@ def match_previous(incident, history):
         if best is None or (prev["radarDate"], prev["top"]) > (best["radarDate"], best["top"]):
             best = prev
     return best
+
+
+def ambiguous_sharers(incident, history):
+    """Decision D5: the earlier entries that share a ref with today's row only through an ambiguous ref (a midnight
+    ref, or one on two items or rows). Used for wording and for a mark a person checks, never to match, carry or
+    correct."""
+    ambiguous = history.get("ambiguousRefs", ())
+    refs = {r for r in (article_ref(s) for s in incident.get("sources", [])) if r and ref_ambiguous(r, ambiguous)}
+    return [prev for prev in history["incidents"] if refs & set(prev.get("refs", ()))] if refs else []
+
+
+def possibly_same(incident, sharers):
+    """The id of the ONE earlier withheld entry (no name in the history) among the ambiguous sharers whose lane, type
+    and date (the incident date, else the first coverage; within 1 day) agree with today's row, else None. Only a mark in the local full file for a person to
+    check: never a match."""
+    try:
+        date = dt.date.fromisoformat((incident.get("dateUtc") or incident.get("firstSeenUtc") or "")[:10])
+    except (TypeError, ValueError):
+        return None
+    ids = set()
+    for prev in sharers:
+        try:
+            prev_date = dt.date.fromisoformat((prev.get("dateUtc") or prev.get("firstSeenUtc") or "")[:10])
+        except (TypeError, ValueError):
+            continue
+        if (not prev["aliases"] and prev.get("id") and (prev.get("lane") or "crypto") == (incident.get("lane") or "crypto")
+                and prev.get("type") == incident.get("type") and abs((prev_date - date).days) <= 1):
+            ids.add(prev["id"])
+    return ids.pop() if len(ids) == 1 else None
 
 
 def _amounts(x):
@@ -264,7 +317,7 @@ def rescrub(entry, people=None, known=frozenset()):
     return entry
 
 
-def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=frozenset()):
+def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=frozenset(), ambiguous=()):
     """The previous run's sources for this incident that are no longer in today's feeds (feeds keep about a day of
     items): they still count for the status, because a source rotating out of a feed is not a retraction. people and
     known: today's run's person tokens and known names, so a carried entry is redacted and its link withheld under
@@ -275,7 +328,7 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
     now_refs = {article_ref(s) for s in incident["sources"]} - {None}
     own = aliases_for(incident.get("protocol") or "")
     if previous.get("public"):
-        return _public_carried(previous, incident, now_refs, own)
+        return _public_carried(previous, incident, now_refs, own, ambiguous)
     out = []
     for s in previous.get("sources", []):
         key = url_key(s)
@@ -299,7 +352,8 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
         statement = statement_by(s.get("title") or "", s.get("excerpt") or "", publisher, people, known, own)
         losses = []
         for e in previous.get("lossEntries", []):
-            if url_key(e) != key and not (s.get("ref") and e.get("by") == s.get("id")
+            if url_key(e) != key and not (s.get("ref") and not ref_ambiguous(s["ref"], ambiguous)
+                                          and e.get("by") == s.get("id")
                                           and ref_identity(e.get("ref")) == ref_identity(s["ref"])):
                 continue
             if people is not None:
@@ -314,12 +368,18 @@ def carried_sources(previous, incident, no_solo=frozenset(), people=None, known=
 
 # a public file's source entry carries no text: its vote says how it counted (spec 4.2). A public carry never confirms
 # what the full carry would not: "relays-origin" and "none" are listed but never vote.
-def _public_carried(previous, incident, now_refs, own):
+def _public_carried(previous, incident, now_refs, own, ambiguous=()):
     out = []
+    # a public ref has no link, so an article an outlet republished with a new time is a new ref: an outlet that
+    # already has a source in today's row is never carried as well (one outlet, one report; repair round 5)
+    today_outlets = {s.get("id") for s in incident.get("sources", []) if s.get("id") and not s.get("carried")}
     for s in previous.get("sources", []):
         ref = s.get("ref")
         vote = s.get("vote")
-        if not ref or ref_seen(ref, now_refs) or vote == "roundup" or s.get("roundup"):
+        # an ambiguous ref (repair round 3) is never carried: it may be today's article, or another one
+        if not ref or ref_ambiguous(ref, ambiguous) or ref_seen(ref, now_refs) or vote == "roundup" or s.get("roundup"):
+            continue
+        if s.get("id") in today_outlets:
             continue
         entry = dict(s)
         entry["carried"] = True
@@ -351,7 +411,7 @@ def _public_carried(previous, incident, now_refs, own):
     return out
 
 
-def corrections(incident, previous):
+def corrections(incident, previous, ambiguous=()):
     """Changes since the previous radar run (candidates for a pinned correction). A status change counts only when it
     survives the carried-over sources (a feed rotating is not a change); a figure change only when the SAME source
     (the same article) now states a different figure. A new source repeating a known figure is not a change."""
@@ -366,10 +426,13 @@ def corrections(incident, previous):
     if rows is None:
         rows = [(by, frozenset({key}), amount) for by, key, amount in previous["losses"]]
     known = {amount for _, _, amount in rows}
+    # an ambiguous ref (repair round 3) never says two figures are the same article's: today's keys leave it out, so
+    # no earlier key can meet it in the intersection below
     now = {}
     for entry in incident["reportedLosses"]:
-        group = now.setdefault((entry["by"], loss_key(entry)), [set(), set()])
-        group[0].update(loss_keys(entry))
+        keys = {k for k in loss_keys(entry) if not ref_ambiguous(k, ambiguous)}
+        group = now.setdefault((entry["by"], loss_key(entry) if keys else f"ambiguous:{len(now)}"), [set(), set()])
+        group[0].update(keys)
         group[1].add(round(entry["amountUsd"]))
     for key in sorted(now, key=lambda k: (k[0] or "", k[1] or "")):
         keys, amounts = now[key]

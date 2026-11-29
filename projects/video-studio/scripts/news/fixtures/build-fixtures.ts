@@ -200,7 +200,7 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'FixtureSwap said it is seeking to recover about $1.1 million that an exchange froze.';
 			brief.sources.push({id: 'src-wire-2', url: 'https://news.example.com/2026/11/24/fixtureswap-recovery', title: 'FixtureSwap seeks to recover $1.1 million', publisher: 'Example Wire', kind: 'news', publishedAt: '2026-11-24T09:00:00Z', excerpt});
-			brief.facts.push({id: 'f6', text: excerpt, sourceIds: ['src-wire-2'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
+			brief.facts.push({id: 'f6', text: excerpt, sourceIds: ['src-wire-2'], excerpts: [excerpt], incidentId: '2026-11-23-w20261123-1'});
 			sb.sources.push({id: 'src-wire-2', title: 'FixtureSwap seeks to recover $1.1 million (Example Wire)', url: 'https://news.example.com/2026/11/24/fixtureswap-recovery', accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's03', 'According to Example Wire, FixtureSwap lost about {$1.1 million|one point one million dollars} that an exchange froze [src:src-wire-2].');
 		},
@@ -252,7 +252,7 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'FixtureSwap said it suspects a phishing attack on a signer, but the cause is unconfirmed.';
 			brief.sources.push({id: 'src-wire-3', url: 'https://news.example.com/2026/11/24/fixtureswap-cause', title: 'FixtureSwap looks at signer phishing', publisher: 'Example Wire', kind: 'news', publishedAt: '2026-11-24T10:00:00Z', excerpt});
-			brief.facts.push({id: 'f7', text: excerpt, sourceIds: ['src-wire-3'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
+			brief.facts.push({id: 'f7', text: excerpt, sourceIds: ['src-wire-3'], excerpts: [excerpt], incidentId: '2026-11-23-w20261123-1'});
 			sb.sources.push({id: 'src-wire-3', title: 'FixtureSwap looks at signer phishing (Example Wire)', url: 'https://news.example.com/2026/11/24/fixtureswap-cause', accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's02', 'According to Example Wire, FixtureSwap blames a phishing attack on a signer [src:src-wire-3].');
 		},
@@ -352,9 +352,9 @@ const MUTATIONS: Mut[] = [
 	},
 	{
 		slug: 'bad-r10-redraw',
-		about: "R10: redraws and embeds another outlet's chart.",
-		expect: ['R10'],
-		codes: ['R10.media-key', 'R10.their-media', 'R10.screenshot'],
+		about: "R10: redraws and embeds another outlet's chart; R4b: onScreen.image is not a key the show reads (repair round 3).",
+		expect: ['R4b', 'R10'],
+		codes: ['R10.media-key', 'R10.their-media', 'R10.screenshot', 'R4b.unknown-field'],
 		mutate: (sb) => {
 			const s = scene(sb, 's03');
 			s.onScreen = {title: "Example Security Lab's chart, redrawn", image: 'lab-chart.png', bullets: ['About 1,400 ETH out (Example Security Lab)', 'Bridged to another network']};
@@ -379,7 +379,7 @@ const MUTATIONS: Mut[] = [
 		mutate: (sb, brief) => {
 			const excerpt = 'Commissioner Avery Example said the bureau is working with FixtureSwap to trace the funds.';
 			brief.sources.push({id: 'src-police', url: POLICE_URL, title: 'Bureau statement on FixtureSwap', publisher: 'Example Police Bureau', kind: 'law-enforcement', publishedAt: '2026-11-24T10:00:00Z', excerpt});
-			brief.facts.push({id: 'f6', text: 'The Example Police Bureau says it is working with FixtureSwap to trace the funds.', sourceIds: ['src-police'], excerpts: [excerpt], incidentId: '2026-11-23-fixtureswap'});
+			brief.facts.push({id: 'f6', text: 'The Example Police Bureau says it is working with FixtureSwap to trace the funds.', sourceIds: ['src-police'], excerpts: [excerpt], incidentId: '2026-11-23-w20261123-1'});
 			sb.sources.push({id: 'src-police', title: 'Bureau statement on FixtureSwap (Example Police Bureau)', url: POLICE_URL, accessed: '2026-11-24', status: 'verified'});
 			append(sb, 's03', 'Commissioner Avery Example said the bureau is working with FixtureSwap to trace the funds [src:src-police].');
 		},
@@ -400,13 +400,13 @@ const MUTATIONS: Mut[] = [
 			];
 			const fact = (text: string, sid: string, url: string, quote: string) => ({text, sourceId: sid, url, quote, field: 'excerpt'});
 			const radar = {
-				id: '2026-11-23-fixtureswap',
+				id: '2026-11-23-w20261123-1',
 				title: 'FixtureSwap: reported key compromise (developing)',
 				protocol: 'FixtureSwap',
-				// the radar vetted it (a record-shaped name of a listed protocol): its named id is in public form
+				// the radar vetted it (the made-up protocol stands for an allowlist entry): its named id is in public form
 				subjectVetted: true,
 				subjectCanonical: 'FixtureSwap',
-				subjectBasis: 'record',
+				subjectBasis: 'allowlist',
 				chains: ['Ethereum'],
 				type: 'key-compromise',
 				dateUtc: '2026-11-23',

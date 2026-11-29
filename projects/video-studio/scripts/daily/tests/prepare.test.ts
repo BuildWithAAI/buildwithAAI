@@ -7,7 +7,8 @@ import {buildBrief, buildFacts, indexSources, mustNotSayFor} from '../lib/brief.
 import {parseChannel} from '../lib/channel.ts';
 import {runPrepare} from '../lib/prepare.ts';
 import {renderResearchMd} from '../lib/research.ts';
-import {selectCandidates} from '../lib/select.ts';
+import {dateSlugFor, selectCandidates} from '../lib/select.ts';
+import {useStudioRoot, vetStrings} from '../lib/public-brief.ts';
 import type {DailyBrief, RadarIncident} from '../lib/types.ts';
 import {cell, rektFor, renderWriterMd, skeleton} from '../lib/writer.ts';
 import {argAfter, DATE, fakeExec, fixtureBridge, fixtureLend, fixturePhish, fixtureSwap, NOW, radarFile, seedRadarDay, STUDIO, tempRoot, touch, writeJsonFile, seedFull} from './helpers.ts';
@@ -39,6 +40,11 @@ const ctx = (over: Partial<Parameters<typeof selectCandidates>[1]> = {}) => ({
 describe('selection', () => {
 	const all = () => [fixtureLend(), fixturePhish(), fixtureSwap(), fixtureBridge()].sort((a, b) => b.score.total - a.score.total);
 	it('picks the best eligible story and two alternates; developing stories are never auto-picked', () => {
+		// the made-up organisations are allowlisted in a test root only (P2: a folder is named only after an allowlist entry)
+		const t = tempRoot();
+		useStudioRoot(t.root);
+		vetStrings();
+		t.cleanup();
 		const s = selectCandidates(all(), ctx());
 		assert.equal(s.decision, 'video');
 		assert.equal(s.primary?.incidentId, '2026-11-23-fixtureswap');
@@ -48,6 +54,11 @@ describe('selection', () => {
 		const phish = s.considered.find((c) => c.incidentId === '2026-11-23-fixturephish');
 		assert.ok(phish && phish.reasons.some((r) => r.includes('no strong analysis')));
 		assert.equal(s.primary?.dateSlug, '2026-11-24-fixtureswap');
+	});
+	it('a subject the radar marked vetted but that is not an allowlist entry never names the folder (P2, repair round 3)', () => {
+		const odd = {...fixtureSwap(), id: '2026-11-23-marlowfen', protocol: 'Marlowfen', subjectCanonical: 'Marlowfen'};
+		assert.match(dateSlugFor(DATE, odd), /^2026-11-24-key-compromise-[0-9a-f]{6}$/);
+		assert.equal(dateSlugFor(DATE, {...odd, id: '2026-11-23-fixtureswap', protocol: 'FixtureSwap', subjectCanonical: 'FixtureSwap'}), '2026-11-24-fixtureswap', 'an allowlisted one does');
 	});
 	it('publishes nothing when nothing is confirmed', () => {
 		const s = selectCandidates([fixtureLend()], ctx());

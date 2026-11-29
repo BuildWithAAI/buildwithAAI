@@ -1,12 +1,11 @@
-# Voice step, ja + zh G2P (installed by setup.sh unless VOICE_SKIP_CJK=1).
+# Voice step, ja + zh G2P extras (installed by setup.sh unless VOICE_SKIP_CJK=1; misaki itself is in requirements.txt).
 # misaki is hexgrad's G2P that Kokoro v1.0 (2025-01-27) was trained with. 0.7.4 (2025-02-04) is the
 # last release that allows Python 3.13 (0.7.5+ require <3.13). Everything runs offline: jieba,
 # pypinyin and cn2an ship their dictionaries; unidic-lite ships the MeCab dictionary for fugashi.
 # Licences: misaki Apache-2.0; jieba, pypinyin, cn2an, proces, ordered-set, jaconv, unidic-lite MIT;
 # fugashi MIT AND BSD-3-Clause; mojimoji Apache-2.0; regex Apache-2.0 AND CNRI-Python.
 # mojimoji and jieba/unidic-lite build from source (mojimoji needs a C/C++ compiler).
-misaki==0.7.4
-regex==2026.11.8
+# misaki==0.7.4 and regex==2026.11.8 are in requirements.txt (the news gate's vocabulary needs misaki too)
 jieba==0.42.1
 pypinyin==0.55.0
 cn2an==0.5.24

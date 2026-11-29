@@ -8,6 +8,8 @@ import {readJson, writeAtomic, type JsonRead} from './io.ts';
 import {renderMarkdown} from './report.ts';
 import {GATE_VERSION, runRules, sortFindings, summarize, type RulesOutput} from './rules.ts';
 import type {Finding, GateResult} from './types.ts';
+import {subjectOk, useStudioRoot} from '../../daily/lib/public-brief.ts';
+import {VOCABULARY_FIX, vocabularyProblem} from './names.ts';
 
 export const SLUG_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,80}$/;
 export const CHANNEL = 'zoora-security';
@@ -53,7 +55,8 @@ const isPublicBrief = (d: unknown): d is Record<string, unknown> =>
 export const publicBriefAsBrief = (d: Record<string, unknown>): Record<string, unknown> => {
 	const arr = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 	const inc = d.incident && typeof d.incident === 'object' ? (d.incident as Record<string, unknown>) : null;
-	const subject = inc && typeof inc.subject === 'string' && inc.subject ? inc.subject : null;
+	// P2: the subject is allowlisted for the gate only when it is an exact allowlist string (validatePublicBrief's rule)
+	const subject = inc && inc.subjectBasis === 'allowlist' && subjectOk(inc.subject) ? (inc.subject as string) : null;
 	const incidents = inc
 		? [{id: inc.id, name: subject ?? 'subject withheld', status: inc.status === 'developing' ? 'developing' : 'confirmed', date: inc.dateUtc, ...(subject ? {} : {nameKnown: false})}]
 		: arr(d.rundown).map((r) => ({id: r.id, name: 'subject withheld', status: r.status === 'developing' ? 'developing' : 'confirmed', nameKnown: false}));
@@ -71,6 +74,8 @@ export const publicBriefAsBrief = (d: Record<string, unknown>): Record<string, u
 
 export const runGate = (o: GateOptions): GateRun => {
 	const root = o.studioRoot;
+	// the studio root's own sources.json and allowlist (a test or scratch root) count, as in check-public
+	useStudioRoot(root);
 	const contentRoot = o.contentRoot ?? join(root, 'content', CHANNEL);
 	const storyboardPath = o.storyboardPath ?? join(contentRoot, o.slug, 'storyboard.json');
 	const publicMode = o.mode === 'public';
@@ -94,7 +99,10 @@ export const runGate = (o: GateOptions): GateRun => {
 	let rules: RulesOutput = {findings: [], claims: [], developing: {incidents: [], label: null, labelVia: null, spokenIn: null}, analysis: [], corrections: {applicable: [], pinnedComments: []}, citedSourceIds: []};
 	if (publicMode && br.ok && !isPublicBrief(br.data)) inputErr('brief', `${rel(root, briefPath)} is not a public brief (brief.public.json).`, 'Public mode reads brief.public.json: run node scripts/daily/run.ts publish-brief <slug>.');
 	const briefData = br.ok ? (publicMode ? (isPublicBrief(br.data) ? publicBriefAsBrief(br.data) : {}) : br.data) : br.missing ? null : {};
-	if (sb.ok) rules = runRules({storyboard: sb.data, brief: briefData, corrections: data(co), allowlist: al.ok ? al.data : {}, slug: o.slug, incidentId: o.incident, mode: publicMode ? 'public' : 'full'});
+	// D4: the public vocabulary is generated and pinned; without it the public gate runs no rule and fails closed
+	const vocab = publicMode ? vocabularyProblem() : null;
+	if (vocab) pre.push({rule: 'INPUT', code: 'INPUT.vocabulary', severity: 'error', where: {surface: 'vocabulary'}, message: vocab, fix: VOCABULARY_FIX});
+	if (sb.ok && !vocab) rules = runRules({storyboard: sb.data, brief: briefData, corrections: data(co), allowlist: al.ok ? al.data : {}, slug: o.slug, incidentId: o.incident, mode: publicMode ? 'public' : 'full'});
 	// a brief that exists but does not parse is reported once (above), not again as "missing"
 	const findings = [...pre, ...rules.findings.filter((f) => !(f.code === 'INPUT.brief-missing' && !br.ok && !br.missing))];
 

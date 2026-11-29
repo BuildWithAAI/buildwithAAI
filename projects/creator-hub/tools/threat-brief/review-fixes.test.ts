@@ -138,12 +138,12 @@ describe('the lane swap is worded as such', () => {
 
 describe('subjects and statuses', () => {
 	it('an AI subject read from a headline shape is never named or allowed', () => {
-		const unknown = ai({protocol: 'IntelBroker', title: 'IntelBroker: reported data exposure through an AI tool (developing)', subjectKnown: false});
+		const unknown = ai({protocol: 'VexHarbor', title: 'VexHarbor: reported data exposure through an AI tool (developing)', subjectKnown: false});
 		const {brief, allow: extended} = buildBrief(radarWith([unknown, ...raw.top]), {allow, now: NOW, show: null});
 		const shown = brief.incidents[0]!;
 		assert.equal(shown.name, 'data exposure through an AI tool, reported by Example Wire');
-		assert.doesNotMatch(brief.subject, /IntelBroker/);
-		assert.equal(extended.tokens.has('intelbroker'), false);
+		assert.doesNotMatch(brief.subject, /VexHarbor/);
+		assert.equal(extended.tokens.has('vexharbor'), false);
 		assert.equal(hasErrors(lintBriefText(brief, extended)), false);
 	});
 

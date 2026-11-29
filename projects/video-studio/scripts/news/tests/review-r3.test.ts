@@ -29,7 +29,7 @@ const findings = (edit: Edit) => {
 };
 const codes = (edit: Edit, rule: string) => findings(edit).filter((f) => f.rule === rule).map((f) => f.code.replace(/^R\d+\./, ''));
 const ai: Edit = (_sb, brief) => {
-	brief.incident = {id: '2026-11-23-fixtureswap', lane: 'ai', type: 'prompt-injection'};
+	brief.incident = {id: '2026-11-23-w20261123-1', lane: 'ai', type: 'prompt-injection'};
 };
 const s05 = (narration: string): Edit => (sb) => {
 	sb.scenes.find((s: {id: string}) => s.id === 's05').narration = narration;

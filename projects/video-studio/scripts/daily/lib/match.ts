@@ -78,18 +78,38 @@ export const namesMatch = (a: Set<string>, b: Set<string>): boolean => {
 export type IncidentRef = {id?: string | null; protocol?: string | null; date?: string | null; lane?: string | null; type?: string | null; docRef?: string | null; sourceKeys?: readonly string[] | null; amounts?: readonly number[] | null};
 
 const RECORD_REF = /^([a-z0-9][a-z0-9-]{1,40}@\d{4}-\d{2}-\d{2})\$(\d{1,15}|na)$/;
+const NEWS_REF = /^[a-z0-9][a-z0-9-]{1,40}@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/** A news ref whose time is midnight (radar cluster.date_only_ref): a feed that gives a date only, so every item of that outlet and day shares it. */
+export const dateOnlyRef = (ref?: string | null): boolean => !!ref && NEWS_REF.test(ref) && ref.endsWith('T00:00:00Z');
+/** The refs that occur more than once across `lists` (radar cluster.duplicate_refs): one outlet's two items of the same second, two rows of one file. */
+export const duplicateRefs = (lists: Iterable<readonly (string | null | undefined)[]>): Set<string> => {
+	const seen = new Set<string>();
+	const dup = new Set<string>();
+	for (const list of lists) for (const r of list) if (r) (seen.has(r) ? dup : seen).add(r);
+	return dup;
+};
+/**
+ * Repair round 3 (blocking, radar cluster.ref_ambiguous): a ref that may stand for two different articles is never
+ * identity: a midnight news ref, or one in `ambiguous` (it occurs on more than one source entry of the radar file,
+ * the brief, or a history file).
+ */
+export const refAmbiguous = (ref?: string | null, ambiguous?: ReadonlySet<string> | null): boolean => !!ref && (dateOnlyRef(ref) || !!ambiguous?.has(ref));
 /**
  * Two keys name the same article or record, for IDENTITY (radar cluster.refs_equal): equal strings, and never a record
  * ref that states no amount ("$na"). Two different records of one tracker on one date without an amount share the same
  * "$na" ref, and a migrated "$na" ref stood for any record of that source and date, so such a ref never makes two
  * incidents one (public-copy review, round 1); the name-free fallback key still can.
  */
-export const refsEqual = (a?: string | null, b?: string | null): boolean => {
+export const refsEqual = (a?: string | null, b?: string | null, ambiguous?: ReadonlySet<string> | null): boolean => {
 	if (!a || !b) return false;
 	const na = (x: string) => RECORD_REF.exec(x)?.[2] === 'na';
-	return !na(a) && !na(b) && a === b;
+	return !na(a) && !na(b) && !refAmbiguous(a, ambiguous) && !refAmbiguous(b, ambiguous) && a === b;
 };
-export const shareRef = (a?: readonly string[] | null, b?: readonly string[] | null): boolean => (a ?? []).some((x) => (b ?? []).some((y) => refsEqual(x, y)));
+export const shareRef = (a?: readonly string[] | null, b?: readonly string[] | null, ambiguous?: ReadonlySet<string> | null): boolean => (a ?? []).some((x) => (b ?? []).some((y) => refsEqual(x, y, ambiguous)));
+
+/** The organisations a crypto-news story names ("A and B", "A, B and C"), normalised. */
+const actorsOf = (protocol: string): Set<string> => new Set(protocol.split(/, | and /).map(normName).filter(Boolean));
 
 /**
  * The name-free fallback key (radar history.fallback_match, spec 4.3) for an incident whose name is withheld and that
@@ -128,23 +148,33 @@ export const familiesCompatible = (a?: string | null, b?: string | null): boolea
  * "already covered": no repeat video); with 'no-match' it does not (the cautious direction for corrections: never
  * compare two different incidents).
  */
-export const sameIncident = (a: IncidentRef, b: IncidentRef, o: {days?: number; unknownDate?: 'match' | 'no-match'} = {}): boolean => {
+export const sameIncident = (a: IncidentRef, b: IncidentRef, o: {days?: number; unknownDate?: 'match' | 'no-match'; ambiguous?: ReadonlySet<string> | null} = {}): boolean => {
 	if (a.id && b.id && a.id === b.id) return true;
 	// crypto-news stories are named by their actors ("SEC", "South Korea"), which appear in many different stories a
 	// week: never the name-and-date rule. The same story has the same document, or shares an article.
 	if (a.lane === 'general' || b.lane === 'general') {
 		if (a.lane !== b.lane) return false;
 		if (a.docRef && b.docRef && a.docRef === b.docRef) return true;
-		return shareRef(a.sourceKeys, b.sourceKeys);
+		// repair round 3 (radar general._shared_keys): a shared ref never joins two stories that both name
+		// organisations and share none of them
+		if (a.protocol && b.protocol) {
+			const x = actorsOf(a.protocol);
+			if (![...actorsOf(b.protocol)].some((n) => x.has(n))) return false;
+		}
+		return shareRef(a.sourceKeys, b.sourceKeys, o.ambiguous);
 	}
 	// a crypto story and an AI story that share a name ("Cyber Bridge" and the "National Cyber Security Centre",
 	// "Gemini" the exchange and "Google Gemini") are two incidents
 	if (!lanesCompatible(a.lane, b.lane) || !familiesCompatible(a.type, b.type)) return false;
-	// spec "public copy" 5.2: every lane matches on a shared article or record (name-free refs), whatever the names say
-	if (shareRef(a.sourceKeys, b.sourceKeys)) return true;
+	// spec "public copy" 5.2: every lane matches on a shared article or record (name-free refs). Repair round 3 (radar
+	// history.match_previous): a shared ref counts only when nothing contradicts it: never when both sides have names
+	// and the names differ, and never an ambiguous ref (midnight, or on two entries of one file)
+	const named = !!a.protocol && !!b.protocol && namesMatch(aliasesFor(a.protocol), aliasesFor(b.protocol));
+	const contradicted = !!a.protocol && !!b.protocol && !named;
+	if (!contradicted && shareRef(a.sourceKeys, b.sourceKeys, o.ambiguous)) return true;
 	// a withheld subject has no name to compare: only the name-free fallback key
 	if (!a.protocol || !b.protocol) return fallbackMatch(a, b);
-	if (!namesMatch(aliasesFor(a.protocol), aliasesFor(b.protocol))) return false;
+	if (!named) return false;
 	if (!isDate(a.date) || !isDate(b.date)) return (o.unknownDate ?? 'match') === 'match';
 	return Math.abs(daysBetween(a.date, b.date)) <= (o.days ?? 3);
 };

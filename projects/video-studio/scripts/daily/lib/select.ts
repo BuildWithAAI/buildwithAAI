@@ -5,10 +5,11 @@
  */
 import {createHash} from 'node:crypto';
 import type {PreviousEpisode} from './history.ts';
-import {sameIncident} from './match.ts';
+import {duplicateRefs, sameIncident} from './match.ts';
 import {incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf, typeName} from './radar.ts';
 import type {CandidateSummary, RadarIncident, Selection} from './types.ts';
 import {isGeneralStory} from './types.ts';
+import {subjectOk} from './public-brief.ts';
 import {slugify} from './util.ts';
 
 export const COVERED_DAYS = 14;
@@ -26,22 +27,29 @@ export const POLICY = [
 ];
 
 export const dateSlugFor = (date: string, inc: RadarIncident): string => {
-	// a subject that may be a person never names the episode's folder: its type and a short stable key instead
-	if (!subjectKnown(inc)) return `${date}-${slugify(typeName(inc), 32)}-${createHash('sha256').update(inc.id).digest('hex').slice(0, 6)}`;
+	// a subject that may be a person never names the episode's folder: its type and a short stable key instead. P2
+	// (repair round 3): the folder name is committed, so it is named only after an exact allowlist string (subjectOk)
+	if (!subjectKnown(inc) || !subjectOk(subjectOf(inc))) return `${date}-${slugify(typeName(inc), 32)}-${createHash('sha256').update(inc.id).digest('hex').slice(0, 6)}`;
 	// named: from the radar's id, which is the slug of the CANONICAL vetted subject (spec 2.5), else the canonical string
 	const fromId = inc.id.replace(/^\d{4}-\d{2}-\d{2}-/, '');
 	return `${date}-${slugify(fromId || subjectOf(inc), 40)}`;
 };
 
 /**
- * A row the public radar copy leaves out because it is about a person (spec 2.2): the radar's personRisk, or a member
- * that is a person's incident-database record (its stored title is the parser's "[named person]" form, or the record
- * was joined with its words withheld). Such a row is never a video: never picked automatically, and --pick refuses it,
- * so no committed brief.public.json ever traces a row the public copy omits (review round 1).
+ * A row the public radar copy leaves out because it is about a person (spec 2.2): the radar's own mark (publicOmit,
+ * repair round 3: every person signal it has), its personRisk, or a member that is a person's incident-database record
+ * (its stored title is the parser's "[named person]" form, or the record was joined with its words withheld). Such a
+ * row is never a video: never picked automatically, --pick refuses it, and the weekly's judge() refuses it whatever
+ * --include or --lead say, so no committed file ever traces a row the public copy omits.
  */
 export const aboutAPerson = (inc: RadarIncident): boolean =>
+	// any publicOmit mark (personRisk, personRecord, personHeld): the radar writes it on every run, and `radar.py
+	// publish` writes it into a full file it re-projects (repair round 4)
+	!!inc.publicOmit ||
 	inc.personRisk === true ||
-	inc.sources.some((s) => (s.kind === 'structured' || s.tracker === true) && (s.textWithheld === 'person-subject record' || /\[named person\]/.test(s.title ?? '')));
+	// a tracker record that is a person's: the parser's or the cluster's form, or its own text the redaction marked
+	// (radar vet.person_row_member, publish._person_record_row; a full file written before the mark)
+	inc.sources.some((s) => (s.kind === 'structured' || s.tracker === true) && (s.textWithheld === 'person-subject record' || /\[named person\]/.test(`${s.title ?? ''} ${s.excerpt ?? ''}`)));
 export const PERSON_REASON = 'about a person: the public radar copy omits this row, and it is never a video';
 
 export type SelectContext = {
@@ -49,6 +57,8 @@ export type SelectContext = {
 	previous: PreviousEpisode[];
 	strongAnalysis: (inc: RadarIncident) => {available: string[]; why: string[]};
 	pick?: string;
+	/** Refs never used as identity (repair round 3): on two source entries of a recent radar file (history.ambiguousRefsIn). */
+	ambiguous?: ReadonlySet<string>;
 };
 
 export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext): CandidateSummary => {
@@ -65,7 +75,7 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 			p.approved &&
 			p.date !== ctx.date &&
 			// every lane matches on a shared ref (spec 5.2); a withheld subject is matched by refs or the fallback key only
-			(sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null, docRef: p.docRef ?? null, sourceKeys: p.sourceKeys ?? null, amounts: p.amounts ?? null}, {id: inc.id, protocol: subjectKnown(inc) ? subjectOf(inc) : null, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type, docRef: inc.general?.docRef ?? null, sourceKeys: sourceKeysOf(inc), amounts: inc.reportedLosses.map((l) => l.amountUsd)}) ||
+			(sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null, docRef: p.docRef ?? null, sourceKeys: p.sourceKeys ?? null, amounts: p.amounts ?? null}, {id: inc.id, protocol: subjectKnown(inc) ? subjectOf(inc) : null, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type, docRef: inc.general?.docRef ?? null, sourceKeys: sourceKeysOf(inc), amounts: inc.reportedLosses.map((l) => l.amountUsd)}, {ambiguous: ctx.ambiguous}) ||
 				(!!p.incidentId && related.has(p.incidentId)) ||
 				(p.relatedIds ?? []).includes(inc.id)),
 	);
@@ -95,7 +105,9 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 };
 
 /** `candidates` best score first. */
-export const selectCandidates = (candidates: RadarIncident[], ctx: SelectContext): Selection => {
+export const selectCandidates = (candidates: RadarIncident[], ctx0: SelectContext): Selection => {
+	// a ref on two source entries of today's candidates is ambiguous as well (two items of one outlet and second)
+	const ctx = {...ctx0, ambiguous: new Set([...(ctx0.ambiguous ?? []), ...duplicateRefs(candidates.map((c) => c.sources.map((s) => s.ref || s.urlRef || s.url || '')))])};
 	const considered = candidates.map((inc, i) => summarize(inc, i + 1, ctx));
 	const approvedToday = ctx.previous.find((p) => p.approved && p.date === ctx.date);
 	if (ctx.pick) {

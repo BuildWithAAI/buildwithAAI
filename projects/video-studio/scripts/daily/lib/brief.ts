@@ -13,7 +13,7 @@ import type {BriefFact, BriefIncident, BriefSource, CandidateSummary, DailyBrief
 import {isAiStory, isGeneralStory} from './types.ts';
 import type {BriefFigure} from './types.ts';
 import {slugNamesPerson, urlOrigin} from './persons.ts';
-import {citableLosses, incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
+import {citableLosses, incidentName, incidentTitle, sourceKeysOf, subjectKnown, subjectOf, TYPE_WORDS} from './radar.ts';
 import {publicFormOf} from './public-brief.ts';
 import {DAILY_BRIEF_SCHEMA} from './types.ts';
 import {clip, lossFigureGroups, unique, usdExact} from './util.ts';
@@ -144,7 +144,7 @@ export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: 
 	const named = idx.sources.some((s) => /\[named person\]/.test(`${s.title} ${s.excerpt ?? ''}`));
 	out.push({
 		rule: 'names',
-		text: `No individual's name, handle, likeness or hint (suspects, victims, founders, investigators).${redacted || named ? ` The radar redacted ${redacted || 'some'} name(s) as "[named person]"; never fill them in or describe who they are.` : ''} Organisations, protocols and agencies are fine; an official only when a cited law-enforcement or regulator release names them.`,
+		text: `No individual's name, handle, likeness or hint (suspects, victims, founders, investigators).${redacted || named ? ` The radar redacted ${redacted || 'some'} name(s) as "[named person]"; never fill them in or describe who they are.` : ''} An organisation, protocol or agency is named only when it is an exact entry of scripts/news/allowlist.json (the public check refuses every other name, an organisation-shaped one included); an official only when a cited law-enforcement or regulator release names them.${subjectKnown(inc) ? '' : ` This incident's subject is WITHHELD: it is not on the reviewed allowlist, so never name it (not in narration, titles, labels or thumbnails); use its type only, as in: the protocol, this ${TYPE_WORDS[inc.type] ?? 'incident'}.`}`,
 	});
 	// one figure only when the quotes differ by their own stated rounding ($10,393,057 and $10.39 million): util.ts figureGroups
 	const figures = lossFigureGroups(citableLosses(inc));
@@ -331,7 +331,8 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 			// subject is its canonical spelling (spec section 3), and only that string ever reaches the public brief
 			protocol: subjectKnown(inc) ? subjectOf(inc) : incidentName(inc),
 			subject: subjectKnown(inc) ? subjectOf(inc) : null,
-			...(subjectKnown(inc) ? {subjectBasis: inc.subjectBasis === 'record' ? ('record' as const) : ('allowlist' as const)} : {}),
+			// P2: the only basis is the allowlist (the radar no longer vets a name from a record); publicBrief checks the string
+			...(subjectKnown(inc) ? {subjectBasis: 'allowlist' as const} : {}),
 			// every lane: what a later day matches the episode by (name-free refs; spec 5.2)
 			sourceKeys: sourceKeysOf(inc),
 			type: inc.type,

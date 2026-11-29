@@ -1,21 +1,20 @@
-"""When a name may be public (the public radar copy, spec section 3).
+"""When a name may be public (the public radar copy, spec section 3), and when a row is about a person (spec 2.2).
 
-The result of vetting is a CANONICAL string: the allowlist entry's own spelling, or an incident-database record's name
-as written. Only that string is ever published or slugged into an id; the raw subject a headline gave never is.
+The result of vetting is a CANONICAL string: the allowlist entry's own spelling. Only that string is ever published or
+slugged into an id; the raw subject a headline or a tracker record gave never is.
 
-Rule 0 (shape gate, both rules): the raw name holds none of ( ) [ ] { } @ / \\ # | : and equals its own canonical form
-under textutil.norm_name (case and spacing only). core_name is never used here: it strips parentheticals, so
+Rule 0 (shape gate): the raw name holds none of ( ) [ ] { } @ / \\ # | : and equals its own canonical form under
+textutil.norm_name (case and spacing only). core_name is never used here: it strips parentheticals, so
 "Zentrix (Quorrin Vexley)" would vet as "zentrix" and publish the raw string.
-Rule 1 (allowlist): the news gate's allowlist keys organisations, protocols, securityFirms and chains, plus members of
-an aliases group that holds one of those. "A and B" / "A, B and C" vet only when every part vets. A missing or
-unreadable allowlist vets nothing (fail closed).
-Rule 2 (DefiLlama record, security incidents only): a structured member of defillama-hacks with a listed protocol id,
-a positive target type, the incident's own name, one token or "<word> <org word>", no person signal in the name and
-no person word in the record's text, and (f) no member of the incident at all (another DefiLlama or SlowMist record, a
-news item) speaks of a person (text_speaks_of_person), nor is a person's tracker record or has person risk.
-Personal risk always wins: a personRisk row never vets. A name on a never-vet list (blocked, officials, show, terms,
-ambiguousNames) never vets by EITHER rule: rule 2 checks the whole name and its first token against those lists, and
-every token against the person lists (blocked, officials). Without a readable allowlist rule 2 vets nothing either.
+Rule 1 (allowlist), the ONLY rule (repair round 3, P2): the news gate's allowlist keys organisations, protocols,
+securityFirms and chains, plus members of an aliases group that holds one of those. "A and B" / "A, B and C" vet only
+when every part vets. A missing or unreadable allowlist vets nothing (fail closed). A name on a never-vet list
+(blocked, officials, show, terms, ambiguousNames) never vets. Personal risk always wins: a personRisk row never vets.
+There is no rule that vets a name from a tracker record's shape: three review rounds each found another record-name
+shape such a rule let through. A name becomes public only by a person adding it to the allowlist in a reviewed edit.
+
+Person rows (P4): a person signal never decides a name, it decides OMISSION. person_row() says when a row of the full
+file is about a person; the public copy then leaves it out, counts it and keeps its refs out of seenRecordRefs.
 """
 
 import re
@@ -26,13 +25,17 @@ from .textutil import norm_name
 FORBIDDEN_CHARS = tuple("()[]{}@/\\#|:")
 SUBJECT_KEYS = ("organisations", "protocols", "securityFirms", "chains")
 NEVER_KEYS = ("blocked", "officials", "show", "terms", "ambiguousNames")
-POSITIVE_TARGET_TYPES = ("DeFi Protocol", "CEX", "Chain", "Liquidity Pool", "NFTfi", "Prediction Market",
-                         "Gambling Platform")
+# a tracker record's target type that is an individual, not an organisation (DefiLlama "Wallet", "Individual" ...)
+PERSON_TARGET = re.compile(r"\b(?:wallets?|individuals?|persons?|people|users?|whales?|traders?|investors?|eoa)\b",
+                           re.IGNORECASE)
+# a record name with a handle's or an ENS name's shape (one token that starts lowercase or holds a digit, an underscore
+# or a dot: "sablewick", "sablewick.eth", "qv_2"; an inner capital alone is not one: "CyberConnect", "PancakeSwap")
+_HANDLE_SHAPE = re.compile(r"^[a-z]|[\d_.]")
+_OWNS = r"['’]s\s+(?:(?:crypto|hot|cold|personal|ledger|metamask|phantom|trading|main)\s+)?(?:wallets?|accounts?|funds|savings|life savings|portfolio|keys|seed phrase)\b"
 ORG_WORDS = ("protocol", "finance", "exchange", "network", "labs", "lab", "bridge", "dao", "swap", "dex", "defi",
              "perps", "lend", "lending", "chain", "capital", "markets", "market", "fund", "vault", "vaults", "pool",
              "pools", "v1", "v2", "v3", "v4")
-BASES = ("allowlist", "record")
-RECORD_SOURCE = "defillama-hacks"
+BASES = ("allowlist",)
 
 _INDEX = {}
 _SAID = re.compile(r"\b(?:said|says|told|tells|wrote|tweeted|posted)\b")
@@ -120,8 +123,8 @@ def vet_name(raw, allowlist=None):
 
 def is_allowlist_string(subject, allowlist=None):
     """The validator's side of rule 1 (no record data): the string EQUALS an allowlist entry of the four keys, or a
-    join of such entries."""
-    if not isinstance(subject, str) or not subject:
+    join of such entries. An entry holding a rule 0 character never passes (parity with the daily subjectOk)."""
+    if not isinstance(subject, str) or not subject or any(ch in subject for ch in FORBIDDEN_CHARS):
         return False
     _canonical, _never, entries = _index(allowlist)
     if subject in entries:
@@ -130,65 +133,9 @@ def is_allowlist_string(subject, allowlist=None):
     return len(parts) >= 2 and all(p in entries for p in parts)
 
 
-PERSON_KEYS = ("blocked", "officials")
-
-
-def _never_hit(name, allowlist=None):
-    """True when the name may not vet by its never-vet lists: the whole name or its first token is on blocked,
-    officials, show, terms or ambiguousNames, or any token (other than an organisation word) is a token of a blocked or
-    official entry. True as well when there is no readable allowlist (fail closed)."""
-    data = _allowlist(allowlist)
-    if not data:
-        return True
-    _canonical, never, _entries = _index(allowlist)
-    person_tokens = {t for key in PERSON_KEYS for entry in data.get(key) or () if isinstance(entry, str)
-                     for t in norm_name(entry).split() if t not in ORG_WORDS}
-    tokens = norm_name(name).split()
-    if not tokens:
-        return True
-    if norm_name(name) in never or tokens[0] in never:
-        return True
-    return any(t in person_tokens for t in tokens)
-
-
-def name_shape_ok(name, allowlist=None):
-    """Rule 2 (c) and (d), the parts the validator can check without the record: one token or "<word> <org word>",
-    no person signal, not on a never-vet list."""
-    if not shape_ok(name):
-        return False
-    tokens = norm_name(name).split()
-    if not (len(tokens) == 1 or (len(tokens) == 2 and tokens[-1] in ORG_WORDS)):
-        return False
-    if _never_hit(name, allowlist):
-        return False
-    if parsers.person_record(name):
-        return False
-    words = name.split()
-    if any(safety.fold(w) in safety.FIRST_NAMES or w.lower() in safety.AI_PERSON_NAMES for w in words):
-        return False
-    # "<word> <org word>": the organisation word answers the two-plain-words test of subject_person_risk, so the
-    # person test runs on the first word (a given name or an AI name a person can have is caught above)
-    return not classify.subject_person_risk(name if len(tokens) == 1 else words[0], "news")
-
-
-def record_vets(name, record, text, subject, allowlist=None):
-    """Rule 2 for one DefiLlama record: (a) listed protocol id and a positive target type, (b) rule 0 and the
-    incident's own name, (c) and (d) name_shape_ok, (e) no person word in the record's text."""
-    record = record or {}
-    if not (record.get("defillamaId") or record.get("parentProtocolId")):
-        return False
-    if record.get("targetType") not in POSITIVE_TARGET_TYPES:
-        return False
-    if not isinstance(name, str) or not shape_ok(name) or norm_name(name) != norm_name(subject or ""):
-        return False
-    if not name_shape_ok(name, allowlist):
-        return False
-    return not classify._speaks_of_person(text or "")
-
-
 def person_shaped(name, title=""):
-    """classify.subject_person_risk with rule 2's organisation words: "<word> <org word>" is tested on its first
-    word (as name_shape_ok does), any other name as a whole."""
+    """classify.subject_person_risk with these organisation words: "<word> <org word>" is tested on its first word,
+    any other name as a whole."""
     if not isinstance(name, str) or not name.strip():
         return False
     words = name.split()
@@ -207,16 +154,50 @@ def person_shaped_record(m):
     return person_shaped(name)
 
 
-def person_row_member(m):
-    """A member that makes its row a person row in the public copy: a person's tracker record, withheld by the parser
-    or person-shaped."""
-    return bool((getattr(m, "kind", None) == "structured" and (getattr(m, "item", None) or {}).get("withheldNames"))
-                or person_shaped_record(m))
+def handle_shaped(name):
+    """A one-token record name with a handle's or an ENS name's shape: "sablewick", "sablewick.eth", "qv_2"."""
+    return isinstance(name, str) and len(name.split()) == 1 and bool(_HANDLE_SHAPE.search(name.strip()))
 
 
-def _record_member(m):
-    return (getattr(m, "kind", None) == "structured" and getattr(m, "sid", None) == RECORD_SOURCE
-            and not (getattr(m, "item", None) or {}).get("withheldNames"))
+def record_name(m):
+    """The name a tracker record (structured member) gives its target, or None (a person's record has none)."""
+    if getattr(m, "kind", None) != "structured":
+        return None
+    record = getattr(m, "record", None) or {}
+    name = record.get("name") or record.get("target")
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+def record_person_signal(m, allowlist=None):
+    """Does a tracker record say its target is an individual (repair round 3, P4)? Its target type is an individual's
+    (Wallet, Individual, a user, a whale ...), its name has a handle's or an ENS name's shape, or its own text says
+    "<its name>'s wallet". An individual's target type marks the row WHATEVER the name (repair round 5: a person or a
+    nickname can share a short allowlist word such as "Sky" or "Drift"); only the handle shape and the "<name>'s
+    wallet" text are not tested on a name the allowlist vets (an entry may start lowercase, an exchange has wallets)."""
+    if getattr(m, "kind", None) != "structured":
+        return False
+    target = (getattr(m, "record", None) or {}).get("targetType")
+    if isinstance(target, str) and PERSON_TARGET.search(target):
+        return True
+    name = record_name(m)
+    if name and vet_name(name, allowlist):
+        return False
+    if not name:
+        return False
+    if handle_shaped(name):
+        return True
+    return bool(re.search(re.escape(name) + _OWNS, _member_text(m), re.IGNORECASE))
+
+
+def person_row_member(m, allowlist=None):
+    """A member that makes its row a person row in the public copy, whatever the row's subject: a person's tracker
+    record (withheld by the parser, person-shaped, or a record_person_signal), or a tracker record whose own text the
+    redaction marked "[named person]" (repair round 4: a person's loss recorded under an organisation's name; the
+    redaction found the person, so its record ref would lead to the name)."""
+    structured = getattr(m, "kind", None) == "structured"
+    return bool((structured and (getattr(m, "item", None) or {}).get("withheldNames"))
+                or (structured and parsers.PERSON_TEXT in _member_text(m))
+                or person_shaped_record(m) or record_person_signal(m, allowlist))
 
 
 def _member_text(m):
@@ -240,19 +221,168 @@ def text_speaks_of_person(text, subject, title=""):
     return bool(subject and person_shaped(subject, title or ""))
 
 
+# decision D1 (repair round 6): a person signal TIED TO an allowlisted subject. The allowlist vets organisations, but a
+# person or a nickname can share a short entry ("Drift", "Sherlock"); a generic person word elsewhere in an
+# organisation's coverage (an executive quoted, a user who lost his funds ON the exchange) is not tied to it.
+# Repair round 8: D1's forms are read in their ordinary variants (a word or three between the subject and the verb, an
+# appositive with any short modifier, first-person quotes, any brand before "account"), still only TIED to the subject.
+_PERSON_WORD = (r"(?:traders?|investors?|users?|developers?|devs?|founders?|co-founders?|influencers?|holders?|victims?|"
+                r"whales?|collectors?|streamers?|youtubers?|podcasters?|artists?|musicians?|rappers?|celebrit(?:y|ies)|"
+                r"entrepreneurs?|enthusiasts?|man|woman|men|women|persons?|individuals?|residents?|retirees?|"
+                r"pensioners?|students?|grandmother|grandfather|widow|widower|fathers?|mothers?|parents?|dads?|moms?|"
+                r"mums?|husband|wife|sons?|daughters?|brothers?|sisters?)")
+_FAMILY_WORD = r"(?:fathers?|mothers?|parents?|dads?|moms?|mums?)"
+_PRONOUN = re.compile(r"\b(?:he|she|his|her|him|himself|herself)\b", re.IGNORECASE)
+# the speech form also counts the first person of a quote the subject is said to have made ('"I lost my savings,"
+# <subject> said'); "I" only as a capital letter (case-sensitive), so a stray "i" is not read as one
+_SPEECH_PRONOUN = re.compile(r"(?i:\b(?:he|she|his|her|him|himself|herself|my|me|mine|myself)\b)|\bI\b")
+# an organisation's own people named between the subject and the pronoun: the pronoun is theirs ("<exchange> said its
+# CEO told the board he ..."). Repair round 7: ONLY these roles untie. An attacker, a scammer, a victim or a user does
+# not: "<subject> said the attacker drained his wallet" is D1's own "<subject> said ... his" form. Repair round 8: staff
+# and employees untie only as the organisation's own ("its staff"): "<subject> told support staff he lost" is tied.
+_OTHER_PERSON = re.compile(
+    r"\b(?:ceo|cto|cfo|coo|chief|executives?|founders?|co-founders?|spokesperson|spokesman|spokeswoman|president|"
+    r"director|head|officer)\b|\b(?:its|their)\s+(?:\w+\s+)?(?:staff|employees?|engineers?)\b",
+    re.IGNORECASE)
+# words between the subject and its verb that make another person the speaker or the loser ("a <subject> user said
+# he", "<subject> CEO <name> said he", "<subject>'s founder lost his"): such a gap unties
+_GAP_OTHER = re.compile(
+    r"['’]s?\b|\b" + _PERSON_WORD + r"\b|\b(?:ceo|cto|cfo|coo|chief|executives?|spokesperson|spokesman|spokeswoman|"
+    r"president|director|head|officer|staff|employees?|engineers?|team|customers?|clients?|followers?|members?|"
+    r"attackers?|hackers?|exploiters?|scammers?|thie(?:f|ves)|police|officials?|authorities|investigators?|analysts?|"
+    r"researchers?|lawyers?|attorneys?|prosecutors?|regulators?|people|someone|community)\b", re.IGNORECASE)
+_GAP = (r"((?:\s*\([^()]{1,80}\)|\s*,[^,.;!?()\"“”]{1,80},)?(?:\s+[\w’'-]+){0,3}?)\s+")    # "(...)" or ", ... ," then <= 3 words
+# a naming cue before the subject: "<someone>, known as <subject>, said ..." names a person by the entry
+_NAMED_AS = (r"(?<!formerly\s)(?<!previously\s)\b(?:known\s+as|aka|a\.k\.a\.?|alias|nicknamed|dubbed|goes\s+by|"
+             r"going\s+by|username|user\s+name|handle|pseudonym)\s+[\"“'‘]?")
+# "<subject>'s" + a thing a person owns: up to three closed-list words ("personal crypto trading account") or one
+# capitalised brand before an account or a wallet ("<subject>'s Coinbase account"); an organisation's own wallets (hot,
+# cold, treasury ...) are not on the list and are never the brand
+_OWN_MOD = (r"(?:own|private|personal|crypto|bitcoin|ledger|metamask|phantom|trading|main|x|twitter|telegram|discord|"
+            r"instagram|youtube|tiktok|social|media|bank|brokerage|retirement|savings|life|family|old)")
+_ORG_BRAND = r"(?:web3|treasury|hot|cold|exchange|corporate|funding|spot|futures|earn|margin|business|institutional|vip|custody|reserve|official|multisig|safe)"
+_OWNED = (r"(?:wallets?|accounts?|funds|savings|portfolio|keys?|seed phrase|recovery phrase|ledger|trezor|metamask|"
+          r"phone|laptop|computer|sim card|2fa codes?|wife|husband|girlfriend|boyfriend|sons?|daughters?|children|kids|"
+          r"parents|mother|father|mom|dad|brother|sister|family(?!\s+of))\b")
+_OWNS_TIED = (r"['’]s\s+(?:(?:" + _OWN_MOD + r"\s+){0,3}"
+              r"|(?!" + _ORG_BRAND + r"\b)(?-i:[A-Z][\w.-]*)\s+(?=(?i:accounts?|wallets?)\b))" + _OWNED)
+# an appositive opened by ',', '(' or a dash after the subject, whose head is a person word: up to four words of any
+# kind before it ("an early bitcoin investor", "a Texas-based trader", "crypto trader and influencer"), none of them a
+# preposition or a clause word (so "the exchange with the most users" is not one); the person word closes the span or
+# goes on with "and", "or", "who", "from", "based" ("trader and influencer"); a parent word may take "of" ("a father of
+# two"). "<subject>, 34, a crypto trader" keeps its age.
+_APPOS_SKIP = r"(?:by|with|for|of|to|in|on|at|from|among|about|like|including|such|as|than|via|per|whose|which|that|who|said|says|and|or)"
+_APPOSITIVE = (r"\s*(?:,\s*\d{1,3}\s*)?(?:,|\(|\s*[-–—]{1,2})\s*"
+               r"(?:(?!" + _APPOS_SKIP + r"\b)[\w’'.-]+\s+){0,4}"
+               r"(?:" + _FAMILY_WORD + r"\s+of\b|" + _PERSON_WORD +
+               r"(?=\s*(?:[,)\-–—.;:!?\"”]|$)|\s+(?:and|or|who|whose|from|based)\b))")
+_SPEECH = (r"(?:said|says|told|tells|wrote|writes|tweeted|tweets|posted|posts|claimed|claims|confirmed|confirms|"
+           r"admitted|admits|explained|explains|stated|states|reported|reports|added|adds)\b")
+_LOSS = r"(?:lost|loses|losing)\b"
+
+
+def _tied_in(text, name):
+    s = r"(?<![\w-])" + re.escape(name) + r"(?![\w-])"
+    flags = re.IGNORECASE
+    if re.search(s + _APPOSITIVE, text, flags):
+        return True                                              # "<subject>, a crypto trader", "<subject> (a trader)"
+    if re.search(s + _OWNS_TIED, text, flags):
+        return True                                              # "<subject>'s seed phrase", "<subject>'s Coinbase account"
+    if re.search(_NAMED_AS + s, text, flags):
+        return True                                              # "Quorrin Vexley, known as <subject>, said"
+    if re.search(s + r"\s*,\s+whose\s+(?:[\w-]+\s+){0,2}?" + _OWNED, text, flags):
+        return True                                              # "<subject>, whose seed phrase leaked"
+    if re.search(s + r"\s+and\s+(?:his|her)\b", text, flags):
+        return True                                              # "<subject> and his wife lost"
+    if re.search(s + r"\s*,\s+who\b[^,.;!?]*" + _PRONOUN.pattern, text, flags):
+        return True                                              # "<subject>, who lost his savings"
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        for verb, pronouns in ((_SPEECH, _SPEECH_PRONOUN), (_LOSS, _PRONOUN)):
+            for match in re.finditer(s + _GAP + verb, sentence, flags):
+                if _GAP_OTHER.search(match.group(1)):
+                    continue                                     # "a <subject> user said he", "<subject> CEO ... said"
+                rest = sentence[match.end():]
+                pronoun = pronouns.search(rest)
+                if pronoun and not _OTHER_PERSON.search(rest[:pronoun.start()]):
+                    return True                                  # "<subject> later said he lost", "<subject> has lost his"
+                if verb is _SPEECH:
+                    # the pronoun before the subject: "His wallet was drained, <subject> said.", '"I lost it," <subject> said'
+                    before = [p for p in pronouns.finditer(sentence[:match.start()])]
+                    if before and not _OTHER_PERSON.search(sentence[before[-1].end():match.start()]):
+                        return True
+    return False
+
+
+def tied_person_signal(texts, raw, allowlist=None):
+    """Decision D1: does any text tie a person signal to the subject itself? "<subject>, a/an <person noun>" (also
+    "<subject>, 34, a ..." and "<subject> - a ..."), "<subject> said/told/wrote/posted/claimed/confirmed ..." in a
+    sentence with he/she/his/her, "<subject>'s" + an owned thing (vet._OWNS without an organisation's hot or cold
+    wallet, with up to two words such as "private" or "X" before it), "<subject> lost/loses ... his/her". Tested on the
+    raw subject, its parts ("A and B") and its canonical spelling; only an organisation's own role (CEO, founder, staff
+    ...) named between the subject and the pronoun unties it (repair round 7).
+    The ONE helper behind person_row (members) and publish.stored_person_row (stored sources)."""
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    names = {raw.strip(), *(p.strip() for p in _parts(raw.strip()))}
+    canonical = vet_name(raw, allowlist)
+    if canonical:
+        names |= {canonical, *_parts(canonical)}
+    names = {n for n in names if n}
+    # a redaction placeholder may stand where the subject was ("[named person] told followers he lost ...", "[code]"
+    # for an entry that starts lowercase): it is read as the subject too (repair round 7 in publish, here since round
+    # 8 so the members, the stored rows and the news lane read the same texts)
+    return any(_tied_in(t, n) or ((parsers.PERSON_TEXT in t or safety.CODE in t)
+                                  and _tied_in(t.replace(parsers.PERSON_TEXT, n).replace(safety.CODE, n), n))
+               for t in texts if isinstance(t, str) and t for n in names)
+
+
+def member_texts(m):
+    """A member's texts, one by one (so a title and an excerpt never make one sentence)."""
+    item = getattr(m, "item", None) or {}
+    return [p for p in (getattr(m, "title", None), getattr(m, "lead", None), getattr(m, "excerpt", None),
+                        item.get("title"), item.get("lead"), item.get("excerpt"), item.get("description"))
+            if isinstance(p, str)]
+
+
+def subject_may_be_person(incident, members=(), allowlist=None):
+    """The row's subject itself may be a person: it does not vet by the allowlist, or a member ties a person signal to
+    it (D1). Such a row loses every ref from seenRecordRefs, not only its person's records."""
+    raw = incident.get("protocol")
+    if not (raw and vet_name(raw, allowlist)):
+        return True
+    return any(tied_person_signal(member_texts(m), raw, allowlist) for m in members)
+
+
 def member_speaks_of_person(m, subject):
-    """Does a member of the incident say the subject may be a person (rule 2 (f), repair round 2, finding 1)? Its
-    person-risk mark, a person's tracker record, or text_speaks_of_person on all its text and its title."""
+    """Does a member of the incident say the subject may be a person (repair round 2, finding 1)? Its person-risk mark,
+    a person's tracker record, or text_speaks_of_person on all its text and its title."""
     if getattr(m, "person_risk", None) or (getattr(m, "item", None) or {}).get("withheldNames"):
         return True
     return text_speaks_of_person(_member_text(m), subject, getattr(m, "title", None) or "")
 
 
-def vet_incident(incident, members=(), allowlist=None):
-    """{subjectVetted, subjectCanonical, subjectBasis} for an incident or a listed lead of the full file.
+def person_row(incident, members=(), allowlist=None):
+    """Why the public copy must leave a row of the full file out (P4), or None: "personRisk" for the radar's person
+    risk; "personRecord" when a member is a person's tracker record (person_row_member, any subject), or when the
+    row's subject does not vet by the allowlist and a member speaks of a person (his, her, wife, trader ...: the
+    signals that used to refuse record vetting). A missed signal then costs a name-free ref, never a name."""
+    if incident.get("personRisk"):
+        return "personRisk"
+    members = list(members)
+    if any(person_row_member(m, allowlist) for m in members):
+        return "personRecord"
+    raw = incident.get("protocol")
+    if raw and vet_name(raw, allowlist):
+        # an allowlisted subject: generic person words in its coverage do not count, a signal tied to it does (D1)
+        return "personRecord" if any(tied_person_signal(member_texts(m), raw, allowlist) for m in members) else None
+    subject = raw if raw and raw != "Unknown subject" else ""
+    if any(member_speaks_of_person(m, subject) for m in members):
+        return "personRecord"
+    return None
 
-    Rule 2 also needs (f): no member of the incident (another DefiLlama record, a SlowMist record, a news item) speaks
-    of a person; the vetting record's own text is not enough ("a record named after a person on two trackers")."""
+
+def vet_incident(incident, allowlist=None):
+    """{subjectVetted, subjectCanonical, subjectBasis} for an incident or a listed lead of the full file: rule 1 only."""
     withheld = {"subjectVetted": False, "subjectCanonical": None, "subjectBasis": None}
     if incident.get("personRisk"):
         return withheld
@@ -262,27 +392,15 @@ def vet_incident(incident, members=(), allowlist=None):
     canonical = vet_name(raw, allowlist)
     if canonical:
         return {"subjectVetted": True, "subjectCanonical": canonical, "subjectBasis": "allowlist"}
-    if incident.get("lane") == "ai":
-        return withheld   # rule 2 is for the crypto security incidents a DefiLlama record seeds
-    members = list(members)
-    if any(member_speaks_of_person(m, raw) for m in members):
-        return withheld
-    for m in members:
-        if not _record_member(m):
-            continue
-        record = m.record or {}
-        item = m.item or {}
-        text = f"{item.get('lead') or ''} {item.get('excerpt') or ''}"
-        if record_vets(record.get("name"), record, text, raw, allowlist):
-            return {"subjectVetted": True, "subjectCanonical": record.get("name"), "subjectBasis": "record"}
     return withheld
 
 
 def legacy_vet(incident, allowlist=None):
-    """A full file written before vetting (no subjectVetted): rules 0 and 1 only."""
-    if "subjectVetted" in incident:
+    """A full file's stored vetting, or rule 1 on a file written before vetting (no subjectVetted). A stored
+    "record" basis (rule 2, removed in repair round 3) never counts: it is vetted again by rule 1."""
+    if "subjectVetted" in incident and incident.get("subjectBasis") in (None, "allowlist"):
         return {k: incident.get(k) for k in ("subjectVetted", "subjectCanonical", "subjectBasis")}
-    return vet_incident({k: v for k, v in incident.items() if k != "lane"} | {"lane": "ai"}, (), allowlist)
+    return vet_incident(incident, allowlist)
 
 
 def vet_actors(actors, person_risk=False, allowlist=None):
@@ -299,12 +417,9 @@ def vet_actors(actors, person_risk=False, allowlist=None):
 
 
 def subject_ok(subject, basis, allowlist=None):
-    """The validator's check of a published subject (no record data: rule 2 (a) and (e) hold only at write time)."""
-    if basis == "allowlist":
-        return is_allowlist_string(subject, allowlist)
-    if basis == "record":
-        return name_shape_ok(subject, allowlist)
-    return False
+    """The validator's check of a published subject: an exact allowlist string, basis "allowlist"."""
+    return basis == "allowlist" and is_allowlist_string(subject, allowlist)
 
 
+# a neutral incident id of an earlier run that pipeline.public_incident_id keeps (no "-<n>" suffix: the run numbers them)
 _NEUTRAL_INCIDENT = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|undated)-w\d{8}-\d+$")

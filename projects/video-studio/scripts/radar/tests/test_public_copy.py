@@ -217,9 +217,9 @@ def strings_with_place(doc):
 
 def independent_ok(s, sources_cfg, allowlist, path=None, row=None, ids=frozenset()):
     """Test (a)'s own check, written apart from publish.py and FIELD-AWARE: a vocabulary value, a strict structural
-    pattern, an outlet id or name of sources.json, an allowlist entry (or a join of entries), a named id that is the
-    slug of its own row's published subject or actors (ids), or, only as the subject of its own row with basis
-    "record", a record-shaped name."""
+    pattern, an outlet id or name of sources.json, an allowlist entry (or a join of entries), or a named id that is the
+    slug of its own row's published subject or actors (ids). Repair round 3 (P2): no record-shaped name passes, in any
+    place (rule 2 is removed)."""
     if any(s in v for v in publish.VOCAB.values()):
         return True
     if any(p.match(s) for p in _INDEPENDENT):
@@ -229,11 +229,7 @@ def independent_ok(s, sources_cfg, allowlist, path=None, row=None, ids=frozenset
     entries = {e for k in ("organisations", "protocols", "securityFirms", "chains", "places", "agencies")
                for e in allowlist.get(k) or () if isinstance(e, str)}
     parts = re.split(r", | and ", s)
-    if s in entries or all(p in entries for p in parts) or s in ids:
-        return True
-    return (path in ("top[].subject", "alsoSeen[].subject", "listedOnly[].subject") and isinstance(row, dict)
-            and row.get("subjectBasis") == "record" and row.get("subject") == s
-            and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.'-]*(?: [A-Za-z0-9.'-]+)?", s)))
+    return s in entries or all(p in entries for p in parts) or s in ids
 
 
 def bad_strings(doc, sources_cfg, allowlist):
@@ -266,8 +262,9 @@ class EveryStringIsVocabularyOrStructure(unittest.TestCase):
         self.assertEqual(bad, [], "string(s) that are neither vocabulary nor structure in their place")
         self.assertEqual(publish.string_problems(self.public, REAL), [])
 
-    def test_a_record_shaped_name_passes_only_as_its_own_rows_record_subject(self):
-        # finding (round 1): the independent check accepted any record-shaped name or any named id at any path
+    def test_a_record_shaped_name_never_passes(self):
+        # finding (round 1): the independent check accepted any record-shaped name or any named id at any path;
+        # repair round 3 (P2): not even as its own row's subject with basis "record"
         real = vet._allowlist(None)
         for mutate in (lambda d: d["top"][0]["sources"][0].update(publisher="Vexley"),
                        lambda d: d["top"][0].update(mechanismBy="Vexley"),
@@ -283,8 +280,10 @@ class EveryStringIsVocabularyOrStructure(unittest.TestCase):
         doc = copy.deepcopy(self.public)
         row = next(r for r in doc["top"] if publish.NEUTRAL_INCIDENT_RE.match(r["id"]))
         row.update(subject="Vexley", subjectBasis="record", subjectWithheld=False)
-        self.assertEqual(bad_strings(doc, REAL, real), [])
-        self.assertEqual(publish.string_problems(doc, REAL), [])
+        self.assertEqual(bad_strings(doc, REAL, real), ["top[].subject", "top[].subjectBasis"])
+        self.assertEqual(publish.string_problems(doc, REAL), ["top[].subject", "top[].subjectBasis"])
+        self.assertTrue(publish.validate_public(doc, REAL))
+        self.assertNotIn("record", publish.VOCAB["subjectBasis"])
 
     def test_versions_are_digits_and_dots(self):
         for bad in ("1-quorrin-vexley", "9vexley", "0.1a", "2026-11-29.1x"):
@@ -437,17 +436,22 @@ class PlantedNamesNeverReachThePublicFile(Radar):
                 rows = public["top"] + public["alsoSeen"] + public["listedOnly"]
                 self.assertTrue(all("subject" not in r for r in rows))
 
-    def test_documented_residual_a_listed_protocol_record_vets(self):
-        # spec section 3, rule 2 (owner question 5): a DefiLlama "DeFi Protocol" record with a protocol id, one token or
-        # "<word> <org word>", no person signal, vets by its record name. Asserted so a change to it is seen.
+    def test_the_former_residual_a_listed_protocol_record_never_vets(self):
+        # repair round 3 (P2): rule 2 is removed. The record that used to vet by its own name (a DefiLlama "DeFi
+        # Protocol" record with a protocol id, "<word> <org word>", no person signal) never does: neutral id, no name.
         record = {"day": "2026-11-25", "name": "Quorrin Pool", "amount": 500000, "target": "DeFi Protocol", "ids": True,
                   "description": "The lending pool was exploited through a logic error.", "source": ""}
         news = {"coindesk": [{"title": "Quorrin Pool exploited for $500,000",
                               "url": "https://www.coindesk.com/tech/2026/11/25/pool-exploit", "day": "2026-11-25"}]}
-        _f, public, _ = self.run_radar("2026-11-26", records=[record], feeds=news)
-        named = [i for i in public["top"] + public["alsoSeen"] + public["listedOnly"] if "subject" in i]
-        self.assertEqual([(i["subject"], i["subjectBasis"]) for i in named], [("Quorrin Pool", "record")])
-        self.assertTrue(named[0]["id"].endswith("-quorrin-pool"))
+        full, public, text = self.run_radar("2026-11-26", records=[record], feeds=news)
+        rows = public["top"] + public["alsoSeen"] + public["listedOnly"]
+        self.assertTrue(rows, "the record made a row")
+        self.assertEqual([i for i in rows if "subject" in i], [])
+        self.assertTrue(all(publish.NEUTRAL_INCIDENT_RE.match(i["id"]) or publish.NEUTRAL_LISTED_RE.match(i["id"])
+                            for i in rows))
+        self.assertEqual(leaks(text), [])
+        self.assertNotIn("quorrin", text.lower())
+        self.assertTrue(all(i.get("subjectBasis") != "record" for i in full["top"] + full["alsoSeen"]))
 
     def test_a_record_named_after_a_never_vet_entry_is_withheld(self):
         # finding (round 1): rule 2 must honour blocked/officials/show/terms/ambiguousNames like rule 1 does
@@ -457,7 +461,8 @@ class PlantedNamesNeverReachThePublicFile(Radar):
                           "description": "The protocol was drained through a logic error.", "source": ""}
                 _f, public, text = self.run_radar("2026-11-26", records=[record], name=f"never-{n}")
                 rows = public["top"] + public["alsoSeen"] + public["listedOnly"]
-                self.assertTrue(rows, "the record made no row")
+                # a withheld row, or (a lowercase handle-shaped record name, repair round 3) a person row, omitted
+                self.assertTrue(rows or public["counts"]["publicOmitted"]["personRecord"], "the record made no row")
                 for inc in rows:
                     self.assertNotIn("subject", inc)
                     self.assertTrue(publish.NEUTRAL_INCIDENT_RE.match(inc["id"]) or publish.NEUTRAL_LISTED_RE.match(inc["id"]))
@@ -472,8 +477,22 @@ class PlantedNamesNeverReachThePublicFile(Radar):
             url = publish.registered_public_url(source)
             self.assertTrue(url and url.startswith("https://") and url.endswith(("/", "/hacks")), source["id"])
 
+    def unmarked(self):
+        """The planted day with its records' redaction marks taken out of their stored text. Every planted record names
+        a person in its description, so since repair round 4 each of their rows is omitted (vet.person_row_member); the
+        tests below need published rows to mark, so they start from this copy and its own public projection."""
+        full, _, _ = self.run_planted()
+        doc = copy.deepcopy(full)
+        for row in doc["top"] + doc["alsoSeen"]:
+            row.pop("publicOmit", None)
+            for s in row.get("sources") or ():
+                for k in ("excerpt", "lead", "qualifier"):
+                    if isinstance(s.get(k), str):
+                        s[k] = s[k].replace("[named person]", "a user")
+        return doc, publish.public_doc(copy.deepcopy(doc), self.config)
+
     def test_rows_about_a_person_are_omitted_and_counted(self):
-        full, public, _ = self.run_planted()
+        full, public = self.unmarked()
         doc = copy.deepcopy(full)
         published = {i["id"] for i in public["top"] + public["alsoSeen"]}
         rows = [r for r in doc["top"] + doc["alsoSeen"] if r["id"] in published]
@@ -612,7 +631,7 @@ class PlantedNamesNeverReachThePublicFile(Radar):
         self.assertEqual(leaks(json.dumps(out)), [])
 
     def test_the_pipeline_omits_a_person_record_row_it_marked(self):
-        full, public, _ = self.run_planted()
+        full, public = self.unmarked()
         some = (full["top"] + full["alsoSeen"])[0]["id"]
         out = publish.public_doc(full, self.config, omit_ids={some})
         self.assertNotIn(some, {i["id"] for i in out["top"] + out["alsoSeen"]})
@@ -746,10 +765,13 @@ class FieldTableAndReaderContract(Radar):
 
     def test_an_unknown_vocabulary_value_maps_to_other_or_is_dropped(self):
         full = copy.deepcopy(offline_fixture_day(self.tmp))
-        full["top"][0]["type"] = "brand-new-type"
+        # every top row (which rows are published depends on the allowlist in force: repair round 3 omits a row whose
+        # unvetted subject a member speaks of as a person)
+        for row in full["top"]:
+            row["type"] = "brand-new-type"
+            row["sources"][0]["vote"] = "brand-new-vote"
+            row["shortReady"]["missing"] = ["a brand new reason"]
         full["sources"][0]["status"] = "brand-new-status"
-        full["top"][0]["sources"][0]["vote"] = "brand-new-vote"
-        full["top"][0]["shortReady"]["missing"] = ["a brand new reason"]
         full["counts"]["candidatesByLane"]["quorrin"] = 1
         full["scoring"]["weights"]["newFactor"] = 3
         full["general"]["counts"]["excluded"]["a-new-reason"] = 2
@@ -941,6 +963,10 @@ def committed_tree_problems(radar_dir, sources_cfg):
             problems.append(f"{name}: a FULL radar file")
             continue
         problems.extend(f"{name}: {p}" for p in publish.validate_public(doc, sources_cfg))
+        # repair round 3 (verify3:code): the independent every-string walk runs on the committed files too, not only
+        # on the fixture day (publish.string_problems and this file's own bad_strings, with the real allowlist)
+        problems.extend(f"{name}: string {p}" for p in publish.string_problems(doc, sources_cfg))
+        problems.extend(f"{name}: independent {p}" for p in bad_strings(doc, sources_cfg, vet._allowlist(None)))
     for path in glob.glob(os.path.join(radar_dir, "*.md")) + glob.glob(os.path.join(radar_dir, "weekly", "*.md")):
         if os.path.basename(path) != "README.md":
             problems.append(f"{os.path.relpath(path, radar_dir)}: a readable radar file")
@@ -965,7 +991,27 @@ class CommittedTree(unittest.TestCase):
     # Spec 8 (e): migrated by U4 (spec section 7); from now on this guards the committed tree.
     def test_the_committed_radar_files_are_public(self):
         radar_dir = os.path.join(PROJECT, "content", "zoora-security", "radar")
+        self.assertTrue(glob.glob(os.path.join(radar_dir, "*.json")), "the committed public files are there")
         self.assertEqual(committed_tree_problems(radar_dir, REAL), [])
+
+    def test_the_check_walks_every_string_of_a_committed_file(self):
+        # repair round 3: a string that passes the field table's validator but is not vocabulary or structure (here a
+        # planted name in a subject with a stale "record" basis) is caught by the walk on the committed tree
+        tmp = tempfile.mkdtemp(prefix="radar-public-e2-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        radar_dir = os.path.join(PROJECT, "content", "zoora-security", "radar")
+        for path in glob.glob(os.path.join(radar_dir, "*.json")):
+            shutil.copy(path, tmp)
+        self.assertEqual(committed_tree_problems(tmp, REAL), [])
+        path = sorted(glob.glob(os.path.join(tmp, "*.json")))[-1]
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        doc["sources"][0]["name"] = "Quorrin Vexley"
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        found = committed_tree_problems(tmp, REAL)
+        self.assertTrue(any(": string " in p for p in found), found)
+        self.assertTrue(any(": independent " in p for p in found), found)
 
 
 if __name__ == "__main__":

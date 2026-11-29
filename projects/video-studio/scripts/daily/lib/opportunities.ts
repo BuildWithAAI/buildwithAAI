@@ -7,7 +7,7 @@
 import type {RadarHistory, TrackerData, TrackerRow} from './history.ts';
 import {defillamaKey} from './history.ts';
 import type {BriefFact, BriefIncident, BriefSource, Opportunity, RadarIncident} from './types.ts';
-import {sameIncident} from './match.ts';
+import {refAmbiguous, sameIncident} from './match.ts';
 import {citableLosses, incidentName, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
 import {addDays, daysBetween, shortDate, unique, usdExact} from './util.ts';
 
@@ -90,8 +90,10 @@ export const trackerComparison = (inc: RadarIncident, tracker: TrackerData, win:
 	const numbers: Record<string, number | string> = {incidentsListed: pool.length, withStatedLoss: withLoss.length};
 	const notable: string[] = [];
 	const range = `in the ${daysBetween(win.from, win.to) + 1} days from ${shortDate(win.from)} to ${shortDate(win.to)}`;
-	// the incident's own name (the protocol), which DefiLlama's row name contains ("Binance" in "Binance CEX")
-	const name = self.name.toLowerCase().includes(inc.protocol.toLowerCase()) ? inc.protocol : self.name;
+	// the incident's own name: its vetted subject (an exact allowlist entry) when DefiLlama's row name contains it
+	// ("Binance" in "Binance CEX"); otherwise "this incident" (repair round 4: a withheld subject or a record name off the
+	// allowlist is never proposed to the writer, since it can never be published)
+	const name = subjectKnown(inc) && self.name.toLowerCase().includes(subjectOf(inc).toLowerCase()) ? subjectOf(inc) : 'this incident';
 	if (inside) parts.push(`DefiLlama lists ${pool.length} incidents ${range}.`);
 	let rank: number | null = null;
 	if (self.amountUsd) {
@@ -158,7 +160,9 @@ export const trackerComparison = (inc: RadarIncident, tracker: TrackerData, win:
 		self.amountUsd ? `Ranked the ${withLoss.length} rows with a stated loss by DefiLlama's own figure (one source, no averaging); this incident is number ${numbers.rankByDefiLlamaFigure}.` : 'This incident has no DefiLlama loss figure, so it is not ranked.',
 		self.classification ? `Counted rows whose DefiLlama classification is ${label(self.classification)}: ${sameClass.length}.` : '',
 		change && prevSameClass ? `Counted rows dated ${prevFrom} to ${prevTo} (the ${PREVIOUS_DAYS} days before) with the same classification: ${prevSameClass.length}.` : '',
-		technique && sameTech.length >= MIN_PATTERN ? `Counted rows whose technique is "${technique}": ${sameTech.length}.` : '',
+		// the technique in lowercase, as detail writes it (verify3:day-two): the writer copies this text, and a capitalised
+		// DefiLlama label ("Deployer Key Compromised") reads as a personal name to the news gate in both modes
+		technique && sameTech.length >= MIN_PATTERN ? `Counted rows whose technique is ${label(technique)}: ${sameTech.length}.` : '',
 	]
 		.filter(Boolean)
 		.join(' ');
@@ -213,9 +217,12 @@ export const radarComparison = (inc: RadarIncident, hist: RadarHistory, minFiles
 	// review round 1: a withheld incident read from a public copy has no name; it is told apart by its name-free refs,
 	// lane, type and figures (as radarMatch does), or every day's neutral id would count once more
 	const ref = (x: RadarIncident) => ({id: x.id, protocol: subjectKnown(x) ? subjectOf(x) : null, date: x.dateUtc || x.firstSeenUtc || null, lane: x.lane ?? null, type: x.type ?? null, sourceKeys: sourceKeysOf(x), amounts: x.reportedLosses.map((l) => l.amountUsd)});
+	// repair round 5: the same ambiguity rule as corrections.ts and select.ts: a midnight ref, or one on two entries of a
+	// loaded file, never makes two incidents one
+	const ambiguous = hist.ambiguousRefs ?? new Set<string>();
 	const same: RadarIncident[] = [];
 	for (const x of [...hist.incidents.values()].map((v) => v.incident))
-		if (x.type === inc.type && !sameIncident(ref(x), ref(inc)) && !same.some((y) => sameIncident(ref(x), ref(y)))) same.push(x);
+		if (x.type === inc.type && !sameIncident(ref(x), ref(inc), {ambiguous}) && !same.some((y) => sameIncident(ref(x), ref(y), {ambiguous}))) same.push(x);
 	// each counted incident must be citable: its DefiLlama or SlowMist classification fact, else its best-tier fact
 	const sources: BriefSource[] = [];
 	const facts: BriefFact[] = [];
@@ -242,7 +249,8 @@ export const radarComparison = (inc: RadarIncident, hist: RadarHistory, minFiles
 	const n = same.length + 1;
 	// incidents read from public copies cannot always be told apart (no name, and no shared article or figure): the
 	// count is then an upper bound, and says so
-	const upTo = same.some((x) => x.textMissing === true) ? 'up to ' : '';
+	// the same when a counted incident was told apart from another only because their shared ref is ambiguous
+	const upTo = same.some((x) => x.textMissing === true) || [inc, ...same].some((x) => sourceKeysOf(x).some((k) => refAmbiguous(k, ambiguous))) ? 'up to ' : '';
 	const byName = allowed.length + (subjectKnown(inc) ? 1 : 0);
 	const label = inc.type.replace(/-/g, ' ');
 	const detail =
@@ -250,7 +258,7 @@ export const radarComparison = (inc: RadarIncident, hist: RadarHistory, minFiles
 			? `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, ${incidentName(inc)} is the only ${label} incident our radar logged.`
 			: uncited
 				? `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${upTo}${n} ${label} incidents (${byName} of them listed by name)${cited.length ? `: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > cited.length + 1 ? ' and others' : ''}` : ''}.`
-				: `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${n} ${label} incidents: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > 4 ? ' and others' : ''}.`;
+				: `In ${hist.files.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${upTo}${n} ${label} incidents: ${[incidentName(inc), ...cited.slice(0, 3)].join(', ')}${n > 4 ? ' and others' : ''}.`;
 	return {
 		opp: {
 			...base,

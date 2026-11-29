@@ -89,7 +89,7 @@ const scene = (sb: J, id: string): J => sb.scenes.find((s: J) => s.id === id);
 
 // ---- a court story that ended in a settlement -------------------------------------------------------------------------
 const court = (): {storyboard: J; brief: J} => {
-	const id = 'g-2026-11-25-fixtureswap-enforcement';
+	const id = 'g-2026-11-25-enforcement-w20261125-2';
 	const sources = [
 		src('wire', 'Example Wire', '2026-11-25', 'Regulator sues FixtureSwap over reserve statements', 'The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday.'),
 		src('ledger', 'Example Ledger', '2026-11-27', 'FixtureSwap settles with regulator', 'FixtureSwap agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.'),
@@ -143,7 +143,7 @@ const regulation = (): {storyboard: J; brief: J} =>
 	daily(
 		'good-news-regulation',
 		'Northland proposes licensing bill for exchanges',
-		{id: 'g-2026-11-26-northland-regulation', name: 'Northland', status: 'confirmed', date: '2026-11-26', lane: 'general', category: 'regulation', stage: 'proposed', stageLabel: 'proposed (not passed)', stageClass: 'provisional', actors: ['Northland']},
+		{id: 'g-2026-11-26-regulation-w20261126-1', name: 'Northland', status: 'confirmed', date: '2026-11-26', lane: 'general', category: 'regulation', stage: 'proposed', stageLabel: 'proposed (not passed)', stageClass: 'provisional', actors: ['Northland']},
 		[
 			src('wire', 'Example Wire', '2026-11-26', 'Northland ministry proposes licensing bill for exchanges', "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence."),
 			src('ledger', 'Example Ledger', '2026-11-27', 'Northland drafts exchange licensing rules', 'The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.'),
@@ -162,7 +162,7 @@ const launch = (): {storyboard: J; brief: J} =>
 	daily(
 		'good-news-launch',
 		'FixtureChain plans version five for next quarter',
-		{id: 'g-2026-11-24-fixturechain-launch', name: 'FixtureChain', status: 'confirmed', date: '2026-11-24', lane: 'general', category: 'launch', stage: 'announced', stageLabel: 'announced (not live)', stageClass: 'provisional', ownClaim: true, actors: ['FixtureChain']},
+		{id: 'g-2026-11-24-launch-w20261124-1', name: 'FixtureChain', status: 'confirmed', date: '2026-11-24', lane: 'general', category: 'launch', stage: 'announced', stageLabel: 'announced (not live)', stageClass: 'provisional', ownClaim: true, actors: ['FixtureChain']},
 		[
 			src('wire', 'Example Wire', '2026-11-24', 'FixtureChain plans version five for next quarter', 'FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet.'),
 			src('ledger', 'Example Ledger', '2026-11-25', 'FixtureChain announces version five upgrade', 'FixtureChain announced an upgrade it calls version five; the company says testing is under way.'),
@@ -178,7 +178,7 @@ const launch = (): {storyboard: J; brief: J} =>
 
 // ---- the weekly round-up: one security incident and two crypto-news stories --------------------------------------------
 const weekly = (): {storyboard: J; brief: J} => {
-	const [i1, i2, i3] = ['2026-11-23-fixtureswap', 'g-2026-11-25-fixturelend-enforcement', 'g-2026-11-26-northland-regulation'];
+	const [i1, i2, i3] = ['2026-11-23-w20261123-1', 'g-2026-11-25-enforcement-w20261125-1', 'g-2026-11-26-regulation-w20261126-1'];
 	const s1 = [
 		src('s1-wire', 'Example Wire', '2026-11-23', 'FixtureSwap says attackers drained $4.2 million from its pools', 'FixtureSwap says attackers drained $4.2 million from its liquidity pools, the company said in a statement.', {lane: 'crypto', citeAs: undefined, incidentId: i1}),
 		src('s1-lab', 'Example Security Lab', '2026-11-23', 'Alert: FixtureSwap outflows', 'Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address.', {lane: 'crypto', citeAs: undefined, incidentId: i1, kind: 'security-firm', tier: 'A'}),

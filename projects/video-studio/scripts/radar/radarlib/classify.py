@@ -1416,11 +1416,20 @@ def _has_possessive(token):
     return re.search(r"['’]s$", token) is not None
 
 
+def _allowlisted_span(words):
+    """The longer headline span is an allowlist entry or alias (vet.vet_name): only its canonical spelling is ever
+    published, so trying it before the organisation word is stripped publishes nothing new (v6 minor)."""
+    from . import vet
+    return bool(vet.vet_name(" ".join(words)))
+
+
 def _clean_run(run):
     words = [_bare(_strip_possessive(t)) for t in run]
     words = [w for w in words if w]
     while words and (words[0].lower() in _STOPWORDS or words[0].lower() in _CONNECTORS):
         words.pop(0)
+    if words and words[-1].lower() in _GENERIC_TRAIL and _allowlisted_span(words):
+        return clean_ws(" ".join(words))   # "ZTX Exchange": an allowlist entry or alias keeps its organisation word
     while words and (words[-1].lower() in _GENERIC_TRAIL or words[-1].lower() in _CONNECTORS):
         words.pop()
     if not words or all(w.lower() in _STOPWORDS for w in words):

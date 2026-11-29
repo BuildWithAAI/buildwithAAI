@@ -3,13 +3,14 @@
  * protocols), the radar's DefiLlama cache, and a fake command runner that records every call. Nothing here touches
  * the network, renders, synthesizes or uploads.
  */
-import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {Exec, ExecRequest, ExecResult} from '../lib/exec.ts';
 import type {RadarIncident} from '../lib/types.ts';
 import {quietTypelessWarning} from '../lib/quiet.ts';
+import {useStudioRoot, vetStrings} from '../lib/public-brief.ts';
 
 // the news gate's splitter loads src/episode/markup.ts (no "type" in the studio package.json): hide that one warning
 quietTypelessWarning();
@@ -26,15 +27,14 @@ export const tempRoot = (opts: {news?: boolean; src?: boolean} = {}): {root: str
 	mkdirSync(join(root, '.cache', 'radar', 'full'), {recursive: true});
 	cpSync(join(STUDIO, 'content', 'zoora-security', 'channel.json'), join(root, 'content', 'zoora-security', 'channel.json'));
 	mkdirSync(join(root, 'scripts'), {recursive: true});
-	if (opts.news) symlinkSync(join(STUDIO, 'scripts', 'news'), join(root, 'scripts', 'news'));
-	else {
-		mkdirSync(join(root, 'scripts', 'news'), {recursive: true});
-		// the real allowlist plus the made-up organisations the fixtures name (spec "public copy" section 3: a story's
-		// actors are published only when they are allowlist entries)
-		const allow = JSON.parse(readFileSync(join(STUDIO, 'scripts', 'news', 'allowlist.json'), 'utf8')) as {organisations: string[]};
-		allow.organisations = [...allow.organisations, ...TEST_ORGANISATIONS];
-		writeFileSync(join(root, 'scripts', 'news', 'allowlist.json'), `${JSON.stringify(allow, null, 2)}\n`);
-	}
+	mkdirSync(join(root, 'scripts', 'news'), {recursive: true});
+	// the real news gate (its code, fixtures and tests linked one entry at a time) with the real allowlist plus the
+	// made-up organisations the fixtures name (P2, repair round 3: a name is public only as an allowlist entry, so a
+	// made-up subject is allowlisted in a test root only)
+	if (opts.news) for (const e of readdirSync(join(STUDIO, 'scripts', 'news'))) if (e !== 'allowlist.json') symlinkSync(join(STUDIO, 'scripts', 'news', e), join(root, 'scripts', 'news', e));
+	const allow = JSON.parse(readFileSync(join(STUDIO, 'scripts', 'news', 'allowlist.json'), 'utf8')) as {organisations: string[]};
+	allow.organisations = [...allow.organisations, ...TEST_ORGANISATIONS, ...TEST_ONLY_NAMES];
+	writeFileSync(join(root, 'scripts', 'news', 'allowlist.json'), `${JSON.stringify(allow, null, 2)}\n`);
 	if (opts.src) symlinkSync(join(STUDIO, 'src'), join(root, 'src'));
 	// the made-up outlets of the fixtures, registered like the radar's real ones (spec "public copy" 6.3: a source is
 	// cited only in its public form, built from sources.json)
@@ -44,6 +44,24 @@ export const tempRoot = (opts: {news?: boolean; src?: boolean} = {}): {root: str
 
 /** Made-up organisations the fixtures name, allowlisted in a test root only. */
 export const TEST_ORGANISATIONS = ['FixtureSwap', 'FixtureLend', 'FixtureBridge', 'FixturePhish', 'Northland', 'ExampleAgent', 'ExampleDex'];
+
+/** More made-up protocols older tests name (radar history, AI-lane and coverage fixtures): allowlisted for the unit tests. */
+const TEST_ONLY_NAMES = ['Alphaswap', 'Betavault', 'Gammalend', 'Deltadex', 'Epsilonpool', 'Zetaperps', 'Etamarket', 'Thetabridge', 'Iotaport', 'Kappalink', 'Lambdagate', 'Muhop', 'Nupass', 'Xicross', 'Moldy Roost', 'Zentrixbroker', 'Whale Finance', 'Cyber Bridge', 'Plonkfi'];
+
+// P2 (repair round 3): a name is used only when it is an allowlist entry. The made-up organisations stand for allowlist
+// entries in every test of this suite: a test allowlist (the real one plus them) is registered once per test process,
+// as a studio root registers its own (public-brief.ts useStudioRoot). Names outside it (Marlowfen, Quorrin Vexley)
+// stay unknown.
+{
+	const dir = mkdtempSync(join(tmpdir(), 'daily-allow-'));
+	mkdirSync(join(dir, 'scripts', 'news'), {recursive: true});
+	const allow = JSON.parse(readFileSync(join(STUDIO, 'scripts', 'news', 'allowlist.json'), 'utf8')) as {organisations: string[]};
+	allow.organisations = [...allow.organisations, ...TEST_ORGANISATIONS, ...TEST_ONLY_NAMES];
+	writeFileSync(join(dir, 'scripts', 'news', 'allowlist.json'), JSON.stringify(allow));
+	useStudioRoot(dir);
+	vetStrings();
+	rmSync(dir, {recursive: true, force: true});
+}
 
 /** Made-up outlets (reserved example domains) the fixtures cite: [id, publisher, the outlet's own address]. */
 export const TEST_OUTLETS: Array<[string, string, string]> = [
@@ -101,8 +119,8 @@ export const incident = (over: Partial<RadarIncident> & {id: string; protocol: s
 	// says subjectVetted: false
 	subjectVetted: true,
 	subjectCanonical: over.protocol,
-	// the made-up names are not on the allowlist: they vet as checked database records (one token or "<word> <org word>")
-	subjectBasis: 'record',
+	// the made-up names are allowlisted in a test root only (TEST_ORGANISATIONS): the only basis is the allowlist (P2)
+	subjectBasis: 'allowlist',
 	...over,
 });
 

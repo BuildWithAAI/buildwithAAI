@@ -6,7 +6,7 @@
   "note": "Test fixture. Every name, outlet, number and URL is fictional; URLs use reserved example domains.",
   "incidents": [
     {
-      "id": "2026-11-23-fixtureswap",
+      "id": "2026-11-23-w20261123-1",
       "name": "FixtureSwap",
       "status": "developing",
       "date": "2026-11-23"
@@ -88,7 +88,7 @@
       "excerpts": [
         "FixtureSwap said attackers drained $4.2 million from its liquidity pools on Sunday, according to a statement posted by the project."
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-w20261123-1"
     },
     {
       "id": "f2",
@@ -99,7 +99,7 @@
       "excerpts": [
         "Our preliminary review indicates a compromised deployer key was used to upgrade the pool contract. The investigation is ongoing and figures may change."
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-w20261123-1"
     },
     {
       "id": "f3",
@@ -110,7 +110,7 @@
       "excerpts": [
         "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address. The funds were later bridged to another network."
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-w20261123-1"
     },
     {
       "id": "f4",
@@ -138,7 +138,7 @@
           "text": "FixtureSwap | 2026-11-23 | $4.2M | technique: private key compromise"
         }
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-w20261123-1"
     },
     {
       "id": "f7",
@@ -149,7 +149,7 @@
       "excerpts": [
         "FixtureSwap said it suspects a phishing attack on a signer, but the cause is unconfirmed."
       ],
-      "incidentId": "2026-11-23-fixtureswap"
+      "incidentId": "2026-11-23-w20261123-1"
     }
   ]
 }

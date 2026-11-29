@@ -6,12 +6,18 @@ written by `scripts/radar/radar.py collect` (see `scripts/radar/README.md`, "Pub
 What a public copy holds:
 - structured fields only: ids, dates, statuses, types, lanes, tiers, scores, counts, outlet ids and the publisher
   names from `scripts/radar/sources.json`, reported amounts with the outlet that reported them, and reason codes;
-- a subject, actor or chain name only when it is vetted (on `scripts/news/allowlist.json`, or a DefiLlama protocol
-  record that passes the strict shape test). Everything else is a neutral id such as `2026-11-21-w20261124-2`;
+- a subject, actor or chain name only when it is an exact entry of `scripts/news/allowlist.json` (organisations,
+  protocols, securityFirms, chains), spelled as the allowlist spells it. A name is added there only by a reviewed edit,
+  never by a rule. Everything else is a neutral id such as `2026-11-21-w20261124-2`;
 - a link only as `<outlet id>@<published time>` (or `<outlet id>@<record date>$<amount>` for a tracker record).
 
 What it never holds: headlines, excerpts, quotes, notes, reasons written from source text, links, aliases, wallet
 labels, and any row about a person (those are counted in `counts.publicOmitted` only).
+
+A name on the allowlist does not make a row public by itself. A person or a nickname can share a short entry. When a
+headline or excerpt ties a person to the name itself ("<name>, a crypto trader", "<name> said his wallet ...",
+"<name>'s seed phrase", "<name> lost his savings"), the row is about a person: it is left out and counted. Ordinary
+person words in an organisation's coverage (an executive quoted, a user who lost funds on the exchange) do not do this.
 
 The FULL file (text, links, the readable `.md` brief) is written to `.cache/radar/full/<date>.json|.md` on the
 machine that ran the radar. It is gitignored and never committed; the radar refuses to write it under `content/`.

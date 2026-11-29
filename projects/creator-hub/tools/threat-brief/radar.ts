@@ -50,10 +50,15 @@ export type RadarIncident = {
 	 */
 	subjectKnown: boolean;
 	/**
-	 * The radar's warning that the subject, read from a headline, may be a person's name ("Kruw", a trader whose wallet
+	 * The radar's warning that the subject, read from a headline, may be a person's name ("Vosk", a trader whose wallet
 	 * was drained): the brief then names the incident by its type and never puts the name in the allow set.
 	 */
 	personRisk: boolean;
+	/**
+	 * The radar's mark on a row its public copy omits as about a person (personRisk, personRecord, personHeld): such a
+	 * row is never a candidate here either (P4, repair round 4). Null when absent.
+	 */
+	publicOmit: string | null;
 	lane: Lane;
 	chains: string[];
 	type: string;
@@ -180,6 +185,7 @@ const readIncident = (raw: unknown, where: string, warnings: string[]): RadarInc
 		protocol,
 		subjectKnown: raw.subjectKnown === true || (raw.subjectKnown === undefined && lane === 'crypto'),
 		personRisk: raw.personRisk === true,
+		publicOmit: typeof raw.publicOmit === 'string' && raw.publicOmit ? raw.publicOmit : null,
 		lane,
 		chains: strList(raw.chains),
 		type: str(raw.type) || 'other',

@@ -28,6 +28,12 @@ import re
 
 from .classify import AI_TYPES, _first_unnegated
 from .cluster import keys_known
+
+# a row that matches nothing in a history whose public copies left rows about people out (repair round 6: neutral, it
+# says nothing about this row being a person's); both lanes use it
+NOT_IN_PUBLIC_HISTORY = "new to the public history (it leaves out rows about people, so this may have been seen before)"
+# a row whose only refs in the history are ambiguous (cluster.ref_ambiguous): never matched by them (decision D5)
+POSSIBLY_SEEN = "possibly in an earlier radar (shared reference, not matched)"
 from .textutil import day_start, format_usd, iso_z, log_scale
 
 WEIGHTS = {"loss": 25, "recency": 20, "sources": 20, "novelty": 15, "evergreen": 10, "audience": 10}
@@ -166,10 +172,19 @@ def sources_factor(members):
     return _clamp(total / 2.5), reason
 
 
-def novelty_factor(incident, previous, run_date, window_start, type_counts):
+# the most a row that matches nothing may score for novelty when the public history left rows about people out: what
+# a known incident with new source items gets (it may be one of those rows, seen before)
+NOT_IN_PUBLIC_HISTORY_CAP = 0.5
+
+
+def novelty_factor(incident, previous, run_date, window_start, type_counts, history_omits=False, possibly_seen=False):
     date = dt.date.fromisoformat(incident.get("dateUtc") or incident["firstSeenUtc"])
     others = type_counts.get(incident["type"], 0)
     pattern = f"; {others} other {incident['type']} incident(s) in the 14 days before {run_date}"
+    if not previous and (possibly_seen or history_omits):
+        value, _why = novelty_factor(incident, None, run_date, window_start, type_counts)
+        return (min(value, NOT_IN_PUBLIC_HISTORY_CAP),
+                (POSSIBLY_SEEN if possibly_seen else NOT_IN_PUBLIC_HISTORY) + pattern)
     if previous:
         # each source by its link key (or its ref when it has no link); known when its link key or its ref was in the
         # earlier run (refs compared across runs: spec 2.3; a public file has refs only)
@@ -254,13 +269,17 @@ def audience_factor(incident, members):
     return value, "; ".join(parts)
 
 
-def score(incident, members, run_date, window_start, previous, type_counts):
+def score(incident, members, run_date, window_start, previous, type_counts, history_omits=False, possibly_seen=False):
+    """history_omits: the history read has public copies that left rows about people out (repair round 3): a row that
+    matches nothing is then "new to the public history", capped, and gets no new-incident bonus. possibly_seen: the
+    row's only refs in the history are ambiguous (D5): "possibly in an earlier radar", capped the same way."""
     factors = {}
     for name, (value, reason) in (
         ("loss", harm_factor(incident, members) if ai_scored(incident) else loss_factor(incident)),
         ("recency", recency_factor(members, run_date)),
         ("sources", sources_factor(members)),
-        ("novelty", novelty_factor(incident, previous, run_date, window_start, type_counts)),
+        ("novelty", novelty_factor(incident, previous, run_date, window_start, type_counts, history_omits,
+                                     possibly_seen)),
         ("evergreen", evergreen_factor(incident, members)),
         ("audience", audience_factor(incident, members)),
     ):

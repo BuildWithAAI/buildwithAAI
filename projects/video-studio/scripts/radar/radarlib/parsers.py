@@ -96,17 +96,17 @@ def record_person_names(item, parser):
     if parser == "defillama_hacks" and (record.get("defillamaId") or record.get("parentProtocolId")) and \
             record.get("targetType") in LISTED_PROTOCOL_TYPES:
         return ()
-    from . import classify   # the shared person tests (rule 2 (d) of the vetting uses the same)
+    from . import classify   # the shared person tests (vet.person_shaped uses the same)
     # a one-word name is a person's only when it is a given name (a pronoun in the record's text may be about someone
     # else: "Acmepen disclosed ... a trader had his wallet compromised"); the public copy withholds any record whose
-    # text speaks of a person anyway (vet rule 2 (e))
+    # text speaks of a person anyway (vet.person_row, member_speaks_of_person)
     if not (classify.subject_person_risk(name, "news")
             or (len(name.split()) == 1 and classify.subject_is_person(name, "news", ""))):
         return ()
     return (name.strip(),)
 
 
-# the target types of a DefiLlama record that a listed protocol can have (vet.POSITIVE_TARGET_TYPES)
+# the target types of a DefiLlama record that a listed protocol can have (the public copy names no record: vet.py)
 LISTED_PROTOCOL_TYPES = ("DeFi Protocol", "CEX", "Chain", "Liquidity Pool", "NFTfi", "Prediction Market",
                          "Gambling Platform")
 

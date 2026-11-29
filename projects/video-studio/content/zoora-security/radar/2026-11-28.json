@@ -992,79 +992,6 @@
           "hedged": false
         }
       ]
-    },
-    {
-      "id": "2026-11-26-w20261128-6",
-      "subjectWithheld": true,
-      "lane": "ai",
-      "type": "ai-assisted-attack",
-      "status": "developing",
-      "dateUtc": null,
-      "firstSeenUtc": "2026-11-26",
-      "evergreenTopic": null,
-      "mechanismStatus": "suspected",
-      "mechanismKnown": false,
-      "userSide": false,
-      "subjectKnown": false,
-      "chains": [],
-      "mechanismBy": "securityweek",
-      "shortReady": {
-        "ready": false,
-        "missing": [
-          "not confirmed",
-          "fewer than 2 independent sources",
-          "mechanism not stated by any source",
-          "no strong 'one fix' explainer link"
-        ]
-      },
-      "score": {
-        "total": 41.1,
-        "factors": {
-          "loss": {
-            "points": 7.4,
-            "value": 0.297,
-            "weight": 25,
-            "basis": "harm"
-          },
-          "recency": {
-            "points": 9.9,
-            "value": 0.494,
-            "weight": 20
-          },
-          "sources": {
-            "points": 4.8,
-            "value": 0.24,
-            "weight": 20
-          },
-          "novelty": {
-            "points": 15.0,
-            "value": 1.0,
-            "weight": 15
-          },
-          "evergreen": {
-            "points": 0.0,
-            "value": 0.0,
-            "weight": 10
-          },
-          "audience": {
-            "points": 4.0,
-            "value": 0.4,
-            "weight": 10
-          }
-        }
-      },
-      "reportedLosses": [],
-      "sources": [
-        {
-          "id": "securityweek",
-          "ref": "securityweek@2026-11-26T11:35:25Z",
-          "tier": "B",
-          "kind": "news",
-          "publisher": "SecurityWeek",
-          "publishedUtc": "2026-11-26T11:35:25Z",
-          "hedged": true
-        }
-      ]
     }
   ],
   "listedOnly": [],
@@ -1075,15 +1002,12 @@
       "2026-11-27-w20261128-1",
       "2026-11-24-w20261128-2"
     ],
-    "ai": [
-      "2026-11-26-w20261128-6"
-    ]
+    "ai": []
   },
   "corrections": [],
   "seenRecordRefs": [
     "defillama-hacks@2026-11-27$na",
     "defillama-hacks@2026-11-17$na",
-    "defillama-hacks@2026-11-24$na",
     "defillama-hacks@2026-11-21$na",
     "defillama-hacks@2026-11-22$na",
     "defillama-hacks@2026-11-18$na",
@@ -3677,7 +3601,7 @@
     },
     "publicOmitted": {
       "personRisk": 1,
-      "personRecord": 1,
+      "personRecord": 2,
       "personHeld": 13
     }
   }

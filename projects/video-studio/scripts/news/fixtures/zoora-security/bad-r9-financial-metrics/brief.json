@@ -3,12 +3,12 @@
   "generatedAt": "2026-11-28T10:00:00Z",
   "status": "confirmed",
   "incident": {
-    "id": "g-2026-11-24-fixturechain-launch",
+    "id": "g-2026-11-24-launch-w20261124-1",
     "lane": "general"
   },
   "incidents": [
     {
-      "id": "g-2026-11-24-fixturechain-launch",
+      "id": "g-2026-11-24-launch-w20261124-1",
       "name": "FixtureChain",
       "status": "confirmed",
       "date": "2026-11-24",
@@ -64,7 +64,7 @@
           "text": "FixtureChain plans version five for next quarter"
         }
       ],
-      "incidentId": "g-2026-11-24-fixturechain-launch"
+      "incidentId": "g-2026-11-24-launch-w20261124-1"
     },
     {
       "id": "e1",
@@ -78,7 +78,7 @@
           "text": "FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet."
         }
       ],
-      "incidentId": "g-2026-11-24-fixturechain-launch"
+      "incidentId": "g-2026-11-24-launch-w20261124-1"
     },
     {
       "id": "f2",
@@ -92,7 +92,7 @@
           "text": "FixtureChain announces version five upgrade"
         }
       ],
-      "incidentId": "g-2026-11-24-fixturechain-launch"
+      "incidentId": "g-2026-11-24-launch-w20261124-1"
     },
     {
       "id": "e2",
@@ -106,7 +106,7 @@
           "text": "FixtureChain announced an upgrade it calls version five; the company says testing is under way."
         }
       ],
-      "incidentId": "g-2026-11-24-fixturechain-launch"
+      "incidentId": "g-2026-11-24-launch-w20261124-1"
     }
   ],
   "entities": [

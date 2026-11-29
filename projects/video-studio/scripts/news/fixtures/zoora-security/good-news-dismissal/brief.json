@@ -3,12 +3,12 @@
   "generatedAt": "2026-11-28T10:00:00Z",
   "status": "confirmed",
   "incident": {
-    "id": "g-2026-11-25-fixtureswap-enforcement",
+    "id": "g-2026-11-25-enforcement-w20261125-2",
     "lane": "general"
   },
   "incidents": [
     {
-      "id": "g-2026-11-25-fixtureswap-enforcement",
+      "id": "g-2026-11-25-enforcement-w20261125-2",
       "name": "FixtureSwap",
       "status": "confirmed",
       "date": "2026-11-25",
@@ -64,7 +64,7 @@
           "text": "Regulator sues FixtureSwap over reserve statements"
         }
       ],
-      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+      "incidentId": "g-2026-11-25-enforcement-w20261125-2"
     },
     {
       "id": "e1",
@@ -78,7 +78,7 @@
           "text": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday."
         }
       ],
-      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+      "incidentId": "g-2026-11-25-enforcement-w20261125-2"
     },
     {
       "id": "f2",
@@ -92,7 +92,7 @@
           "text": "Court dismisses lawsuit against FixtureSwap"
         }
       ],
-      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+      "incidentId": "g-2026-11-25-enforcement-w20261125-2"
     },
     {
       "id": "e2",
@@ -106,7 +106,7 @@
           "text": "A court dismissed the fraud lawsuit against FixtureSwap on Friday, Example Ledger has learned from the ruling."
         }
       ],
-      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+      "incidentId": "g-2026-11-25-enforcement-w20261125-2"
     }
   ],
   "entities": [

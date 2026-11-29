@@ -5,8 +5,6 @@
 # without hash checks. That residual risk is limited to zh jobs (docs/RENDER_FARM.md, "Security").
 # Hashes from PyPI's JSON API, 2026-11-24. Regenerate with:
 #   python3 scripts/farm/mklock.py scripts/voice/requirements-cjk.txt sdist > scripts/farm/voice-lock-cjk.txt
-misaki==0.7.4 --hash=sha256:f9cf1afc0a2c0e77dadf02ae8203d3a7c312ee67b235d3b658c08367919b17c1
-regex==2026.11.8 --hash=sha256:563f96ad896f063fdde8874d4dc94eb5c3b8a8b0f9da0aafffca3924e8a8b669
 jieba==0.42.1 --hash=sha256:055ca12f62674fafed09427f176506079bc135638a14e23e25be909131928db2
 pypinyin==0.55.0 --hash=sha256:d53b1e8ad2cdb815fb2cb604ed3123372f5a28c6f447571244aca36fc62a286f
 cn2an==0.5.24 --hash=sha256:3d57d862a56133070ba6a737b8095bfc94716b41b7684e7a98d2d5b049495db7

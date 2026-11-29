@@ -8,7 +8,7 @@ import {buildContext, hostIsUnreachable, nameInEvidence, onScreenStrings, resolv
 import {figureRoles, hedgedSpans, roleNear, type HedgedSpan} from './evidence.ts';
 import {ruleNewsLane} from './lane-rules.ts';
 import {SOURCE_KEYS, storyboardFieldCheck, type FieldProblem, type StringLeaf} from './storyboard-fields.ts';
-import {allowlistIdOk, publicIdOk, sourceIdOk} from '../../daily/lib/public-brief.ts';
+import {publicIncidentIdOk, sourceIdOk} from '../../daily/lib/public-brief.ts';
 import {COMMENT_MAX, COMMENT_SOFT_MAX, correctionsFor, pinnedCommentText, validateCorrections, type SourceRef} from './corrections.ts';
 import {
 	ACCUSATIONS,
@@ -41,7 +41,7 @@ import {
 	type FigureRole,
 	type Pattern,
 } from './lexicon.ts';
-import {AFTER_ROLE_OK, FIRST_NAMES, ORG_SUFFIXES, PERSON_CUES, personFix, personMessage, type NameScan} from './names.ts';
+import {AFTER_ROLE_OK, FIRST_NAMES, initialNames, ORG_SUFFIXES, PERSON_CUES, personFix, personMessage, publicOnlyPersons, type NameScan} from './names.ts';
 import {describeNum, extractNumbers, knownTickers, matchNum, speechMismatch, type DateParts, type Num} from './numbers.ts';
 import {clip, COMMON, contentStems, coverage, findAll, hasPhrase, narrowStems, norm, normalizePunct, unique} from './text.ts';
 import type {BriefFact, ClaimRecord, CorrectionsFile, CorrectionStatus, Finding, RuleId, RuleSummary, Severity, Where} from './types.ts';
@@ -111,12 +111,13 @@ export const runRules = (input: RulesInput): RulesOutput => {
 	};
 
 	// spec "public copy" 6.4: the committed storyboard is default-deny (R4b) and its sources are in public form (R4)
-	// incident ids: the brief's own, in public form (neutral, hand, the slug of an allowlist entry or of the brief's
-	// vetted subject); the slug: the folder's
-	const subjects = ctx.brief.incidents.filter((i) => i.nameKnown !== false && i.name);
+	// incident ids: the brief's own, in public form (publicIncidentIdOk: neutral, hand, or made only of allowlist slugs,
+	// the one id test of the public brief, the weekly and the radar's public copy); the slug: the folder's
 	const fields = storyboardFieldCheck(input.storyboard, {
 		incidentIds: ctx.brief.incidents.map((i) => i.id),
-		idOk: (id) => publicIdOk(id, null) || allowlistIdOk(id) || subjects.some((i) => publicIdOk(id, i.name, i.category ?? null)),
+		// not redundant: the brief on disk may be an unreviewed local edit (check-public validates brief.public.json only
+		// when it is staged), so an id is also held to the public form here (repair round 7, verify6 N14)
+		idOk: (id) => publicIncidentIdOk(id),
 		slug: input.slug,
 		sourceIdOk: (id) => sourceIdOk(id),
 	});
@@ -763,7 +764,10 @@ const ruleR4 = (ctx: Ctx, add: Add, notes: Unit[] = [], publicMode = false) => {
 		const shown = new Set<string>();
 		for (const {t, spoken} of texts(u)) {
 			const scan = ctx.scan(t, u.kind === 'short');
-			for (const p of scan.persons) {
+			// public mode (the committed storyboard): a name is public only as an exact allowlist entry, so an
+			// organisation-shaped run and a handle-shaped token the allowlist did not match are refused too (round 4)
+			const persons = publicMode ? [...scan.persons, ...publicOnlyPersons(t, scan, (raw) => sourceIdOk(raw))] : scan.persons;
+			for (const p of persons) {
 				if (spoken && shown.has(`${p.reason}|${p.text}`)) continue;
 				shown.add(`${p.reason}|${p.text}`);
 				add('R4', p.reason, p.severity, at(u, spoken), personMessage(p) + '.', personFix(p));
@@ -777,6 +781,19 @@ const ruleR4 = (ctx: Ctx, add: Add, notes: Unit[] = [], publicMode = false) => {
 				add('R4', 'cjk-text', 'error', at(u, spoken), `Contains Chinese, Japanese or Korean script ("${cjk[0]}"): the gate cannot read names in it, and court and police reports name people that way.`, 'Leave it out; an English video never needs it.');
 			}
 		}
+	}
+	// public mode: an initial and a name across a sentence split ("... moved to Q." + "Baker."), read on whole fields
+	if (publicMode) {
+		const leaves: string[] = [];
+		const walk = (v: unknown) => {
+			if (typeof v === 'string') leaves.push(v);
+			else if (Array.isArray(v)) v.forEach(walk);
+			else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+		};
+		walk(ctx.sb);
+		for (const leaf of leaves)
+			for (const p of initialNames(leaf, ctx.scan(leaf, false)))
+				add('R4', p.reason, p.severity, {surface: 'storyboard', text: clip(p.text, 120)}, personMessage(p) + '.', personFix(p));
 	}
 	// the storyboard's source list ends up in the video description: its titles and links must name no one either
 	for (const s of Array.isArray(ctx.sb.sources) ? ctx.sb.sources : []) {

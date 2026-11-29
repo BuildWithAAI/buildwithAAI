@@ -98,16 +98,16 @@ describe('role words, punctuation, appositions and Title Case names (repro-tb-ro
 	});
 
 	it('an allowed phrase of the day never hides a role and a name (privacy-crypto-person-subject-allowlisted)', () => {
-		const day = extendAllow(allow, ['Investor Kiro', 'Trader Kruw']);
-		for (const text of ['Investor Kiro lost $2 million, according to Decrypt.', 'Trader Kruw lost $1 million, CoinDesk reports.']) {
+		const day = extendAllow(allow, ['Investor Brivo', 'Trader Vosk']);
+		for (const text of ['Investor Brivo lost $2 million, according to Decrypt.', 'Trader Vosk lost $1 million, CoinDesk reports.']) {
 			const codes = scanText(text, {where: 't', allow: day}).filter((f) => f.level === 'error').map((f) => f.code);
 			assert.ok(codes.includes('title-or-role'), `${text}: ${codes.join(', ')}`);
 		}
 		// a name in the allowlist file itself is an organisation (the exchange "Trader Joe")
 		const file = makeAllow(['Trader Joe']);
 		assert.equal(looksPersonal('Trader Joe', file), false);
-		assert.equal(looksPersonal('Trader Kruw', file), true);
-		assert.equal(looksPersonal('Memecoin Whale Kruw', file), true);
+		assert.equal(looksPersonal('Trader Vosk', file), true);
+		assert.equal(looksPersonal('Memecoin Whale Vosk', file), true);
 		assert.equal(looksPersonal('Whale Finance', file), false);
 	});
 });
@@ -118,7 +118,7 @@ describe('links whose address spells a name (privacy-tb-links-spell-names)', () 
 			['https://www.bleepingcomputer.com/news/security/victim-kiro-loses-40000-to-elevenlabs-voice-clone-scam/', ''],
 			['https://example.com/claude-72-loses-40000-to-ai-voice-clone-scam', ''],
 			['https://example.com/lena-weiss-arrested-over-ai-chatbot-breach/', 'Lena Weiss Arrested Over AI Chatbot Breach'],
-			['https://decrypt.co/350000/crypto-investor-kiro-loses-2m-address-poisoning', ''],
+			['https://decrypt.co/350000/crypto-investor-brivo-loses-2m-address-poisoning', ''],
 			['https://www.securityweek.com/researcher-lena-weiss-finds-prompt-injection-flaw-in-coding-agent/', ''],
 		] as const) {
 			assert.equal(slugNamesPerson(url, title, products), true, url);
@@ -233,15 +233,15 @@ describe('subjects that are people never name the email (repro-daily-crypto-pers
 		return `${renderMarkdown(brief)}\n${renderEmailHtml(brief)}\n${brief.subject}\n${brief.preview}`;
 	};
 
-	it('a crypto subject with a role word ("Investor Kiro") is named by its type', () => {
-		const text = all(crypto('Investor Kiro', {subjectKnown: false}, 'Crypto Investor Kiro Loses $2M In Address Poisoning Scam', 'https://decrypt.co/350000/crypto-investor-kiro-loses-2m-address-poisoning'));
-		assert.doesNotMatch(text, /kiro/i);
+	it('a crypto subject with a role word ("Investor Brivo") is named by its type', () => {
+		const text = all(crypto('Investor Brivo', {subjectKnown: false}, 'Crypto Investor Brivo Loses $2M In Address Poisoning Scam', 'https://decrypt.co/350000/crypto-investor-brivo-loses-2m-address-poisoning'));
+		assert.doesNotMatch(text, /brivo/i);
 		assert.match(text, /phishing, reported by Decrypt/);
 	});
 
 	it('a crypto subject the radar flags as a possible person (personRisk) is named by its type', () => {
-		const text = all(crypto('Kruw', {subjectKnown: false, personRisk: true}, 'Kruw Wallet Drained of $1 Million After Malicious Approval', 'https://decrypt.co/1/kruw-wallet-drained'));
-		assert.doesNotMatch(text, /kruw/i);
+		const text = all(crypto('Vosk', {subjectKnown: false, personRisk: true}, 'Vosk Wallet Drained of $1 Million After Malicious Approval', 'https://decrypt.co/1/vosk-wallet-drained'));
+		assert.doesNotMatch(text, /vosk/i);
 	});
 
 	it('an AI subject the radar could not confirm never reaches the subject line', () => {

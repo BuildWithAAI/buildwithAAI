@@ -73,13 +73,15 @@ describe('the allowlist\'s never-vet lists win in TypeScript as in Python (repai
 			const path = join(dir, 'allowlist.json');
 			writeFileSync(path, JSON.stringify({organisations: ['Zentrix', 'Brindlemoor'], ambiguousNames: ['Brindlemoor'], protocols: ['Kelvane'], terms: ['kelvane'], aliases: [['Zentrix', 'ZTX']]}));
 			const allow = vetStrings(path);
-			assert.ok(allow.has('Zentrix') && allow.has('ZTX'));
+			// an alias names its group's entry; it is never published as itself (repair round 4, as Python)
+			assert.ok(allow.has('Zentrix') && !allow.has('ZTX'));
+			assert.equal(subjectOk('ZTX', allow), false);
 			assert.ok(!allow.has('Brindlemoor') && !allow.has('Kelvane'), [...allow].join(', '));
-			assert.equal(subjectOk('Brindlemoor', 'allowlist', allow), false);
+			assert.equal(subjectOk('Brindlemoor', allow), false);
 			assert.equal(allowlistIdOk('2026-11-24-brindlemoor', allow), false);
-			const py = spawnSync('python3', ['-c', 'import json,sys; sys.path.insert(0, "scripts/radar"); from radarlib import vet; a=json.load(open(sys.argv[1])); print(json.dumps([vet.vet_name(n, a) for n in ("Zentrix","Brindlemoor","Kelvane")] + [vet.is_allowlist_string(n, a) for n in ("Brindlemoor","Kelvane")]))', path], {cwd: join(import.meta.dirname, '..', '..', '..'), encoding: 'utf8'});
+			const py = spawnSync('python3', ['-c', 'import json,sys; sys.path.insert(0, "scripts/radar"); from radarlib import vet; a=json.load(open(sys.argv[1])); print(json.dumps([vet.vet_name(n, a) for n in ("Zentrix","Brindlemoor","Kelvane")] + [vet.is_allowlist_string(n, a) for n in ("Brindlemoor","Kelvane","ZTX")]))', path], {cwd: join(import.meta.dirname, '..', '..', '..'), encoding: 'utf8'});
 			assert.equal(py.status, 0, py.stderr);
-			assert.deepEqual(JSON.parse(py.stdout), ['Zentrix', null, null, false, false]);
+			assert.deepEqual(JSON.parse(py.stdout), ['Zentrix', null, null, false, false, false]);
 		} finally {
 			rmSync(dir, {recursive: true, force: true});
 		}

@@ -29,7 +29,7 @@ describe('R4b ids and codes (review round 1)', () => {
 		assert.deepEqual(rules(listed, {...ctx(listed), incidentIds: ['2026-11-24-quorrin-vexley']}), ['id:news.incidentIds[0]']);
 		const other = base();
 		other.news.incidentIds = ['2026-11-24-w20261124-1'];
-		assert.deepEqual(rules(other, {...ctx(other), incidentIds: ['2026-11-23-fixtureswap']}), ['id:news.incidentIds[0]'], 'not an incident of the brief');
+		assert.deepEqual(rules(other, {...ctx(other), incidentIds: ['2026-11-23-w20261123-1']}), ['id:news.incidentIds[0]'], 'not an incident of the brief');
 	});
 
 	it('the slug is the folder\'s', () => {

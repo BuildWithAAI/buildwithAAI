@@ -100,7 +100,7 @@ describe('R5: what an attack told an AI', () => {
 describe('R1: an incident database listing never carries a claim', () => {
 	const withListing: Edit = (sb, brief) => {
 		brief.sources.push({id: 'aiid', url: 'https://outlet.example.org/fixtureswap-secrets', title: 'FixtureSwap deploy scripts leak secrets', publisher: 'AI Incident Database', kind: 'tracker', tier: 'C', listedReport: true, excerpt: 'Example Security Lab found 31,088 exposed secrets in FixtureSwap deploy scripts, and 5,343 of them still worked.'});
-		brief.facts.push({id: 'e9', text: 'Example Security Lab found 31,088 exposed secrets in FixtureSwap deploy scripts.', sourceIds: ['aiid'], excerpts: ['Example Security Lab found 31,088 exposed secrets in FixtureSwap deploy scripts, and 5,343 of them still worked.'], incidentId: '2026-11-23-fixtureswap'});
+		brief.facts.push({id: 'e9', text: 'Example Security Lab found 31,088 exposed secrets in FixtureSwap deploy scripts.', sourceIds: ['aiid'], excerpts: ['Example Security Lab found 31,088 exposed secrets in FixtureSwap deploy scripts, and 5,343 of them still worked.'], incidentId: '2026-11-23-w20261123-1'});
 		sb.sources.push({id: 'aiid', url: 'https://outlet.example.org/fixtureswap-secrets', title: 'FixtureSwap deploy scripts leak secrets', publisher: 'AI Incident Database', kind: 'tracker', status: 'verified'});
 	};
 	for (const ids of ['[src:src-lab][src:aiid]', '[src:src-wire][src:aiid]']) {

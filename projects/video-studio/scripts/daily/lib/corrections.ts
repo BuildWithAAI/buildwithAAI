@@ -19,8 +19,10 @@
  */
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {refsEqual, sameIncident} from './match.ts';
+import {duplicateRefs, refsEqual, sameIncident} from './match.ts';
+import {ambiguousRefsIn, fileAmbiguousRefs} from './history.ts';
 import {incidentName, sourceKey, sourceKeysOf, subjectKnown, subjectOf} from './radar.ts';
+import {COVERED_DAYS} from './select.ts';
 import type {DailyBrief, RadarFile, RadarIncident, RadarSource} from './types.ts';
 import {DAILY_BRIEF_SCHEMAS} from './types.ts';
 import {DAILY_PUBLIC_SCHEMA} from './public-brief.ts';
@@ -146,32 +148,63 @@ const pickSource = (r: RadarIncident, pref: (s: RadarSource) => boolean): RadarS
  * date (never the first in rank order: a higher-ranked AI story that shares a word with a crypto episode is another
  * incident). Two equally near matches: none, the cautious direction (never compare two different incidents).
  */
-export const radarMatch = (bi: Pick<DailyBrief['incident'], 'id' | 'protocol' | 'dateUtc' | 'lane' | 'type' | 'docRef' | 'sourceKeys'>, radarIncidents: readonly RadarIncident[], amounts: number[] = []): RadarIncident | null => {
+export const radarMatch = (bi: Pick<DailyBrief['incident'], 'id' | 'protocol' | 'dateUtc' | 'lane' | 'type' | 'docRef' | 'sourceKeys'>, radarIncidents: readonly RadarIncident[], amounts: number[] = [], ambiguous: ReadonlySet<string> | null = null): RadarIncident | null => {
 	const exact = radarIncidents.find((x) => x.id === bi.id);
 	if (exact) return exact;
 	// every lane matches on a shared ref (refs_equal); a withheld name is never compared (only refs, or the fallback key)
 	const ref = {id: bi.id, protocol: bi.protocol || null, date: bi.dateUtc || null, lane: bi.lane ?? null, type: bi.type ?? null, docRef: bi.docRef ?? null, sourceKeys: bi.sourceKeys ?? null, amounts};
 	const dateOf = (x: RadarIncident) => x.dateUtc || x.firstSeenUtc || null;
-	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: subjectKnown(x) ? subjectOf(x) : null, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null, docRef: x.general?.docRef ?? null, sourceKeys: sourceKeysOf(x), amounts: x.reportedLosses.map((l) => l.amountUsd)}, {unknownDate: 'no-match'}));
+	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: subjectKnown(x) ? subjectOf(x) : null, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null, docRef: x.general?.docRef ?? null, sourceKeys: sourceKeysOf(x), amounts: x.reportedLosses.map((l) => l.amountUsd)}, {unknownDate: 'no-match', ambiguous}));
 	if (found.length <= 1) return found[0] ?? null;
 	const gap = (x: RadarIncident) => Math.abs(Date.parse(`${dateOf(x)}T00:00:00Z`) - Date.parse(`${bi.dateUtc}T00:00:00Z`));
 	const sorted = [...found].sort((x, y) => gap(x) - gap(y));
 	return gap(sorted[0]!) === gap(sorted[1]!) ? null : sorted[0]!;
 };
 
-export const correctionCandidates = (o: {contentRoot: string; correctionsPath: string; radar: RadarFile; date: string; exceptSlug?: string; days?: number}): CorrectionCandidate[] => {
+type MatchOptions = {contentRoot: string; radar: RadarFile; date: string; exceptSlug?: string; days?: number};
+const radarIncidentsOf = (radar: RadarFile) => [...radar.top, ...radar.alsoSeen, ...(radar.general?.stories ?? [])];
+
+/** Each approved episode of the window with the radar's incident for it (radarMatch), or null when none matches. */
+const approvedWithMatch = (o: MatchOptions) => {
 	const days = o.days ?? CORRECTION_DAYS;
-	const recorded = readCorrections(o.correctionsPath);
 	// every lane: a crypto-news episode is compared with the radar's crypto-news stories (never with a hack, match.ts)
-	const radarIncidents = [...o.radar.top, ...o.radar.alsoSeen, ...(o.radar.general?.stories ?? [])];
+	const radarIncidents = radarIncidentsOf(o.radar);
+	// repair round 3 (blocking): a ref that may stand for two articles is never identity: midnight refs, and refs on
+	// two source entries of today's radar file or of any radar file of the window (full or public copy)
+	const root = join(o.contentRoot, '..', '..');
+	const fileAmbiguous = new Set([...fileAmbiguousRefs(o.radar), ...ambiguousRefsIn([join(root, '.cache', 'radar', 'full'), join(o.contentRoot, 'radar')], addDays(o.date, -days), o.date)]);
+	return approvedEpisodes(o.contentRoot, addDays(o.date, -days), o.date, o.exceptSlug).map((ep) => {
+		// and refs on two sources of the episode's own brief
+		const ambiguous = new Set([...fileAmbiguous, ...duplicateRefs([(ep.brief.sources ?? []).map((s) => s.ref)])]);
+		return {ep, ambiguous, r: radarMatch(ep.brief.incident, radarIncidents, (ep.brief.reportedLosses ?? []).map((l) => l.amountUsd), ambiguous)};
+	});
+};
+
+/**
+ * D5 (repair round 7, verify6 minors): an approved episode of the last 14 days that the radar matches to nothing, while
+ * a row of the radar's local full file carries the "possibly the same as <its incident id>" mark (a withheld row whose
+ * only shared refs were ambiguous, so its id changed). Never a match: no coverage, carry or correction follows from it;
+ * prepare.md lists it as "possibly covered: check by hand", under the corrections to check.
+ */
+export type PossiblyCovered = {slug: string; episodeIncidentId: string; radarIncidentId: string};
+export const possiblyCovered = (o: MatchOptions): PossiblyCovered[] => {
+	const out: PossiblyCovered[] = [];
+	for (const {ep, r} of approvedWithMatch({...o, days: o.days ?? COVERED_DAYS})) {
+		if (r) continue;
+		for (const x of radarIncidentsOf(o.radar)) if (x.possiblySameAs && x.possiblySameAs === ep.brief.incident.id) out.push({slug: ep.slug, episodeIncidentId: ep.brief.incident.id, radarIncidentId: x.id});
+	}
+	return out;
+};
+
+export const correctionCandidates = (o: {contentRoot: string; correctionsPath: string; radar: RadarFile; date: string; exceptSlug?: string; days?: number}): CorrectionCandidate[] => {
+	const recorded = readCorrections(o.correctionsPath);
 	const out: CorrectionCandidate[] = [];
-	for (const ep of approvedEpisodes(o.contentRoot, addDays(o.date, -days), o.date, o.exceptSlug)) {
+	for (const {ep, r, ambiguous} of approvedWithMatch(o)) {
 		const bi = ep.brief.incident;
 		const briefSources = ep.brief.sources ?? [];
-		const r = radarMatch(bi, radarIncidents, (ep.brief.reportedLosses ?? []).map((l) => l.amountUsd));
 		if (!r) continue;
 		// a brief source is the radar's source when their refs are equal (or, in files before refs, their links)
-		const sameSource = (b: {url?: string; ref?: string}, key: string, url: string): boolean => refsEqual(b.ref, key) || (!!b.url && !!url && b.url === url);
+		const sameSource = (b: {url?: string; ref?: string}, key: string, url: string): boolean => refsEqual(b.ref, key, ambiguous) || (!!b.url && !!url && b.url === url);
 		const add = (severity: CorrectionCandidate['severity'], detail: string, change: string, src: RadarSource | undefined, draft: string) => {
 			if (!src) return;
 			const known = briefSources.find((s) => sameSource(s, sourceKey(src), src.url));
@@ -225,7 +258,7 @@ export const correctionCandidates = (o: {contentRoot: string; correctionsPath: s
 			if (l.tier === 'C') continue;
 			const lkey = l.ref || l.url;
 			const known = briefSources.find((s) => sameSource(s, lkey, l.url));
-			const src = r.sources.find((s) => (l.ref ? refsEqual(s.ref, l.ref) : !!l.url && s.url === l.url)) ?? ({id: l.by, url: l.url, title: '', tier: (l.tier as RadarSource['tier']) ?? 'B', publisher: l.by, ...(l.ref ? {ref: l.ref} : {})} as RadarSource);
+			const src = r.sources.find((s) => (l.ref ? refsEqual(s.ref, l.ref, ambiguous) : !!l.url && s.url === l.url)) ?? ({id: l.by, url: l.url, title: '', tier: (l.tier as RadarSource['tier']) ?? 'B', publisher: l.by, ...(l.ref ? {ref: l.ref} : {})} as RadarSource);
 			// the figure's words (a public copy has no quote: the amount, rounded)
 			const words = l.quote ? figureWords(l.quote) : `$${Math.round(l.amountUsd).toLocaleString('en-US')}`;
 			if (known) {

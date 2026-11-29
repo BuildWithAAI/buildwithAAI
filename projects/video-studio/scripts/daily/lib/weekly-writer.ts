@@ -267,11 +267,12 @@ export const weeklySkeleton = (b: WeeklyBrief, ch: ChannelConfig): Record<string
 		sourceLang: 'en',
 		title: `${anyDev ? '(developing) ' : ''}TODO 70 characters or fewer, neutral, no accusation, no figure`,
 		fiction: false,
-		news: {format: 'weekly-roundup', incidentIds: b.incidents.map((x) => x.id), stories: [...b.rundown, ...(b.scamOfTheWeek ? [b.scamOfTheWeek] : [])].map((row) => ({incidentId: row.incidentId, slot: row.slot, sceneIds: row.sceneIds})), ...(anyDev ? {developing: {label: 'DEVELOPING', asOf: b.generatedAt}} : {})},
+		// the story rows' ids only (repair round 3): exactly the ids of the weekly's public brief (its rundown), so the
+		// committed storyboard passes the public gate once the TODOs are written
+		news: {format: 'weekly-roundup', incidentIds: [...b.rundown, ...(b.scamOfTheWeek ? [b.scamOfTheWeek] : [])].map((row) => row.incidentId), stories: [...b.rundown, ...(b.scamOfTheWeek ? [b.scamOfTheWeek] : [])].map((row) => ({incidentId: row.incidentId, slot: row.slot, sceneIds: row.sceneIds})), ...(anyDev ? {developing: {label: 'DEVELOPING', asOf: b.generatedAt}} : {})},
 		scenes,
 		sources: cited.map((s) => sourceEntry(b, s)).filter((x): x is NonNullable<ReturnType<typeof sourceEntry>> => !!x),
 		analysis: real.map((o, k) => ({id: `a${k + 1}`, opportunity: o.id, kind: o.kind, basis: o.basis, detail: o.detail ?? 'TODO', sourceIds: o.sourceIds, sceneIds: [checkScene], method: o.method ?? 'TODO'})),
-		claimWaiversNote: `Own-data lines carry no [src] tag and need a claimWaivers entry on their scene: {"match": "<words in the line>", "rule": "factual", "reason": "${OWN_DATA_WAIVER_REASON}"}`,
 		thumbnails: [
 			{id: 't1', text: `${anyDev ? 'Developing: ' : ''}TODO`, expression: 'neutral', badger: true, badgerReaction: 'judge'},
 			{id: 't2', text: `${anyDev ? 'Developing: ' : ''}TODO`, expression: 'worried', badger: true, badgerReaction: 'neutral'},
@@ -319,6 +320,9 @@ const storyBlock = (b: WeeklyBrief, row: RundownRow, out: string[]): void => {
 	out.push('');
 };
 
+/** Writer guidance (studio team, repair round 7): a card bullet keeps the source's modality. */
+export const CARD_MODALITY_RULE = '**Card bullets keep the source\'s modality** ("ordered", "proposed", "says", "alleges"): a bullet never states as done what the source only orders, proposes or alleges ("Court orders refund", never "Refund paid").';
+
 export const renderWeeklyWriterMd = (b: WeeklyBrief, ch: ChannelConfig): string => {
 	const out: string[] = [];
 	out.push(`# Writer instructions: ${b.slug} (week ${b.week}, ${shortDate(b.from)} to ${shortDate(b.to)})`, '');
@@ -364,13 +368,14 @@ export const renderWeeklyWriterMd = (b: WeeklyBrief, ch: ChannelConfig): string 
 		'- **Each story cites its own sources** (the ids with its slot prefix) inside its own scenes, and at least one of them is tier A or B.',
 		'- **A developing story** opens its headline scene with "This is a developing story." and carries `onScreen.developing: "DEVELOPING"`; the title and every thumbnail then say developing too, and `news.developing` is set.',
 		'- **Security incidents** keep the daily rules: loss amounts are "reported by <source>" and never averaged; causes are attributed; the mechanism at concept level only (no code, addresses, steps); a suspected mechanism keeps its hedge.',
-		'- **Claim tags and markup:** `[src:<id>]` after each factual claim; numbers as `{display|spoken}`; own-data lines start with "Our check:", carry no tag and need a `claimWaivers` entry on their scene.',
+		`- **Claim tags and markup:** \`[src:<id>]\` after each factual claim; numbers as \`{display|spoken}\`; own-data lines start with "Our check:", carry no tag and need a \`claimWaivers\` entry on their scene: \`{"match": "<words in the line>", "rule": "factual", "reason": "${OWN_DATA_WAIVER_REASON}"}\`.`,
 		'- **The cold open and the rundown** state nothing a story scene does not source. A line there that names a story\'s actor is checked against that story (stage, legal status, figures, time words).',
 		'- **Badger** never speaks; 6 to 10 beats in the broadcast, each after Zoo\'s line. **Tone:** calm, plain, no hype, never at a victim\'s expense. Adults only.',
+		`- ${CARD_MODALITY_RULE}`,
 		'- **Title and thumbnails:** title 70 characters or fewer, neutral, no accusation, no figure; exactly 3 thumbnails (1280x720), 4 words or fewer each, sentence case.',
 		'',
 	);
-	out.push('## Storyboard skeleton', '', 'Start from this. Replace every TODO, delete the `claimWaiversNote` key, keep only the sources you cite, keep `news.stories` in step with your scenes, and keep `fiction: false`. There is no `shorts` key: the broadcast is the whole storyboard.', '');
+	out.push('## Storyboard skeleton', '', 'Start from this. Replace every TODO, keep only the sources you cite, keep `news.stories` in step with your scenes, and keep `fiction: false`. There is no `shorts` key: the broadcast is the whole storyboard.', '');
 	out.push('```json', JSON.stringify(weeklySkeleton(b, ch), null, 2), '```', '');
 	out.push('## Before you hand over', '');
 	out.push(

@@ -9,11 +9,15 @@ espeakng-loader==0.2.4
 flatbuffers==25.12.19
 joblib==1.6.0
 kokoro-onnx==0.6.1
+# misaki (Apache-2.0) and its one base dependency regex (Apache-2.0 AND CNRI-Python): the news gate's public
+# vocabulary is built from misaki's gold lexicons (scripts/news/build-words.py), also with VOICE_SKIP_CJK=1.
+misaki==0.7.4
 numpy==2.5.5
 onnxruntime==1.32.0
 packaging==26.4
 phonemizer==3.6.0
 protobuf==7.36.2
 pycparser==3.12
+regex==2026.11.8
 soundfile==0.14.0
 typing_extensions==4.16.0

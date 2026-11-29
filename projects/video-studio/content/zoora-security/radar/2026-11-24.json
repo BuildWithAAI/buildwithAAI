@@ -438,136 +438,7 @@
       ]
     },
     {
-      "id": "2026-11-16-w20261124-1",
-      "subjectWithheld": true,
-      "type": "key-compromise",
-      "status": "confirmed",
-      "dateUtc": "2026-11-16",
-      "firstSeenUtc": "2026-11-16",
-      "evergreenTopic": "key-management",
-      "mechanismStatus": "stated",
-      "mechanismKnown": true,
-      "userSide": true,
-      "chains": [
-        "Ethereum"
-      ],
-      "shortReady": {
-        "ready": true,
-        "missing": []
-      },
-      "score": {
-        "total": 68.9,
-        "factors": {
-          "loss": {
-            "points": 15.1,
-            "value": 0.603,
-            "weight": 25
-          },
-          "recency": {
-            "points": 13.3,
-            "value": 0.667,
-            "weight": 20
-          },
-          "sources": {
-            "points": 20.0,
-            "value": 1.0,
-            "weight": 20
-          },
-          "novelty": {
-            "points": 9.0,
-            "value": 0.6,
-            "weight": 15
-          },
-          "evergreen": {
-            "points": 7.0,
-            "value": 0.7,
-            "weight": 10
-          },
-          "audience": {
-            "points": 4.5,
-            "value": 0.45,
-            "weight": 10
-          }
-        }
-      },
-      "reportedLosses": [
-        {
-          "amountUsd": 10393057.0,
-          "by": "defillama-hacks",
-          "tier": "A",
-          "field": "excerpt",
-          "ref": "defillama-hacks@2026-11-16$10393057"
-        },
-        {
-          "amountUsd": 10393057.0,
-          "by": "slowmist-hacked",
-          "tier": "A",
-          "field": "excerpt",
-          "ref": "slowmist-hacked@2026-11-16$10393057"
-        },
-        {
-          "amountUsd": 10390000.0,
-          "by": "rekt-news",
-          "tier": "A",
-          "field": "excerpt",
-          "ref": "rekt-news@2026-11-23T00:00:00Z"
-        },
-        {
-          "amountUsd": 15000000.0,
-          "by": "web3isgoinggreat",
-          "tier": "C",
-          "field": "title",
-          "ref": "web3isgoinggreat@2026-11-22T07:25:00Z",
-          "includesPossible": true
-        }
-      ],
-      "sources": [
-        {
-          "id": "defillama-hacks",
-          "ref": "defillama-hacks@2026-11-16$10393057",
-          "tier": "A",
-          "kind": "structured",
-          "publisher": "DefiLlama",
-          "publishedUtc": null,
-          "eventDate": "2026-11-16",
-          "eventDateFrom": "structured",
-          "tracker": true,
-          "hedged": false
-        },
-        {
-          "id": "slowmist-hacked",
-          "ref": "slowmist-hacked@2026-11-16$10393057",
-          "tier": "A",
-          "kind": "structured",
-          "publisher": "SlowMist Hacked",
-          "publishedUtc": null,
-          "eventDate": "2026-11-16",
-          "eventDateFrom": "structured",
-          "tracker": true,
-          "hedged": false
-        },
-        {
-          "id": "rekt-news",
-          "ref": "rekt-news@2026-11-23T00:00:00Z",
-          "tier": "A",
-          "kind": "postmortem",
-          "publisher": "rekt.news",
-          "publishedUtc": "2026-11-23T00:00:00Z",
-          "hedged": false
-        },
-        {
-          "id": "web3isgoinggreat",
-          "ref": "web3isgoinggreat@2026-11-22T07:25:00Z",
-          "tier": "C",
-          "kind": "news",
-          "publisher": "Web3 is Going Just Great",
-          "publishedUtc": "2026-11-22T07:25:00Z",
-          "hedged": false
-        }
-      ]
-    },
-    {
-      "id": "2026-11-21-w20261124-2",
+      "id": "2026-11-21-w20261124-1",
       "subjectWithheld": true,
       "type": "bridge",
       "status": "developing",
@@ -693,7 +564,7 @@
       ]
     },
     {
-      "id": "2026-11-22-w20261124-3",
+      "id": "2026-11-22-w20261124-2",
       "subjectWithheld": true,
       "type": "key-compromise",
       "status": "developing",
@@ -893,7 +764,7 @@
       ]
     },
     {
-      "id": "2026-11-24-w20261124-4",
+      "id": "2026-11-24-w20261124-3",
       "subjectWithheld": true,
       "type": "other",
       "status": "developing",
@@ -964,147 +835,7 @@
       ]
     },
     {
-      "id": "2026-11-24-w20261124-5",
-      "subjectWithheld": true,
-      "type": "exploit",
-      "status": "developing",
-      "dateUtc": null,
-      "firstSeenUtc": "2026-11-24",
-      "evergreenTopic": null,
-      "mechanismStatus": "unknown",
-      "mechanismKnown": false,
-      "userSide": false,
-      "chains": [
-        "Arbitrum"
-      ],
-      "shortReady": {
-        "ready": false,
-        "missing": [
-          "not confirmed",
-          "fewer than 2 independent sources",
-          "mechanism not stated by any source",
-          "no strong 'one fix' explainer link"
-        ]
-      },
-      "score": {
-        "total": 43.8,
-        "factors": {
-          "loss": {
-            "points": 0.0,
-            "value": 0.0,
-            "weight": 25
-          },
-          "recency": {
-            "points": 20.0,
-            "value": 1.0,
-            "weight": 20
-          },
-          "sources": {
-            "points": 4.8,
-            "value": 0.24,
-            "weight": 20
-          },
-          "novelty": {
-            "points": 15.0,
-            "value": 1.0,
-            "weight": 15
-          },
-          "evergreen": {
-            "points": 0.0,
-            "value": 0.0,
-            "weight": 10
-          },
-          "audience": {
-            "points": 4.0,
-            "value": 0.4,
-            "weight": 10
-          }
-        }
-      },
-      "reportedLosses": [],
-      "sources": [
-        {
-          "id": "thedefiant",
-          "ref": "thedefiant@2026-11-24T10:17:30Z",
-          "tier": "B",
-          "kind": "news",
-          "publisher": "The Defiant",
-          "publishedUtc": "2026-11-24T10:17:30Z",
-          "hedged": true
-        }
-      ]
-    },
-    {
-      "id": "2026-11-24-w20261124-6",
-      "subjectWithheld": true,
-      "type": "exploit",
-      "status": "developing",
-      "dateUtc": null,
-      "firstSeenUtc": "2026-11-24",
-      "evergreenTopic": null,
-      "mechanismStatus": "unknown",
-      "mechanismKnown": false,
-      "userSide": false,
-      "chains": [],
-      "shortReady": {
-        "ready": false,
-        "missing": [
-          "not confirmed",
-          "fewer than 2 independent sources",
-          "mechanism not stated by any source",
-          "no strong 'one fix' explainer link"
-        ]
-      },
-      "score": {
-        "total": 43.8,
-        "factors": {
-          "loss": {
-            "points": 0.0,
-            "value": 0.0,
-            "weight": 25
-          },
-          "recency": {
-            "points": 20.0,
-            "value": 1.0,
-            "weight": 20
-          },
-          "sources": {
-            "points": 4.8,
-            "value": 0.24,
-            "weight": 20
-          },
-          "novelty": {
-            "points": 15.0,
-            "value": 1.0,
-            "weight": 15
-          },
-          "evergreen": {
-            "points": 0.0,
-            "value": 0.0,
-            "weight": 10
-          },
-          "audience": {
-            "points": 4.0,
-            "value": 0.4,
-            "weight": 10
-          }
-        }
-      },
-      "reportedLosses": [],
-      "sources": [
-        {
-          "id": "decrypt",
-          "ref": "decrypt@2026-11-24T13:46:03Z",
-          "tier": "B",
-          "kind": "news",
-          "publisher": "Decrypt",
-          "publishedUtc": "2026-11-24T13:46:03Z",
-          "hedged": false
-        }
-      ]
-    },
-    {
-      "id": "2026-11-23-w20261124-7",
+      "id": "2026-11-23-w20261124-4",
       "subjectWithheld": true,
       "type": "other",
       "status": "developing",
@@ -1173,7 +904,7 @@
       ]
     },
     {
-      "id": "2026-11-22-w20261124-8",
+      "id": "2026-11-22-w20261124-5",
       "subjectWithheld": true,
       "type": "bridge",
       "status": "developing",
@@ -1256,7 +987,6 @@
     "defillama-hacks@2026-11-22$na",
     "defillama-hacks@2026-11-18$na",
     "defillama-hacks@2026-11-14$na",
-    "defillama-hacks@2026-11-16$na",
     "defillama-hacks@2026-11-13$na",
     "defillama-hacks@2026-11-11$na",
     "defillama-hacks@2026-11-20$na",
@@ -1266,7 +996,6 @@
     "slowmist-hacked@2026-11-22$na",
     "slowmist-hacked@2026-11-18$na",
     "slowmist-hacked@2026-11-14$na",
-    "slowmist-hacked@2026-11-16$na",
     "slowmist-hacked@2026-11-20$na"
   ],
   "sources": [
@@ -1484,7 +1213,7 @@
     "ownerReviewByHeld": {},
     "publicOmitted": {
       "personRisk": 0,
-      "personRecord": 0,
+      "personRecord": 3,
       "personHeld": 0
     }
   }

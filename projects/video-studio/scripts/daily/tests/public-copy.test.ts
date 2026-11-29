@@ -109,9 +109,12 @@ describe('loadRadarHistory', () => {
 });
 
 describe('name-free matching (sameIncident)', () => {
-	it('matches on a shared news ref in every lane, whatever the names say', () => {
+	it('matches on a shared news ref in every lane when nothing contradicts it', () => {
 		assert.ok(sameIncident({protocol: 'FixtureSwap', date: '2026-11-23', lane: 'crypto', sourceKeys: [REF_A]}, {protocol: null, date: '2026-11-10', lane: 'crypto', sourceKeys: [REF_A]}));
-		assert.ok(sameIncident({protocol: 'ExampleAgent', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}, {protocol: 'Zentrix', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}));
+		assert.ok(sameIncident({protocol: 'ExampleAgent', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}, {protocol: 'ExampleAgent', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}));
+		// repair round 3 (blocking, verify3:leak): two named incidents whose names differ are never one through a shared
+		// ref (one outlet's two articles of the same second share it)
+		assert.ok(!sameIncident({protocol: 'ExampleAgent', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}, {protocol: 'Zentrix', lane: 'ai', type: 'prompt-injection', sourceKeys: [REF_B]}));
 	});
 	it('a record ref matches only the same record with the same amount; a "$na" ref never makes two incidents one', () => {
 		const a = 'defillama-hacks@2026-11-23$4200000';
@@ -178,10 +181,16 @@ describe('the public form of sources and approvals', () => {
 	});
 
 	it('approval.public.json keeps ids and closed vocabularies only: no reply, note or name', () => {
-		const a = publicApproval({slug: '2026-11-24-fixtureswap', decision: 'approved', approvedAt: '2026-11-24T12:00:00Z', versionHash: 'a'.repeat(64), developing: false, postApproval: [{id: 'announcer', mode: 'local-draft', status: 'written'}], ...({note: 'Quorrin Vexley said ok', reply: 'APPROVE'} as object)} as never);
+		const a = publicApproval({slug: '2026-11-24-fixtureswap', decision: 'approved', approvedAt: '2026-11-24T12:00:00Z', versionHash: 'a'.repeat(64), developing: false, postApproval: [{id: 'announcer', mode: 'local-draft', status: 'written'}], ...({note: 'Quorrin Vexley said ok', reply: 'APPROVE'} as object)} as never, {storyboardSha256: 'b'.repeat(64), episodeSha256: 'c'.repeat(64)});
 		assert.ok(!('note' in a) && !('reply' in a));
 		assert.deepEqual(validatePublicApproval(a, 'FixtureSwap'), []);
 		assert.ok(validatePublicApproval({...a, note: 'x'}).length > 0, 'an extra key is refused');
+		// the approved files' hashes are required (verify6 minor), and nothing but a sha256 is accepted there
+		for (const k of ['storyboardSha256', 'episodeSha256'] as const) {
+			const {[k]: _gone, ...without} = a;
+			assert.ok(validatePublicApproval(without, 'FixtureSwap').some((x) => x.startsWith(k)), `${k} missing is refused`);
+			assert.ok(validatePublicApproval({...a, [k]: 'Quorrin Vexley'}, 'FixtureSwap').some((x) => x.startsWith(k)), `${k} as text is refused`);
+		}
 	});
 });
 
@@ -261,28 +270,41 @@ describe('publish-brief and check-public', () => {
 	});
 });
 
-// Spec 8 (e), added with the migration (unit U4): the real tree. Files are listed from disk (not from git), so the test
-// also runs in a fresh export without .git; where git is present, paths the ignore rules match (a local-only folder,
-// brief.json ...) are skipped, tracked or not: `check-public --all` (git ls-files) is what catches a tracked one.
+// Spec 8 (e), added with the migration (unit U4): the real tree. Repair round 3 (verify3:day-two): the paths are what git
+// would commit, the TRACKED files plus the STAGED ones (git ls-files, git diff --cached; both read-only), so a storyboard
+// in progress (untracked) on this machine does not fail the suite. Without git (a fresh export with no .git), the
+// files on disk that the project .gitignore's content/zoora-security rules do not match are checked instead (an
+// untracked folder cannot be told apart there and is checked too). `check-public --all` and `--staged` stay the
+// gates for the real tree.
 describe('the committed tree (spec 8 e)', () => {
 	const studio = join(import.meta.dirname, '..', '..', '..');
 	const contentRel = join('content', 'zoora-security');
-	const listCommittable = (): string[] => {
+	const ALL_SCOPE = /^content\/zoora-security\/(?:radar\/(?:weekly\/)?[^/]+\.(?:json|md)|\d{4}-\d{2}-\d{2}-[^/]+\/[^/]+)$/;
+	const fromGit = (): string[] | null => {
+		const tracked = spawnSync('git', ['ls-files', '--', contentRel], {cwd: studio, encoding: 'utf8'});
+		const staged = spawnSync('git', ['diff', '--cached', '--name-only', '--relative', '--diff-filter=d', '--', contentRel], {cwd: studio, encoding: 'utf8'});
+		if (tracked.status !== 0 || staged.status !== 0) return null;
+		return [...new Set([...tracked.stdout.split('\n'), ...staged.stdout.split('\n')].map((x) => x.trim()).filter(Boolean))];
+	};
+	const fromDisk = (): string[] => {
 		const out: string[] = [];
 		const radar = join(studio, contentRel, 'radar');
 		for (const sub of ['', 'weekly']) {
 			const dir = join(radar, sub);
 			if (!existsSync(dir)) continue;
-			for (const f of readdirSync(dir)) if (/\.(json|md)$/.test(f) && f !== 'README.md') out.push(['content/zoora-security/radar', sub, f].filter(Boolean).join('/'));
+			for (const f of readdirSync(dir)) if (/\.(json|md)$/.test(f)) out.push(['content/zoora-security/radar', sub, f].filter(Boolean).join('/'));
 		}
 		for (const d of readdirSync(join(studio, contentRel), {withFileTypes: true})) {
 			if (!d.isDirectory() || !/^\d{4}-\d{2}-\d{2}-/.test(d.name)) continue;
 			for (const f of readdirSync(join(studio, contentRel, d.name))) out.push(`content/zoora-security/${d.name}/${f}`);
 		}
-		const git = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {cwd: studio, input: out.join('\n'), encoding: 'utf8'});
-		const ignored = git.status === 0 || git.status === 1 ? new Set(git.stdout.split('\n').filter(Boolean)) : new Set<string>();
-		return out.filter((p) => !ignored.has(p));
+		// no git here (repair round 5: `git check-ignore` fails outside a repository, so nothing was filtered): the
+		// project's own .gitignore lines for content/zoora-security are read and matched as globs (* = one path segment)
+		const rules = readFileSync(join(studio, '.gitignore'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('content/zoora-security/') && !l.startsWith('!'));
+		const globs = rules.map((g) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}${g.endsWith('/') ? '' : '(?:/.*)?'}$`));
+		return out.filter((p) => !globs.some((re) => re.test(p)));
 	};
+	const listCommittable = (): string[] => (fromGit() ?? fromDisk()).filter((p) => ALL_SCOPE.test(p) && !/radar\/README\.md$/.test(p) && existsSync(join(studio, p)));
 
 	it('gitignore keeps the episode folders\' source-text files local', () => {
 		const gi = readFileSync(join(studio, '.gitignore'), 'utf8').split('\n').map((l) => l.trim());

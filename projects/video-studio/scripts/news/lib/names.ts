@@ -3,6 +3,11 @@
  * (rule R1 checks they appear in the cited excerpt). Heuristic and deliberately conservative: an unknown two-word
  * capitalised name is treated as a person until the allowlist says otherwise. Pure.
  */
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {existsSync, readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {findKnown, type AllowEntry, type AllowIndex, type KnownMatch} from './allowlist.ts';
 import {COMMON, isAllCaps, isCapitalized, normalizePunct, stripPossessive, tokenize, type Tok} from './text.ts';
 
@@ -136,7 +141,10 @@ export type PersonReason =
 	| 'identifying-detail'
 	| 'speaker-name'
 	| 'role-handle'
-	| 'lowercase-name';
+	| 'lowercase-name'
+	| 'unknown-word'
+	| 'named-cue'
+	| 'initial-name';
 
 export type PersonHit = {text: string; start: number; end: number; reason: PersonReason; severity: 'error' | 'warning'};
 export type EntityRef = {text: string; start: number; end: number; kind: 'known' | 'org' | 'acronym' | 'unknown'; entry?: AllowEntry; sentenceStart: boolean};
@@ -405,6 +413,179 @@ const analyseRun = (
 	}
 };
 
+// A token with a digit, "." or "_" inside it that is still a number, a unit, a version or an acronym (never a handle or
+// an ENS name): "3.5", "24h", "2FA", "10x", "31st", "v2", "L2", "ERC-20", "EIP-7702", "CVE-2026-1234", "U.S.", "Web3".
+const NOT_A_HANDLE = [
+	/^\d[\d.,]*(?:[A-Za-z]{1,3}|%)?$/,
+	/^[A-Za-z]{1,2}-?\d+s?$/,
+	/^\d{4}-\d{2}-\d{2}(?:T\d{2})?$/,
+	// the pipeline's own file and field names ("brief.json", "storyboard.analysis"): a closed list of words
+	/^(?:brief|storyboard|research|episode|approval|corrections|channel|allowlist|sources|writer|radar)(?:\.(?:public|json|md|analysis|sources|scenes|incidents|facts))*$/i,
+	/^[A-Z]{2,6}(?:-\d+)+$/,
+	/^[A-Z]{2,6}\d+$/,
+	/^(?:\p{L}\.)+\p{L}?\.?$/u,
+	/^[Ww]eb\d$/,
+];
+
+/**
+ * The stricter reading of a text in public mode (the committed storyboard, check-public; repair round 4, P2): a name is
+ * public ONLY as an exact allowlist entry. A capitalised run with an organisation's or a place's shape ("Quorrin Vexley
+ * Capital", "Marlowfen Labs", "Vexley Wallet"), which the full scan reads as an organisation, is an unknown name unless
+ * the allowlist matched it; and a token with a handle's or an ENS name's shape (a digit, "." or "_" inside a word:
+ * "qvexley99", "sablewick.eth", "qv_2") is refused unless the allowlist matched it. Allowlist matches are consumed by
+ * the scan (scan.known), so only what is left is checked; okToken admits a closed list more (the caller passes the
+ * registered source ids of sources.json). Nothing is added to the full-mode scan.
+ */
+export const publicOnlyPersons = (text: string, scan: NameScan, okToken: (raw: string) => boolean = () => false): PersonHit[] => {
+	const out: PersonHit[] = [];
+	for (const e of scan.entities)
+		if (e.kind === 'org') out.push({text: e.text, start: e.start, end: e.end, reason: 'unknown-name', severity: 'error'});
+	const inKnown = (start: number, end: number) => scan.known.some((k) => start >= k.start && end <= k.end);
+	const reported = (start: number, end: number) => scan.persons.some((p) => p.severity === 'error' && start >= p.start && end <= p.end);
+	const src = normalizePunct(text);
+	const toks = tokenize(src);
+	// "<initial>. <Name>" is read once, on whole fields (rules.ts), where a sentence split cannot cut it apart
+	for (let k = 0; k < toks.length; k++) {
+		const t = toks[k];
+		let raw = stripPossessive(t.text).replace(/\.$/, '');
+		if (raw.startsWith('@')) continue; // a handle is refused by the scan already
+		// a hashtag or a $-tag is read without its sign, by the same default-deny checks as any word (verify8): only a
+		// number ("#1", "$5"), a number with a unit ("$2.5m") or a tag the allowlist matches ("$<ticker>") passes
+		const sign = /^[$#]/.test(raw) ? 1 : 0;
+		raw = raw.slice(sign);
+		if (!/\p{L}/u.test(raw) || okToken(raw) || inKnown(t.start + sign, t.end)) continue;
+		if (/[\d._]/u.test(raw)) {
+			if (!NOT_A_HANDLE.some((re) => re.test(raw))) out.push({text: t.text, start: t.start, end: t.end, reason: 'handle', severity: 'error'});
+			continue;
+		}
+		// a word right after a naming cue ("known as", "named", "called", "alias", "username" ...) is a name or a handle
+		// unless it is a grammar word or a word the roles take ("a user named quorrin", "known as sablewick")
+		const before = src.slice(Math.max(0, t.start - 24), t.start);
+		if (NAMING_CUE.test(before) && !COMMON.has(lw(raw)) && !AFTER_ROLE_OK.has(lw(raw))) {
+			out.push({text: t.text, start: t.start, end: t.end, reason: 'named-cue', severity: 'error'});
+			continue;
+		}
+		if (reported(t.start, t.end)) continue;
+		// default-deny (P1): a word of any case, sentence-first ones included, passes only as an allowlist match, a
+		// registered outlet, a number, unit or version (NOT_A_HANDLE) or a word of the closed vocabulary (words.txt)
+		// a capitalised word mid-sentence that the allowlist did not match is refused by the scan already
+		// (unknown-name); here every part of every word (hyphen, apostrophe and camelCase parts) must be a word
+		const bare = raw.replace(/(?:n['’]t|['’](?:ve|re|ll|d|m))$/i, '');
+		for (const part of bare.split(/[-'’]|(?<=\p{Ll})(?=\p{Lu})/u)) {
+			if (!/\p{L}/u.test(part) || part.length < 2) continue;
+			const w = part.toLowerCase();
+			if (COMMON.has(w) || MONTHS.has(w) || inVocabulary(w)) continue;
+			out.push({text: t.text, start: t.start, end: t.end, reason: 'unknown-word', severity: 'error'});
+			break;
+		}
+	}
+	return out;
+};
+
+/**
+ * "<initial>. <Name>" ("Q. Vexley", "Q. Baker"): an initial and a name, whatever the name (repair round 5). Run on a
+ * whole field too (rules.ts): the narration's sentence split would cut "Q." and "Baker" apart.
+ */
+export const initialNames = (text: string, scan: NameScan): PersonHit[] => {
+	const out: PersonHit[] = [];
+	const src = normalizePunct(text);
+	const inKnown = (start: number, end: number) => scan.known.some((k) => start >= k.start && end <= k.end);
+	for (const m of src.matchAll(/(?<![\p{L}\p{N}.])(\p{Lu})\.\s*(\p{Lu}[\p{L}'’-]*)/gu)) {
+		const word = lw(m[2]);
+		const at = (m.index ?? 0) + m[0].length - m[2].length;
+		if (COMMON.has(word) || inKnown(at, at + m[2].length)) continue;
+		out.push({text: m[0], start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, reason: 'initial-name', severity: 'error'});
+	}
+	return out;
+};
+
+/** The words before a token that make it a name or a handle (repair round 5). */
+const NAMING_CUE = /\b(?:known\s+as|named|called|calls\s+(?:himself|herself|themselves)|alias|aka|a\.k\.a\.?|username|user\s*name|handle|nicknamed|nickname|dubbed|pseudonym|goes\s+by|went\s+by)\s+["“'‘]?$/i;
+
+/**
+ * The public-mode vocabulary (decision D4): scripts/news/words.txt is NOT committed. It is generated by build-words.py
+ * from the pinned misaki package in .venv-voice, and the committed scripts/news/words.sha256 pins its exact bytes. The
+ * loader builds it once when it is missing (fixed argv, no shell), verifies the hash, and otherwise FAILS CLOSED: the
+ * public gate refuses to run with a one-line message that names the command.
+ */
+export type VocabularyFiles = {words: string; pin: string; python: string; builder: string; cwd: string};
+const NEWS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+const STUDIO_DIR = join(NEWS_DIR, '..', '..');
+export const DEFAULT_VOCABULARY_FILES: VocabularyFiles = {words: join(NEWS_DIR, 'words.txt'), pin: join(NEWS_DIR, 'words.sha256'), python: join(STUDIO_DIR, '.venv-voice', 'bin', 'python'), builder: join(NEWS_DIR, 'build-words.py'), cwd: STUDIO_DIR};
+export const VOCABULARY_FIX = 'run .venv-voice/bin/python scripts/news/build-words.py (after scripts/voice/setup.sh, which installs misaki from scripts/voice/requirements.txt) from projects/video-studio';
+
+/** Load and verify the word list; build it once when it is missing. Never throws. */
+export const loadVocabularyWords = (f: VocabularyFiles): {ok: true; words: string[]; refused: string[]} | {ok: false; message: string} => {
+	const fail = (why: string) => ({ok: false as const, message: `public vocabulary unavailable: ${why}; the public gate fails closed: ${VOCABULARY_FIX}.`});
+	let pin: string;
+	try {
+		pin = (/^[0-9a-f]{64}\b/.exec(readFileSync(f.pin, 'utf8').trim()) ?? [''])[0];
+	} catch {
+		return fail('scripts/news/words.sha256 (the committed pin) cannot be read');
+	}
+	if (!pin) return fail('scripts/news/words.sha256 holds no sha256');
+	if (!existsSync(f.words) && existsSync(f.python)) spawnSync(f.python, [f.builder, '--out', f.words], {cwd: f.cwd, stdio: 'ignore', shell: false, timeout: 120_000});
+	let bytes: Buffer;
+	try {
+		bytes = readFileSync(f.words);
+	} catch {
+		return fail('scripts/news/words.txt is missing and could not be built');
+	}
+	if (createHash('sha256').update(bytes).digest('hex') !== pin) return fail('scripts/news/words.txt does not match the pin in scripts/news/words.sha256');
+	const lines = bytes.toString('utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
+	return {ok: true, words: lines.filter((l) => !l.startsWith('!')), refused: lines.filter((l) => l.startsWith('!')).map((l) => l.slice(1))};
+};
+
+let VOCAB_FILES: VocabularyFiles = DEFAULT_VOCABULARY_FILES;
+let VOCAB: {ok: true; set: Set<string>; refused: Set<string>} | {ok: false; message: string} | null = null;
+/** Tests only: read the vocabulary from other files (null: the real ones). Resets the cache. */
+export const useVocabularyFiles = (f: VocabularyFiles | null): void => {
+	VOCAB_FILES = f ?? DEFAULT_VOCABULARY_FILES;
+	VOCAB = null;
+};
+const loadVocabulary = () => {
+	if (VOCAB) return VOCAB;
+	const r = loadVocabularyWords(VOCAB_FILES);
+	VOCAB = r.ok ? {ok: true, set: new Set([...r.words, ...COMMON, ...AFTER_ROLE_OK, ...ORG_SUFFIXES, ...PERSON_CUES, ...MONTHS, ...DAYS]), refused: new Set(r.refused)} : r;
+	// no name is in the set: build-words.py leaves FIRST_NAMES and NAME_ONLY out of words.txt (the pin holds it to that),
+	// the gate's own word lists hold none, and inVocabulary refuses both lists before any stemming (D3a)
+	return VOCAB;
+};
+/** Why the public vocabulary cannot be used (the gate then fails closed), or null. */
+export const vocabularyProblem = (): string | null => {
+	const v = loadVocabulary();
+	return v.ok ? null : v.message;
+};
+/** The public-mode vocabulary (words.txt) plus the gate's own word lists, and the refused NAME_ONLY entries. Throws when unavailable. */
+const vocabulary = (): {set: Set<string>; refused: Set<string>} => {
+	const v = loadVocabulary();
+	if (!v.ok) throw new Error(v.message);
+	return v;
+};
+
+/** A lower-case word of the vocabulary, or an inflection of one ("drained", "wallets", "recruiters", "copied"). */
+export const inVocabulary = (w: string): boolean => {
+	const {set: v, refused} = vocabulary();
+	// D3(a): a given name (and a NAME_ONLY entry of build-words.py) is never a word of the vocabulary, also not through
+	// the stemmer ("<word>es", "<word>r")
+	const isName = (x: string) => FIRST_NAMES.has(x) || refused.has(x);
+	if (isName(w)) return false;
+	// ... nor is its plural ("the carters", "logans": verify7), even when the plural is a word of its own
+	if (w.endsWith('s') && isName(w.slice(0, -1))) return false;
+	if (/(?:s|x|z|ch|sh)es$/.test(w) && isName(w.slice(0, -2))) return false; // "-es" only after a sibilant: "times" is not "tim" + "es"
+	if (v.has(w)) return true;
+	const stems: string[] = [];
+	const add = (x: string) => x.length >= 2 && stems.push(x);
+	for (const [suffix, repl] of [['ies', 'y'], ['ied', 'y'], ['ier', 'y'], ['iest', 'y'], ['ily', 'y'], ['es', ''], ['s', ''], ['ed', ''], ['ed', 'e'], ['d', ''], ['ing', ''], ['ing', 'e'], ['er', ''], ['er', 'e'], ['ers', ''], ['ers', 'e'], ['est', ''], ['ly', ''], ['ness', ''], ['ment', ''], ['ments', '']] as const)
+		if (w.endsWith(suffix)) {
+			const base = w.slice(0, -suffix.length);
+			add(base + repl);
+			// a doubled final consonant: "stopped", "dropping"
+			if (repl === '' && /([b-df-hj-np-tv-z])\1$/.test(base)) add(base.slice(0, -1));
+		}
+	return stems.some((x) => v.has(x));
+};
+
 const PERSON_TOKEN_REASONS: ReadonlySet<PersonReason> = new Set<PersonReason>(['two-word-name', 'title-or-role', 'apposition', 'age', 'speaker-name']);
 /** The cues that mark a person beyond doubt (a role, an apposition, an age, a speech verb): never a Title Case pair alone. */
 export const STRONG_PERSON_REASONS: ReadonlySet<PersonReason> = new Set<PersonReason>(['title-or-role', 'apposition', 'age', 'speaker-name']);
@@ -455,8 +636,17 @@ export const personMessage = (p: PersonHit): string => {
 			return `"${p.text}" follows a role ("investigator", "engineer"), so it reads as a person's name or handle (lower case included)`;
 		case 'lowercase-name':
 			return `"${p.text}" reads as a personal name written in lower case`;
+		case 'unknown-word':
+			return `"${p.text}" is not an allowlisted name and not a word of the public vocabulary (scripts/news/words.txt; a capitalised word must be a COMMON word), so it may be a name or a handle`;
+		case 'named-cue':
+			return `"${p.text}" follows a naming cue ("named", "known as", "alias", "username" ...), so it reads as a person's name or handle`;
+		case 'initial-name':
+			return `"${p.text}" is an initial and a name`;
 	}
 };
+
+/** The fix hint for a name that is not on the reviewed allowlist (decision D2), in every mode: never "add it". */
+export const NOT_ON_ALLOWLIST = 'A name that is not on the reviewed allowlist is never published: only the owner adds names to scripts/news/allowlist.json, in a reviewed edit. Until then, name the incident by its type ("the protocol", "this incident").';
 
 export const personFix = (p: PersonHit): string => {
 	switch (p.reason) {
@@ -469,10 +659,11 @@ export const personFix = (p: PersonHit): string => {
 			return 'Do not name individuals or their handles. Describe the role ("an on-chain investigator") and attribute to an organisation.';
 		case 'unknown-name-in-sources':
 		case 'unknown-name':
+		case 'unknown-word':
 		case 'unknown-word-headline':
 		case 'speaker-name':
-			return 'If it is an organisation, protocol, place or term, add it to scripts/news/allowlist.json. If it is a person, remove it and describe the role.';
+			return `${NOT_ON_ALLOWLIST} If it is a person, remove it and describe the role.`;
 		default:
-			return 'Replace the name with the role ("the exchange\'s CEO", "a developer"). Only officials named in a cited law-enforcement or regulator release may be named, and only once they are in allowlist.json "officials".';
+			return 'Replace the name with the role ("the exchange\'s CEO", "a developer"). An official is named only when already on the reviewed allowlist ("officials"); only the owner adds names to scripts/news/allowlist.json, in a reviewed edit.';
 	}
 };

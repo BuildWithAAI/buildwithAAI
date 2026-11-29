@@ -2,7 +2,7 @@
  * check-public (spec "public copy" 6.6): a READ-ONLY check of every file the automated path is about to commit.
  *
  *   node scripts/daily/run.ts check-public --staged    the files staged in git (git diff --cached, read-only)
- *   node scripts/daily/run.ts check-public --all       every file under content/zoora-security that git would commit
+ *   node scripts/daily/run.ts check-public --all       every tracked file under content/zoora-security (on disk without git)
  *
  * Only these paths may be committed by the daily and weekly path; any other staged path is refused:
  *   content/zoora-security/radar/<date>.json, content/zoora-security/radar/weekly/<date>.json  (radar.py publish --check)
@@ -11,8 +11,11 @@
  *   content/zoora-security/<slug>/storyboard.json       (the news gate in public mode: names, sources, field table)
  *   content/zoora-security/<slug>/episode.json          (validatePublicEpisode)
  * Exit 0 only if every check passes. Problems name the path and the rule, never a value.
+ * --staged trusts only reviewed inputs (D2): it refuses to run unless the gate's own code and data (GATE_INPUTS) equal
+ * HEAD; --all warns. --staged runs only on the checkout its own code comes from (cli.ts). A staged storyboard.json or episode.json must have the sha256 its approval.public.json records.
  */
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {loadChannel} from './channel.ts';
 import type {Exec} from './exec.ts';
@@ -23,7 +26,8 @@ import {useStudioRoot, publicBriefChecked, publicFormOf, publicSlugOk, publicWee
 import {isFullSchema} from './radar.ts';
 import {TYPE_WORDS} from './radar.ts';
 import type {BriefSource, DailyBrief} from './types.ts';
-import {isRecord, writeJson} from './util.ts';
+import {isRecord, sha256, writeJson} from './util.ts';
+import {NOT_ON_ALLOWLIST, vocabularyProblem} from '../../news/lib/names.ts';
 import {runGate} from '../../news/lib/run.ts';
 
 export const PUBLIC_PATHS: Array<{re: RegExp; kind: 'radar' | 'brief' | 'approval' | 'storyboard' | 'episode'}> = [
@@ -33,6 +37,26 @@ export const PUBLIC_PATHS: Array<{re: RegExp; kind: 'radar' | 'brief' | 'approva
 	{re: /^content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/storyboard\.json$/, kind: 'storyboard'},
 	{re: /^content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/episode\.json$/, kind: 'episode'},
 ];
+
+/**
+ * Every git command of this check (verify8 major): git is told not to trust what a repository's own config or the
+ * environment can make it report. The environment loses every GIT_* variable (GIT_DIR / GIT_WORK_TREE could point git
+ * at another repository whose HEAD holds an edit) and carries this configuration instead (GIT_CONFIG_COUNT, which wins
+ * over every config file): core.fsmonitor=false (a hook named in .git/config could answer "nothing changed"),
+ * core.untrackedCache=false, and core.trustctime=true with core.checkStat=default (a same-size edit with its mtime
+ * restored still changes the ctime). Read-only commands only.
+ */
+export const SAFE_GIT_CONFIG: ReadonlyArray<readonly [string, string]> = [['core.fsmonitor', 'false'], ['core.untrackedCache', 'false'], ['core.trustctime', 'true'], ['core.checkStat', 'default']];
+export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => {
+	const out: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_/i.test(k)));
+	out.GIT_CONFIG_COUNT = String(SAFE_GIT_CONFIG.length);
+	SAFE_GIT_CONFIG.forEach(([k, v], i) => {
+		out[`GIT_CONFIG_KEY_${i}`] = k;
+		out[`GIT_CONFIG_VALUE_${i}`] = v;
+	});
+	return out;
+};
+export const safeGit = (exec: Exec, cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env) => exec({cmd: 'git', args, cwd, env: gitEnv(env), timeoutMs: minutes(1)});
 
 export type CheckPublicResult = {exitCode: 0 | 1 | 2; checked: string[]; problems: string[]};
 
@@ -109,8 +133,8 @@ export const folderProblems = (dir: string, rel: string, ownSlug: unknown): stri
 		return p;
 	}
 	const inc = isRecord(pb.incident) ? pb.incident : {};
-	const basis = inc.subjectBasis === 'record' ? 'record' : inc.subjectBasis === 'allowlist' ? 'allowlist' : null;
-	const subject = typeof inc.subject === 'string' && subjectOk(inc.subject, basis) ? inc.subject : null;
+	// P2: a folder is named after a subject only when the brief's subject is an exact allowlist string
+	const subject = inc.subjectBasis === 'allowlist' && subjectOk(inc.subject) ? (inc.subject as string) : null;
 	const id = typeof inc.id === 'string' ? {id: inc.id, category: isRecord(inc.general) ? String(inc.general.category ?? '') : null} : undefined;
 	if (!publicSlugOk(folder, subject, id)) p.push(`${rel}: the folder name is not a public folder slug (vetted subject, neutral type and hash, or weekly)`);
 	return p;
@@ -129,18 +153,22 @@ const checkOne = async (root: string, rel: string, exec: Exec): Promise<string[]
 		case 'radar': {
 			if (isRecord(doc) && isFullSchema(doc.schema)) return [`${rel}: a FULL radar file (it must live in .cache/radar/full)`];
 			const date = basename(rel, '.json');
-			const r = exec({cmd: 'python3', args: [join('scripts', 'radar', 'radar.py'), 'publish', '--date', date, '--public-dir', dirname(rel), '--check'], cwd: root, env: process.env, timeoutMs: minutes(2)});
-			return r.status === 0 && !r.error ? [] : [`${rel}: radar.py publish --check failed (exit ${r.status ?? 'none'})`];
+			// isolated mode (no PYTHON* variables, no user site, no script directory ahead of the standard library) and a
+			// fresh bytecode cache, so no in-tree .pyc and no planted module is ever loaded (repair round 7)
+			const pycache = mkdtempSync(join(tmpdir(), 'check-public-pyc-'));
+			try {
+				const r = exec({cmd: 'python3', args: ['-I', '-X', `pycache_prefix=${pycache}`, join('scripts', 'radar', 'radar.py'), 'publish', '--date', date, '--public-dir', dirname(rel), '--check'], cwd: root, env: process.env, timeoutMs: minutes(2)});
+				return r.status === 0 && !r.error ? [] : [`${rel}: radar.py publish --check failed (exit ${r.status ?? 'none'})`];
+			} finally {
+				rmSync(pycache, {recursive: true, force: true});
+			}
 		}
 		case 'brief':
 			return [...folderProblems(dir, rel, isRecord(doc) ? doc.slug : null), ...validatePublicBrief(doc).map((x) => `${rel}: ${x}`)];
 		case 'approval':
 			return [...folderProblems(dir, rel, isRecord(doc) ? doc.slug : null), ...validatePublicApproval(doc, readPublicBrief(dir)?.incident.subject ?? null).map((x) => `${rel}: ${x}`)];
-		case 'storyboard': {
-			if (!existsSync(join(dir, 'brief.public.json'))) return [`${rel}: no brief.public.json next to it (the public gate needs it)`];
-			const run = runGate({slug: basename(dir), studioRoot: root, storyboardPath: abs, briefPath: join(dir, 'brief.public.json'), contentRoot: dirname(dir), outDir: null, mode: 'public', generalGate: 'off'});
-			return [...folderProblems(dir, rel, isRecord(doc) ? doc.slug : null), ...run.result.findings.filter((f) => f.severity === 'error').map((f) => `${rel}: news gate (public) ${f.code} at ${f.where.surface}`)];
-		}
+		case 'storyboard':
+			return publicStoryboardProblems(root, abs, rel, doc);
 		case 'episode': {
 			const sbPath = join(dir, 'storyboard.json');
 			if (!existsSync(sbPath)) return [`${rel}: no storyboard.json next to it`];
@@ -151,6 +179,21 @@ const checkOne = async (root: string, rel: string, exec: Exec): Promise<string[]
 };
 
 /**
+ * The public check of a storyboard (the news gate in public mode against brief.public.json, and the folder's own
+ * checks): what check-public runs before a commit, and what build runs in its gates step before the voice (repair
+ * round 4), so a storyboard that names a subject off the allowlist is NOT READY before the owner ever sees it.
+ */
+export const publicStoryboardProblems = (root: string, abs: string, rel: string, doc: unknown = readJsonFile(abs)): string[] => {
+	const dir = dirname(abs);
+	if (doc === undefined) return [`${rel}: not valid JSON`];
+	if (!existsSync(join(dir, 'brief.public.json'))) return [`${rel}: no brief.public.json next to it (the public gate needs it)`];
+	const vocab = vocabularyProblem();
+	if (vocab) return [`${rel}: ${vocab}`];
+	const run = runGate({slug: basename(dir), studioRoot: root, storyboardPath: abs, briefPath: join(dir, 'brief.public.json'), contentRoot: dirname(dir), outDir: null, mode: 'public', generalGate: 'off'});
+	return [...folderProblems(dir, rel, isRecord(doc) ? doc.slug : null), ...run.result.findings.filter((f) => f.severity === 'error').map((f) => `${rel}: news gate (public) ${f.code} at ${f.where.surface}`)];
+};
+
+/**
  * The paths to check: the staged ones, or (all) every file under content/zoora-security that git would commit.
  * --staged lists the WHOLE repository's staged paths (repair round 2: --relative hid a path staged outside the project,
  * which then went into the commit unchecked); a path outside the project is returned in `outside` and refused. Every
@@ -158,21 +201,42 @@ const checkOne = async (root: string, rel: string, exec: Exec): Promise<string[]
  */
 const listPaths = (root: string, mode: 'staged' | 'all', exec: Exec): {ok: true; paths: string[]; outside: string[]} | {ok: false; error: string} => {
 	if (mode === 'all') {
-		const args = ['ls-files', '--cached', '--others', '--exclude-standard', '--', join('content', 'zoora-security')];
-		const r = exec({cmd: 'git', args, cwd: root, env: process.env, timeoutMs: minutes(1)});
-		if (r.status !== 0 || r.error) return {ok: false, error: `git ${args[0]} failed (exit ${r.status ?? 'none'})`};
+		// tracked files only (repair round 4): untracked work in progress (a skeleton storyboard, an unapproved folder) is
+		// not committed, so it is not checked here; it is checked by --staged once staged. Without git (a copy of the
+		// tree), every file on disk is checked.
+		const args = ['ls-files', '--cached', '--', join('content', 'zoora-security')];
+		const r = safeGit(exec, root, args);
+		if (r.status !== 0 || r.error) {
+			const inside = safeGit(exec, root, ['rev-parse', '--is-inside-work-tree']);
+			if (inside.status === 0 && !inside.error) return {ok: false, error: `git ${args[0]} failed (exit ${r.status ?? 'none'})`};
+			return {ok: true, paths: diskFiles(root, join('content', 'zoora-security')), outside: []};
+		}
 		return {ok: true, paths: r.stdout.split('\n').map((x) => x.trim()).filter(Boolean), outside: []};
 	}
-	const pre = exec({cmd: 'git', args: ['rev-parse', '--show-prefix'], cwd: root, env: process.env, timeoutMs: minutes(1)});
+	const pre = safeGit(exec, root, ['rev-parse', '--show-prefix']);
 	if (pre.status !== 0 || pre.error) return {ok: false, error: `git rev-parse failed (exit ${pre.status ?? 'none'})`};
 	const prefix = pre.stdout.trim();
-	const top = exec({cmd: 'git', args: ['rev-parse', '--show-toplevel'], cwd: root, env: process.env, timeoutMs: minutes(1)});
+	const top = safeGit(exec, root, ['rev-parse', '--show-toplevel']);
 	if (top.status !== 0 || top.error || !top.stdout.trim()) return {ok: false, error: `git rev-parse failed (exit ${top.status ?? 'none'})`};
 	const args = ['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=d'];
-	const r = exec({cmd: 'git', args, cwd: top.stdout.trim(), env: process.env, timeoutMs: minutes(1)});
+	const r = safeGit(exec, top.stdout.trim(), args);
 	if (r.status !== 0 || r.error) return {ok: false, error: `git ${args[0]} failed (exit ${r.status ?? 'none'})`};
 	const all = r.stdout.split('\n').map((x) => x.trim()).filter(Boolean);
 	return {ok: true, paths: all.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length)), outside: all.filter((p) => !p.startsWith(prefix))};
+};
+
+/** Every file under <root>/<sub>, as paths relative to root with "/" (the --all listing without git). */
+const diskFiles = (root: string, sub: string): string[] => {
+	const out: string[] = [];
+	const walk = (relDir: string) => {
+		for (const e of readdirSync(join(root, relDir), {withFileTypes: true})) {
+			const r = `${relDir}/${e.name}`;
+			if (e.isDirectory()) walk(r);
+			else if (e.isFile()) out.push(r);
+		}
+	};
+	if (existsSync(join(root, sub))) walk(sub.split(/[\\/]/).join('/'));
+	return out.sort();
 };
 
 /**
@@ -181,11 +245,113 @@ const listPaths = (root: string, mode: 'staged' | 'all', exec: Exec): {ok: true;
  */
 const ALL_SCOPE = /^content\/zoora-security\/(?:radar\/.*\.(?:json|md)|\d{4}-\d{2}-\d{2}-[^/]+\/.+)$/;
 
+/**
+ * An episode's script (storyboard.json, episode.json) is committed only after the owner's APPROVE (repair round 5):
+ * the folder's approval.public.json, valid (decision "approved"), must be staged with it or already committed and
+ * unchanged on disk, and it must name the exact bytes staged (verify6 minor): the sha256 of a staged storyboard.json or
+ * episode.json must equal the approval's storyboardSha256 or episodeSha256. A session that stages early, or edits the
+ * script after the approval, is refused.
+ */
+const approvalProblems = (root: string, paths: string[], exec: Exec): string[] => {
+	const out: string[] = [];
+	const scripts = paths.filter((p) => /^content\/zoora-security\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/(?:storyboard|episode)\.json$/.test(p));
+	const folders = new Set(scripts.map((p) => p.slice(0, p.lastIndexOf('/'))));
+	for (const folder of folders) {
+		const rel = `${folder}/approval.public.json`;
+		const doc = readJsonFile(join(root, rel));
+		const staged = paths.includes(rel);
+		const run = (args: string[]) => safeGit(exec, root, args);
+		const committed = () => {
+			const t = run(['ls-files', '--error-unmatch', '--', rel]);
+			if (t.status !== 0 || t.error) return false;
+			const d = run(['diff', '--name-only', '--', rel]);
+			return d.status === 0 && !d.error && !d.stdout.trim();
+		};
+		const valid = isRecord(doc) && validatePublicApproval(doc, readPublicBrief(join(root, folder))?.incident.subject ?? null).length === 0;
+		if (!valid || !(staged || committed())) {
+			out.push(`${folder}: its storyboard.json or episode.json is staged without the owner's approval: stage the folder's approval.public.json (decision "approved", with the approved files' hashes, written by the approve command) with it, and only after the owner's APPROVE`);
+			continue;
+		}
+		for (const p of scripts.filter((x) => x.startsWith(`${folder}/`))) {
+			const want = p.endsWith('/storyboard.json') ? doc.storyboardSha256 : doc.episodeSha256;
+			const abs = join(root, p);
+			if (existsSync(abs) && sha256(readFileSync(abs)) !== want)
+				out.push(`${p}: not the file the owner approved (its sha256 differs from approval.public.json): rebuild, send the new packet and approve again; never edit a script after APPROVE`);
+		}
+	}
+	return out;
+};
+
+/**
+ * The gate's own code and data (decision D2): the news gate (its allowlist, vocabulary pin and rules), the daily (this
+ * check) and the radar (sources.json and publish --check), plus every file outside those folders that the check imports
+ * or reads (repair round 7): the markup parser the news gate reads narration through, the type file next to it, the
+ * week and platform-limit helpers the daily imports, and the channel's channel.json and corrections.json (CTA, tags,
+ * explainer links, pinned corrections). A test keeps this list equal to the import closure of scripts/daily/run.ts.
+ * check-public --staged trusts only reviewed inputs, so these must equal HEAD: no tracked change, no untracked file, no
+ * index flag that hides a change (assume-unchanged, skip-worktree), and no ignored file other than the generated
+ * words.txt (whose bytes words.sha256 pins) and Python's __pycache__ (never read: the radar check runs with its own
+ * fresh pycache prefix).
+ */
+export const GATE_INPUTS = [
+	'scripts/news',
+	'scripts/daily',
+	'scripts/radar',
+	'scripts/batch/lib/week.ts',
+	'scripts/publish-kit/limits.ts',
+	'src/episode/markup.ts',
+	'src/episode/types.ts',
+	'content/zoora-security/channel.json',
+	'content/zoora-security/corrections.json',
+] as const;
+
+/** The ignored files under GATE_INPUTS that may exist: the generated, hash-pinned vocabulary and Python bytecode caches. */
+const IGNORED_OK = (p: string): boolean => p === 'scripts/news/words.txt' || /(?:^|\/)__pycache__\/[^/]+\.pyc$/.test(p);
+
+/**
+ * The entries of GATE_INPUTS that are not the reviewed HEAD (read-only git commands), or why they could not be read:
+ * a change or an untracked file (git status), an index entry flagged assume-unchanged or skip-worktree (git ls-files -v:
+ * git status does not report those), and an ignored file outside IGNORED_OK (git ls-files --ignored: a file excluded
+ * through .git/info/exclude is invisible to git status, and a module there could shadow one the check loads).
+ */
+export const gateInputChanges = (root: string, exec: Exec, env: NodeJS.ProcessEnv = process.env): {ok: true; changed: string[]} | {ok: false; error: string} => {
+	const git = (args: string[]) => safeGit(exec, root, args, env);
+	const lines = (out: string) => out.split('\n').map((x) => x.trimEnd()).filter(Boolean);
+	const r = git(['status', '--porcelain', '--untracked-files=all', '--', ...GATE_INPUTS]);
+	if (r.status !== 0 || r.error) return {ok: false, error: `git status failed (exit ${r.status ?? 'none'})`};
+	const changed = lines(r.stdout);
+	const flags = git(['ls-files', '-v', '--', ...GATE_INPUTS]);
+	if (flags.status !== 0 || flags.error) return {ok: false, error: `git ls-files failed (exit ${flags.status ?? 'none'})`};
+	// "H" is a plain tracked entry; "h"/"s" (assume-unchanged), "S" (skip-worktree), "M" (unmerged) and the rest are not
+	for (const l of lines(flags.stdout)) if (!l.startsWith('H ')) changed.push(`!! ${l.slice(2)} (index flag ${l[0]})`);
+	const ignored = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...GATE_INPUTS]);
+	if (ignored.status !== 0 || ignored.error) return {ok: false, error: `git ls-files failed (exit ${ignored.status ?? 'none'})`};
+	for (const l of lines(ignored.stdout)) if (!IGNORED_OK(l)) changed.push(`!! ${l} (ignored file)`);
+	return {ok: true, changed};
+};
+
+/** The one-line message when the gate's inputs are not the reviewed ones (refusal for --staged, warning otherwise). */
+export const gateInputsMessage = (c: {ok: true; changed: string[]} | {ok: false; error: string}): string | null => {
+	const what = `the gate's own code and data (${GATE_INPUTS.slice(0, 3).join(', ')} and the ${GATE_INPUTS.length - 3} other files the gate imports or reads)`;
+	if (!c.ok) return `${what} could not be compared with HEAD (${c.error})`;
+	if (!c.changed.length) return null;
+	return `${what} differ from HEAD: ${c.changed.length} changed or untracked file(s), e.g. ${c.changed.slice(0, 3).map((x) => x.slice(3)).join(', ')}. Only reviewed inputs are trusted; only the owner changes these files, in a reviewed commit`;
+};
+
 export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; exec: Exec; paths?: string[]; log?: (l: string) => void}): Promise<CheckPublicResult> => {
 	const log = o.log ?? (() => {});
 	useStudioRoot(o.root);
 	let paths = o.paths;
 	const problems: string[] = [];
+	// D2: --staged (the automated path's gate) refuses to run on unreviewed gate code or data; --all (a developer's
+	// check) warns and runs
+	const inputs = gateInputsMessage(gateInputChanges(o.root, o.exec));
+	if (inputs && o.mode === 'staged') {
+		const msg = `REFUSED: ${inputs}. Nothing was checked: commit nothing and report this.`;
+		log(`check-public: ${msg}`);
+		return {exitCode: 1, checked: [], problems: [msg]};
+	}
+	if (inputs) log(`check-public: WARNING: ${inputs}. The results below come from those unreviewed inputs; check-public --staged would refuse to run.`);
 	if (!paths) {
 		const l = listPaths(o.root, o.mode, o.exec);
 		if (!l.ok) {
@@ -200,7 +366,7 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 		// --staged checks files on disk: a staged path with unstaged changes would be checked in one form and committed in
 		// another, so it is refused (git diff, read-only)
 		if (o.mode === 'staged') {
-			const d = o.exec({cmd: 'git', args: ['diff', '--name-only', '--', p], cwd: o.root, env: process.env, timeoutMs: minutes(1)});
+			const d = safeGit(o.exec, o.root, ['diff', '--name-only', '--', p]);
 			if (d.status !== 0 || d.error || d.stdout.trim()) {
 				problems.push(`${p}: has unstaged changes (or git diff failed): the staged copy is not the one on disk; stage it again or restore it`);
 				continue;
@@ -213,8 +379,14 @@ export const runCheckPublic = async (o: {root: string; mode: 'staged' | 'all'; e
 		}
 		problems.push(...(await checkOne(o.root, p, o.exec)));
 	}
+	if (o.mode === 'staged') problems.push(...approvalProblems(o.root, paths, o.exec));
 	for (const x of problems) log(`check-public: ${x}`);
-	log(problems.length ? `check-public: FAIL (${problems.length} problem(s) in ${paths.length} file(s)). Unstage everything and commit nothing.` : `check-public: ok (${paths.length} file(s)).`);
+	if (problems.length) {
+		log(`check-public: FAIL (${problems.length} problem(s) in ${paths.length} file(s)). Unstage everything and commit nothing: this folder is not committed.`);
+		// what the operator does next (repair round 3, P2): never edit a gate or a file to pass
+		if (problems.some((x) => /news gate \(public\) R4\.|incident\.subject/.test(x)))
+			log(`check-public: ${NOT_ON_ALLOWLIST} Do not edit the allowlist, a gate or a public file to make this pass.`);
+	} else log(`check-public: ok (${paths.length} file(s)).`);
 	return {exitCode: problems.length ? 1 : 0, checked: paths, problems};
 };
 

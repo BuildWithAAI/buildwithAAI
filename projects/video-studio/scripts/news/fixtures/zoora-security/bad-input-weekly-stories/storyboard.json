@@ -9,9 +9,9 @@
   "news": {
     "format": "weekly-roundup",
     "incidentIds": [
-      "2026-11-23-fixtureswap",
-      "g-2026-11-25-fixturelend-enforcement",
-      "g-2026-11-26-northland-regulation"
+      "2026-11-23-w20261123-1",
+      "g-2026-11-25-enforcement-w20261125-1",
+      "g-2026-11-26-regulation-w20261126-1"
     ]
   },
   "scenes": [

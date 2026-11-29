@@ -395,14 +395,16 @@
     },
     {
       "slug": "bad-r10-redraw",
-      "about": "R10: redraws and embeds another outlet's chart.",
+      "about": "R10: redraws and embeds another outlet's chart; R4b: onScreen.image is not a key the show reads (repair round 3).",
       "expect": [
+        "R4b",
         "R10"
       ],
       "codes": [
         "R10.media-key",
         "R10.their-media",
-        "R10.screenshot"
+        "R10.screenshot",
+        "R4b.unknown-field"
       ]
     },
     {

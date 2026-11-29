@@ -1,5 +1,6 @@
-"""Public copy, repair round 2: rule 2 (record vetting) looks at EVERY member of the incident, a person-shaped tracker
-record makes a person row, and incidentRef is a closed form.
+"""Public copy, repair round 2: rule 2 (record vetting) looked at EVERY member of the incident, a person-shaped tracker
+record makes a person row, and incidentRef is a closed form. Repair round 3 removed rule 2 (P2) and turned each of these
+person signals into an OMISSION (P4): the cases below are now rows the public copy leaves out, not withheld rows.
 
 Every name, outlet text and link here is made up (Marlowfen, Elvar, Kelvane, Talvo Brenning, Zentrix ...).
 """
@@ -37,13 +38,19 @@ def item(title, url, desc=""):
 
 
 class RecordVettingReadsEveryMember(Radar):
-    """Finding 1 (blocking): an incident whose other sources say its name is a person is never record-vetted."""
+    """Finding 1 (blocking): an incident whose other sources say its name is a person is never record-vetted; since
+    repair round 3 (P4) such a row is omitted from the public copy, counted, its refs not in seenRecordRefs."""
 
     def assert_withheld(self, name, **case):
         full, public, text = self.run_radar(RUN, name=name, **case)
         rows = public["top"] + public["alsoSeen"] + public["listedOnly"]
         omitted = sum(public["counts"]["publicOmitted"].values())
         self.assertTrue(rows or omitted, "the case made no row (the test would be vacuous)")
+        # repair round 3: a person signal omits the row (it is no longer a withheld row with its refs)
+        self.assertEqual(rows, [], "a row a person signal marks is omitted")
+        self.assertGreaterEqual(public["counts"]["publicOmitted"]["personRecord"], 1)
+        self.assertNotIn("defillama-hacks@", text)
+        self.assertNotIn("slowmist-hacked@", text)
         for row in rows:
             self.assertNotIn("subject", row)
             self.assertTrue(publish.NEUTRAL_INCIDENT_RE.match(row["id"]) or publish.NEUTRAL_LISTED_RE.match(row["id"]),
@@ -76,25 +83,31 @@ class RecordVettingReadsEveryMember(Radar):
         # finding 3 narrowing: "<Name> said" in the record's own text
         self.assert_withheld("said", records=[rec("Kelvane", "Kelvane lost $500,000; Kelvane said the key leaked.")])
 
-    def test_the_neutral_case_still_vets(self):
-        # the documented residual stays as it was (a record and a news item with no person signal)
-        _f, public, _ = self.run_radar(RUN, name="neutral", records=[rec("Marlowfen", "Marlowfen was exploited.")],
-                                       feeds={"coindesk": [item("Marlowfen exploited for $500,000",
-                                                                CD + "protocol-exploit")]})
-        named = [r for r in public["top"] + public["alsoSeen"] + public["listedOnly"] if "subject" in r]
-        self.assertEqual([(r["subject"], r["subjectBasis"]) for r in named], [("Marlowfen", "record")])
+    def test_the_neutral_case_never_vets(self):
+        # repair round 3 (P2): the former documented residual (a record and a news item with no person signal) is a
+        # withheld row: neutral id, no name
+        _f, public, text = self.run_radar(RUN, name="neutral", records=[rec("Marlowfen", "Marlowfen was exploited.")],
+                                          feeds={"coindesk": [item("Marlowfen exploited for $500,000",
+                                                                   CD + "protocol-exploit")]})
+        rows = public["top"] + public["alsoSeen"] + public["listedOnly"]
+        self.assertTrue(rows, "the case made a row")
+        self.assertEqual([r for r in rows if "subject" in r], [])
+        self.assertNotIn("marlowfen", text.lower())
 
-    def test_publish_re_projection_refuses_record_basis_when_a_stored_source_speaks_of_a_person(self):
-        full, public, _ = self.run_radar(RUN, name="reproj", records=[rec("Marlowfen", "Marlowfen was exploited.")],
-                                         feeds={"coindesk": [item("Marlowfen exploited for $500,000",
-                                                                  CD + "protocol-exploit")]})
-        self.assertTrue(any("subject" in r for r in public["top"] + public["alsoSeen"]))
+    def test_publish_re_projection_refuses_a_stored_record_basis(self):
+        # a full file written while rule 2 existed (subjectBasis "record") is vetted again by the allowlist alone
+        full, _public, _ = self.run_radar(RUN, name="reproj", records=[rec("Marlowfen", "Marlowfen was exploited.")],
+                                          feeds={"coindesk": [item("Marlowfen exploited for $500,000",
+                                                                   CD + "protocol-exploit")]})
         doc = copy.deepcopy(full)
-        for row in doc["top"] + doc["alsoSeen"]:
-            if row.get("subjectBasis") == "record":
-                row["sources"][-1]["excerpt"] = "He said his wallet was drained."
+        rows = doc["top"] + doc["alsoSeen"]
+        self.assertTrue(rows)
+        for row in rows:
+            row.update(subjectVetted=True, subjectCanonical="Marlowfen", subjectBasis="record")
         out = publish.public_doc(doc, self.config)
+        self.assertEqual(publish.validate_public(out, self.config), [])
         self.assertEqual([r for r in out["top"] + out["alsoSeen"] if "subject" in r], [])
+        self.assertNotIn("marlowfen", json.dumps(out).lower())
 
 
 class PersonShapedRecordIsAPersonRow(Radar):
@@ -130,7 +143,7 @@ class IncidentRefIsClosed(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="radar-public-r2-")
         cls.public_dir = os.path.join(cls.tmp, "public")
-        offline_fixture_day(cls.tmp, cls.public_dir)
+        cls.full = offline_fixture_day(cls.tmp, cls.public_dir)
         with open(os.path.join(cls.public_dir, "2026-11-24.json"), encoding="utf-8") as fh:
             cls.public = json.load(fh)
 
@@ -147,13 +160,30 @@ class IncidentRefIsClosed(unittest.TestCase):
 
     def test_a_planted_ref_fails_validation(self):
         doc = copy.deepcopy(self.public)
-        entry = {"id": "listed-2026-11-24-99", "incidentRefs": ["tbrenning:7"]}
-        if doc["listedOnly"]:
-            entry = doc["listedOnly"][0]
-            entry["incidentRefs"] = ["tbrenning:7"]
-        else:
-            self.skipTest("the fixture day has no listed lead")
-        self.assertTrue(publish.validate_public(doc, REAL))
+        if not doc["listedOnly"]:
+            # since repair round 4 the fixture day's only listed lead is omitted (its database record's text names a
+            # person); project it from a copy without that mark so there is a listed lead to plant on (never skipped)
+            full = copy.deepcopy(self.full)
+            for e in full["listedOnly"]:
+                e.pop("publicOmit", None)
+                for src in e.get("sources") or ():
+                    for k in ("excerpt", "lead", "title"):
+                        if isinstance(src.get(k), str):
+                            src[k] = src[k].replace("[named person]", "a user")
+            doc = publish.public_doc(full, REAL)
+        self.assertTrue(doc["listedOnly"], "a listed lead to plant on")
+        self.assertEqual(publish.validate_public(doc, REAL), [])
+        entry = doc["listedOnly"][0]
+        if not entry.get("subject"):
+            # incidentRefs go only with a published subject: give the lead an allowlisted one, so only the ref's own
+            # rule can refuse what is planted below
+            entry.update(subject="Binance", subjectBasis="allowlist", subjectWithheld=False)
+            if not publish.NEUTRAL_LISTED_RE.match(entry["id"]):
+                entry["id"] = "listed-2026-11-24-99"
+        entry["incidentRefs"] = ["aiid:1846"]
+        self.assertEqual(publish.validate_public(doc, REAL), [], "the closed form passes")
+        entry["incidentRefs"] = ["tbrenning:7"]
+        self.assertEqual(publish.validate_public(doc, REAL), ["listedOnly[].incidentRefs[]: incidentRef"])
         self.assertIn("listedOnly[].incidentRefs[]", publish.string_problems(doc, REAL))
 
 

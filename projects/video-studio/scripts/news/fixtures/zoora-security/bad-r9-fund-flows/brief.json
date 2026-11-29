@@ -3,12 +3,12 @@
   "generatedAt": "2026-11-28T10:00:00Z",
   "status": "confirmed",
   "incident": {
-    "id": "g-2026-11-26-northland-regulation",
+    "id": "g-2026-11-26-regulation-w20261126-1",
     "lane": "general"
   },
   "incidents": [
     {
-      "id": "g-2026-11-26-northland-regulation",
+      "id": "g-2026-11-26-regulation-w20261126-1",
       "name": "Northland",
       "status": "confirmed",
       "date": "2026-11-26",
@@ -63,7 +63,7 @@
           "text": "Northland ministry proposes licensing bill for exchanges"
         }
       ],
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-regulation-w20261126-1"
     },
     {
       "id": "e1",
@@ -77,7 +77,7 @@
           "text": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence."
         }
       ],
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-regulation-w20261126-1"
     },
     {
       "id": "f2",
@@ -91,7 +91,7 @@
           "text": "Northland drafts exchange licensing rules"
         }
       ],
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-regulation-w20261126-1"
     },
     {
       "id": "e2",
@@ -105,7 +105,7 @@
           "text": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement."
         }
       ],
-      "incidentId": "g-2026-11-26-northland-regulation"
+      "incidentId": "g-2026-11-26-regulation-w20261126-1"
     }
   ],
   "entities": [

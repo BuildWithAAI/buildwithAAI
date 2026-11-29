@@ -38,7 +38,7 @@ import os
 import re
 import urllib.parse
 
-from . import GENERAL_SCHEMA, classify, cluster, history as history_mod, safety, vet
+from . import GENERAL_SCHEMA, classify, cluster, history as history_mod, safety, score as score_mod, vet
 from .textutil import (
     ANY_DOLLAR_RE, MONEY_RE, clean_ws, core_name, dates_in_text, day_start, iso_z, money_value, parse_iso, slugify,
 )
@@ -2251,9 +2251,16 @@ def reach_of(category, stage, jurisdictions, text):
     return 0.25, "no source says who it affects"
 
 
-def score(story, voters, groups, run_date, previous, tier_c):
+# a story that matches nothing while the public history left rows about people out: what a known story with new outlets
+# gets (it may be one of those rows, seen before), and never the words "new story"
+NOT_IN_PUBLIC_HISTORY = score_mod.NOT_IN_PUBLIC_HISTORY    # one wording in both lanes
+NOT_IN_PUBLIC_HISTORY_VALUE = 0.3
+
+
+def score(story, voters, groups, run_date, previous, tier_c, history_omits=False):
     """{total, factors}: importance 30, outlets 25, recency 20, reach 15, novelty 10. No loss, harm or dollar factor:
-    a figure never changes the score."""
+    a figure never changes the score. history_omits: the history's public copies left rows about people out, so a
+    story that matches nothing is "new to the public history", never "new story" (repair round 3)."""
     factors = {}
     base = IMPORTANCE.get((story["category"], story["stage"]), 0.35)
     if story["category"] == "enforcement" and story["stage"] == "decided" and story.get("outcome") == "unknown":
@@ -2280,7 +2287,9 @@ def score(story, voters, groups, run_date, previous, tier_c):
     else:
         factors["recency"] = (0.0, "no voting source")
     factors["reach"] = (story["reach"]["value"], story["reach"]["reason"])
-    if previous is None:
+    if previous is None and history_omits:
+        factors["novelty"] = (NOT_IN_PUBLIC_HISTORY_VALUE, NOT_IN_PUBLIC_HISTORY)
+    elif previous is None:
         factors["novelty"] = (1.0, "new story")
     elif previous.get("stage") != story["stage"]:
         factors["novelty"] = (0.8, f"known since the {story['firstRadarDate']} radar; the stage changed "
@@ -2698,6 +2707,18 @@ def build_story(members, ctx, previous=None, carried=()):
     }
     if category == "enforcement":
         story["outcome"] = outcome
+    if story["actorsVetted"] and not person_risk:
+        # decision D1 on the news lane (repair round 7): an allowlisted actor that a text ties to a person ("<actor>, a
+        # crypto influencer", "<actor>'s savings were frozen") makes the story a person row: omitted from the public
+        # copy, counted under personRecord. The same helper as the security lanes' person_row; a story that continues
+        # an omitted one stays omitted.
+        # (a redaction placeholder in a text is read as the actor by the helper, so the less-redacted raw_title and
+        # raw_excerpt add nothing: repair round 8)
+        texts = [t for m in list(members) + list(carried)
+                 for t in (getattr(m, "title", None), getattr(m, "excerpt", None)) if isinstance(t, str) and t]
+        if any(vet.tied_person_signal(texts, a) for a in actors) or (
+                isinstance(previous, dict) and previous.get("publicOmit") in ("personRisk", "personRecord")):
+            story["publicOmit"] = "personRecord"
     return story, held, private
 
 
@@ -2707,13 +2728,18 @@ def load_history(directories, run_date, days=14):
     """General stories of the live radar files of the last `days` (never an offline output). directories: one path or a
     list; per date the full file wins over the public copy (history_mod.history_docs). A story read from the public
     copy has no words: its sources are known by their refs, its organisations only when its actors vetted."""
-    history = {"files": [], "stories": []}
+    history = {"files": [], "stories": [], "ambiguousRefs": set(), "omittedPersonRows": 0}
     for day, name, doc in history_mod.history_docs(directories, run_date, days):
         public = history_mod.is_public(doc)
         block = doc.get("general")
         if not isinstance(block, dict) or not str(block.get("schema") or "").startswith(GENERAL_SCHEMA):
             continue
         history["files"].append(name)
+        history["omittedPersonRows"] += history_mod.omitted_person_rows(doc)
+        # a ref on two source entries of the file is ambiguous: never used to match, carry or correct (repair round 3)
+        history["ambiguousRefs"] |= cluster.duplicate_refs(
+            cluster.article_ref(s) for story in list(block.get("stories") or []) + list(block.get("singles") or [])
+            if isinstance(story, dict) for s in story.get("sources") or () if isinstance(s, dict))
         for story in list(block.get("stories") or []) + list(block.get("singles") or []):
             if not isinstance(story, dict) or story.get("category") not in CATEGORIES:
                 continue
@@ -2739,6 +2765,8 @@ def load_history(directories, run_date, days=14):
                 "figures": [f for f in story.get("figures") or [] if isinstance(f, dict)],
                 "firstRadarDate": story.get("firstRadarDate") or day.isoformat(),
                 "stageHistory": list(story.get("stageHistory") or []),
+                # the full file's own person-row mark: a story that continues it stays omitted (repair round 7)
+                "publicOmit": None if public else story.get("publicOmit"),
             })
     return history
 
@@ -2759,9 +2787,20 @@ def _story_urls(story):
     return urls - {None}
 
 
-def match_rank(story, prev):
+def _shared_keys(story, prev, ambiguous=()):
+    """The keys (link keys, refs) a fresh story shares with a previous entry that may say they are one story (repair
+    round 3): an ambiguous ref never does (cluster.ref_ambiguous), and a shared ref (not a link key) never does when
+    both sides name organisations and none is the same."""
+    shared = {k for k in _story_urls(story) & prev["urls"] if not cluster.ref_ambiguous(k, ambiguous)}
+    orgs = frozenset(o.lower() for o in story["keys"]["orgs"])
+    if orgs and prev["orgs"] and not (orgs & prev["orgs"]):
+        shared = {k for k in shared if not (cluster.NEWS_REF_RE.match(k) or cluster.RECORD_REF_RE.match(k))}
+    return shared
+
+
+def match_rank(story, prev, ambiguous=()):
     """How well a previous entry fits a fresh story: shared articles first, the same category second, recency last."""
-    return (len(_story_urls(story) & prev["urls"]), prev.get("category") == story["category"], prev["radarDate"])
+    return (len(_shared_keys(story, prev, ambiguous)), prev.get("category") == story["category"], prev["radarDate"])
 
 
 def assign_previous(stories, history):
@@ -2771,7 +2810,7 @@ def assign_previous(stories, history):
     pairs = []
     for story in stories:
         for prev in match_candidates(story, history):
-            pairs.append((match_rank(story, prev), story, prev))
+            pairs.append((match_rank(story, prev, history.get("ambiguousRefs", ())), story, prev))
     pairs.sort(key=lambda p: p[0], reverse=True)
     taken_prev, out = set(), {}
     for _, story, prev in pairs:
@@ -2793,7 +2832,8 @@ def match_candidates(story, history):
         if prev["group"] != GROUP[story["category"]]:
             continue
         stems = topic & prev["topic"]
-        same = bool(urls & prev["urls"]) or bool(story["docRef"] and story["docRef"] == prev["docRef"])
+        same = bool(_shared_keys(story, prev, history.get("ambiguousRefs", ()))) or bool(
+            story["docRef"] and story["docRef"] == prev["docRef"])
         if not same and prev.get("public"):
             # a public entry has no topic words: the same category and a canonical organisation, for a story whose
             # actors vetted (spec 4.3)
@@ -2808,7 +2848,7 @@ def match_candidates(story, history):
     return found
 
 
-def corrections(story, previous):
+def corrections(story, previous, ambiguous=()):
     """(changes, correction candidate?) since the previous radar run. A candidate: confirmed back to developing, a
     final stage back to a provisional one (or withdrawn or postponed after passed or live), an allegation that ended
     in the party's favour, a decision whose direction changed, or the same article now stating a different figure."""
@@ -2835,12 +2875,15 @@ def corrections(story, previous):
         changes.append(f"outcome {previous['outcome']} -> {story.get('outcome')}")
         candidate = True
     # the same article across runs: its link key or its ref (a public file has refs only)
-    earlier = [(fig.get("by"), cluster.entry_keys(fig), round(float(fig.get("amount") or 0)))
-               for fig in previous.get("figures") or []]
+    # an ambiguous ref (repair round 3) never says two figures are the same article's
+    earlier = [(fig.get("by"), {k for k in cluster.entry_keys(fig) if not cluster.ref_ambiguous(k, ambiguous)},
+                round(float(fig.get("amount") or 0))) for fig in previous.get("figures") or []]
     current = {}
-    for fig in story["figures"]:
-        group = current.setdefault((fig["by"], cluster.url_key(fig) or cluster.article_ref(fig)), [set(), set()])
-        group[0].update(cluster.entry_keys(fig))
+    for n, fig in enumerate(story["figures"]):
+        keys = {k for k in cluster.entry_keys(fig) if not cluster.ref_ambiguous(k, ambiguous)}
+        group = current.setdefault((fig["by"], (cluster.url_key(fig) or cluster.article_ref(fig)) if keys
+                                    else f"ambiguous:{n}"), [set(), set()])
+        group[0].update(keys)
         group[1].add(round(fig["amount"]))
     for key in sorted(current, key=lambda k: (k[0] or "", k[1] or "")):
         keys, amounts = current[key]
@@ -3073,6 +3116,8 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         items.append(m)
 
     history = load_history(history_dir, run_date, days=lookback_days)
+    # a ref on two items of today's run is ambiguous as well (repair round 3)
+    history["ambiguousRefs"] |= cluster.duplicate_refs(cluster.article_ref(m) for m in items)
     by_link = {}
     for incident in incidents or ():
         for entry in incident.get("sources") or []:
@@ -3098,7 +3143,7 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         previous = assigned.get(id(story)) if not held else None
         # the stage of a matched entry is comparable only when the two share an article, name the same document or
         # are the same category: a story of another category that took the id has no stage history here
-        shares = bool(previous and (_story_urls(story) & previous["urls"]
+        shares = bool(previous and (_shared_keys(story, previous, history["ambiguousRefs"])
                                     or (story["docRef"] and story["docRef"] == previous["docRef"])
                                     or previous.get("category") == story["category"]))
         if previous:
@@ -3108,8 +3153,9 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
                 key = cluster.url_key(entry)
                 if key in now or (entry.get("url") and not entry.get("urlRef") and safety.url_ref(entry["url"]) in now):
                     continue
-                if entry.get("ref") and entry["ref"] in now:
-                    continue
+                if entry.get("ref") and (entry["ref"] in now or (
+                        previous.get("public") and cluster.ref_ambiguous(entry["ref"], history["ambiguousRefs"]))):
+                    continue    # still in today's feeds, or (public, ambiguous ref) it may be: never carried
                 entry = history_mod.rescrub(entry, lane_people, known)
                 if previous.get("public"):
                     # the public copy keeps no wording: a carried entry votes only when it voted and was an outlet
@@ -3210,10 +3256,12 @@ def collect(results, sources_by_id, run_date, fresh_from, fresh_to, history_dir=
         tier_c = {m.sid for m in story["_members"] if m.tier == "C"}
         if previous:
             story["relatedIds"] = []
-        story["score"] = score(story, voters, groups, run_date, previous, tier_c)
+        story["score"] = score(story, voters, groups, run_date, previous, tier_c,
+                               history_omits=bool(history.get("omittedPersonRows")))
         story["shortReady"] = short_ready(story, groups, primary)
         shared_article = story.pop("_sharesArticle", True)
-        changes, candidate = corrections(story, previous if shared_article else dict(previous, stage=None))
+        changes, candidate = corrections(story, previous if shared_article else dict(previous, stage=None),
+                                         history["ambiguousRefs"])
         if changes:
             story["notes"].append("Changed since the " + previous["radarDate"] + " radar: " + "; ".join(changes) + ".")
             change_list.append({"storyId": story["id"], "previousRadarDate": previous["radarDate"],

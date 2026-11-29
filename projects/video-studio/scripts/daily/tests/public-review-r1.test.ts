@@ -12,7 +12,7 @@ import {correctionCandidates} from '../lib/corrections.ts';
 import type {RadarHistory} from '../lib/history.ts';
 import {radarComparison} from '../lib/opportunities.ts';
 import {runPrepare} from '../lib/prepare.ts';
-import {allowlistIdOk, neverLists, publicBrief, publicWeeklyBrief, RADAR_VOCAB, recordNameOk, validatePublicBrief} from '../lib/public-brief.ts';
+import {allowlistIdOk, neverLists, publicBrief, publicWeeklyBrief, RADAR_VOCAB, subjectOk, validatePublicBrief, vetStrings} from '../lib/public-brief.ts';
 import {publicToRadarFile, underContent} from '../lib/radar.ts';
 import {aboutAPerson, selectCandidates} from '../lib/select.ts';
 import type {DailyBrief} from '../lib/types.ts';
@@ -144,13 +144,15 @@ describe('rows about a person are never a video (minor: a public trace of an omi
 
 describe('the public brief: never-vet lists and closed vocabularies', () => {
 	const lists = neverLists(FIXTURE_ALLOWLIST);
-	it('a record-shaped name on a never-vet list is not a publishable subject (blocking)', () => {
+	const allow = vetStrings(FIXTURE_ALLOWLIST);
+	// repair round 3 (P2): the record rule is gone. Each record-shaped name the old rule vetted (or refused) now NEVER
+	// vets: only an exact allowlist string is a publishable subject
+	it('a record-shaped name never vets, on a never-vet list or not (rule 2 removed)', () => {
 		assert.ok(lists && lists.never.has('qvexley'));
-		assert.equal(recordNameOk('qvexley', lists), false);
-		assert.equal(recordNameOk('Qvexley Finance', lists), false);
-		assert.equal(recordNameOk('Hashwork', lists), false, 'terms never vet');
-		assert.equal(recordNameOk('Brindlemoor', lists), true);
-		assert.equal(recordNameOk('Brindlemoor', null), false, 'no readable allowlist: nothing vets by record');
+		for (const name of ['qvexley', 'Qvexley Finance', 'Hashwork', 'Brindlemoor', 'Zentrix Pool', 'Marlowfen Labs', 'sablewick', 'Hollin', 'Jessamy Capital']) assert.equal(subjectOk(name, allow), false, name);
+		assert.equal(subjectOk('Brindlemoor', new Set()), false, 'no readable allowlist: nothing vets');
+		assert.equal(subjectOk('Binance'), true, 'an exact entry of the real allowlist vets');
+		assert.equal(subjectOk('binance'), false, 'spelled exactly as the allowlist spells it');
 	});
 	const t = tempRoot({news: true});
 	seedRadarDay(t.root);
@@ -158,12 +160,17 @@ describe('the public brief: never-vet lists and closed vocabularies', () => {
 	const brief = r.brief as DailyBrief;
 	const good = publicBrief(brief);
 	t.cleanup();
-	it('validatePublicBrief refuses a blocked handle as a record subject', () => {
+	it('validatePublicBrief refuses every record-basis subject, and any subject that is not an exact allowlist string', () => {
 		assert.deepEqual(validatePublicBrief(good), []);
 		const bad = {...good, slug: `${good.date}-qvexley`, incident: {...good.incident, id: `${good.incident.dateUtc}-qvexley`, subject: 'qvexley', subjectBasis: 'record', subjectWithheld: false}};
-		assert.ok(validatePublicBrief(bad, {lists}).some((p) => /^incident\.subject/.test(p)));
-		const ok = {...bad, slug: `${good.date}-brindlemoor`, incident: {...bad.incident, id: `${good.incident.dateUtc}-brindlemoor`, subject: 'Brindlemoor'}};
-		assert.deepEqual(validatePublicBrief(ok, {lists}), [], 'the same shape with a name on no list passes');
+		assert.ok(validatePublicBrief(bad).some((p) => /^incident\.subject:/.test(p)));
+		// the shape the old rule 2 let through (a record name on no list) now fails: subject, basis, id and slug
+		const rec = {...bad, slug: `${good.date}-brindlemoor`, incident: {...bad.incident, id: `${good.incident.dateUtc}-brindlemoor`, subject: 'Brindlemoor'}};
+		const p = validatePublicBrief(rec, {allow});
+		for (const k of ['incident.subject:', 'incident.subjectBasis:', 'incident.id:', 'slug:']) assert.ok(p.some((x) => x.startsWith(k)), `${k} in ${p.join(' | ')}`);
+		// an allowlisted subject with the basis "record" fails on the basis alone
+		const basis = {...good, slug: `${good.date}-binance`, incident: {...good.incident, id: `${good.incident.dateUtc}-binance`, subject: 'Binance', subjectBasis: 'record', subjectWithheld: false}};
+		assert.deepEqual(validatePublicBrief(basis).filter((x) => x.startsWith('incident.subject')), ['incident.subjectBasis: a published subject has the basis "allowlist" (there is no other)']);
 	});
 	it('type, stage, labels and outcome come from closed vocabularies', () => {
 		const typed = {...good, incident: {...good.incident, type: 'quorrin-vexley'}};

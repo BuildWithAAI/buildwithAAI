@@ -18,7 +18,7 @@ import datetime as dt
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # after the standard library: a module here never shadows it
 
 from radarlib import fetch, pipeline, publish  # noqa: E402
 

@@ -70,7 +70,7 @@ describe('the passing fixture report', () => {
 	test('shows the claims, the developing label, the analysis and the pinned correction', () => {
 		const md = gate('good-fixtureswap-drain').markdown;
 		assert.match(md, /\| s01 \| FixtureSwap says attackers drained \$4\.2M from its liquidity pools \(developing\) \| src-wire \| f1 \| FixtureSwap \| yes \|/);
-		assert.match(md, /Developing: 2026-11-23-fixtureswap\. Label: news\.developing \+ s01 onScreen\.title\. Said aloud in: s01\./);
+		assert.match(md, /Developing: 2026-11-23-w20261123-1\. Label: news\.developing \+ s01 onScreen\.title\. Said aloud in: s01\./);
 		assert.match(md, /\*\*a1\*\* · pattern · own-data · sources src-tracker · presented in s04/);
 		assert.match(md, /Correction \(2026-11-24\): At 00:07 we said: "FixtureSwap lost \$4\.8 million"\. FixtureSwap says attackers drained \$4\.2 million from its liquidity pools, according to Example Wire\. Source: Example Wire \(https:\/\/news\.example\.com/);
 	});

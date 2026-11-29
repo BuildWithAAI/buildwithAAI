@@ -81,8 +81,14 @@ describe('build', () => {
 			assert.equal(r.exitCode, 0, JSON.stringify(r.packet?.blockers));
 			assert.deepEqual(
 				s.fx.calls.map((c) => c.tool),
-				['general-gate', 'news-gate', 'voice', 'render', 'ffprobe', 'poster', 'thumbnails', 'publish-kit'],
+				['general-gate', 'news-gate', 'other', 'other', 'other', 'voice', 'render', 'ffprobe', 'poster', 'thumbnails', 'publish-kit'],
 			);
+			// D2: the public check compares the gate's own code and data with HEAD (read-only git status, then the index
+			// flags and the ignored files: repair round 7)
+			const inputs = ['scripts/news', 'scripts/daily', 'scripts/radar', 'scripts/batch/lib/week.ts', 'scripts/publish-kit/limits.ts', 'src/episode/markup.ts', 'src/episode/types.ts', 'content/zoora-security/channel.json', 'content/zoora-security/corrections.json'];
+			assert.deepEqual(s.fx.calls[2].args, ['status', '--porcelain', '--untracked-files=all', '--', ...inputs]);
+			assert.deepEqual(s.fx.calls[3].args, ['ls-files', '-v', '--', ...inputs]);
+			assert.deepEqual(s.fx.calls[4].args, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...inputs]);
 			const voice = s.fx.calls.find((c) => c.tool === 'voice') as ExecRequest;
 			assert.equal(voice.args[1], `content/zoora-security/${SLUG}`);
 			assert.ok(voice.args.includes('--voice') && voice.args[voice.args.indexOf('--voice') + 1] === 'im_nicola', 'Zoo is always im_nicola');
@@ -142,10 +148,45 @@ describe('build', () => {
 			assert.equal(r.exitCode, 1);
 			const p = packetOf(s.root);
 			const st = Object.fromEntries(p.steps.map((x) => [x.id, x.status]));
-			assert.deepEqual(st, {'general-gate': 'missing', 'news-gate': 'passed', voice: 'passed', render: 'missing', thumbnails: 'missing', 'publish-kit': 'missing'});
+			assert.deepEqual(st, {'general-gate': 'missing', 'news-gate': 'passed', 'public-gate': 'passed', voice: 'passed', render: 'missing', thumbnails: 'missing', 'publish-kit': 'missing'});
 			assert.ok(p.blockers.some((b) => /ShowShort/.test(b)));
 			assert.ok(!p.blockers.some((b) => /General claim gate/.test(b)), 'a missing general gate is a warning, not a blocker');
 			assert.match(readFileSync(s.ep.approvalHtml, 'utf8'), /No preview/);
+		} finally {
+			s.cleanup();
+		}
+	});
+
+	it('runs the public check before the voice: an organisation-shaped name off the allowlist is NOT READY (repair round 4)', async () => {
+		const s = setup({storyboard: (sb) => {
+			sb.title = 'Marlowfen Labs key compromise';
+		}});
+		try {
+			const r = await runBuild({root: s.root, dateSlug: SLUG, exec: s.fx.exec, now: () => NOW, env: {}});
+			assert.equal(r.exitCode, 1);
+			const p = packetOf(s.root);
+			const st = Object.fromEntries(p.steps.map((x) => [x.id, x.status]));
+			assert.equal(st['news-gate'], 'passed', 'the (mocked) full gate passes');
+			assert.equal(st['public-gate'], 'failed');
+			assert.equal(st.voice, 'skipped', 'nothing is voiced before the public check passes');
+			assert.ok(s.fx.calls.length > 0 && !s.fx.calls.some((c) => c.tool === 'voice'), 'the voice never ran');
+			assert.ok(p.steps.find((x) => x.id === 'public-gate')?.note.includes('R4.unknown-name'));
+		} finally {
+			s.cleanup();
+		}
+	});
+
+	it('D2: the public check warns when the gate\'s own code and data differ from HEAD, and gives the owner-only hint', async () => {
+		const s = setup({storyboard: (sb) => {
+			sb.title = 'Marlowfen Labs key compromise';
+		}});
+		s.handlers.other = (req: ExecRequest) => (req.cmd === 'git' && req.args[0] === 'status' ? {stdout: ' M projects/video-studio/scripts/news/allowlist.json\n'} : undefined);
+		try {
+			await runBuild({root: s.root, dateSlug: SLUG, exec: s.fx.exec, now: () => NOW, env: {}});
+			const note = packetOf(s.root).steps.find((x) => x.id === 'public-gate')?.note ?? '';
+			assert.match(note, /WARNING: the gate's own code and data \(scripts\/news, scripts\/daily, scripts\/radar and the 6 other files the gate imports or reads\) differ from HEAD: 1 changed or untracked file\(s\).*check-public --staged will refuse to run/);
+			assert.match(note, /only the owner adds names to scripts\/news\/allowlist\.json, in a reviewed edit/);
+			assert.ok(!/add it to/i.test(note));
 		} finally {
 			s.cleanup();
 		}

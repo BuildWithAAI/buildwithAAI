@@ -4,7 +4,7 @@
  * (excerpts as strings or {sourceId, text}; sources as an array or an id map; status words such as "unconfirmed").
  * Anything it cannot read is reported, and an unknown status counts as developing (fail closed).
  */
-import {publicFormOf, recordNameOk} from '../../daily/lib/public-brief.ts';
+import {publicFormOf} from '../../daily/lib/public-brief.ts';
 import type {Brief, BriefEntity, BriefExcerpt, BriefFact, BriefFigure, BriefIncident, BriefMustNotSay, BriefOpportunity, BriefSource, SourceKind} from './types.ts';
 import {looksPersonal} from './names.ts';
 
@@ -185,15 +185,8 @@ export const briefFromRadar = (raw: Record<string, unknown>, incidentId: string 
 		const ex = str(s.excerpt);
 		if (ex) facts.push({id: `e${i + 1}`, text: ex, sourceIds: [String(s.id)], excerpts: [{sourceId: String(s.id), text: ex}], incidentId: inc?.id});
 	});
-	// a structured tracker record starts with the protocol's name ("FixtureLend | 2026-10-02 | ...", "Binance CEX · ..."):
-	// tracker databases list protocols and services, so those names are organisations, not people
-	for (const s of outSources) {
-		if (String(s.kind) !== 'tracker' && String(s.kind) !== 'structured') continue;
-		const head = (str(s.excerpt) ?? '').split(/\s+[·|]\s+/)[0]?.trim() ?? '';
-		// spec "public copy" section 3: only a record-shaped name (no brackets or slashes, one token or "<word> <org word>",
-		// not personal) is ever allowlisted from a tracker row
-		if (head && head.length <= 60 && !/\[named person\]|\d{4}-\d{2}-\d{2}/i.test(head) && head !== inc.protocol && recordNameOk(head)) others.push(head);
-	}
+	// repair round 3 (P2): a tracker record's name is never allowlisted from the record's shape. A protocol a record
+	// names is allowed in narration only when it is on scripts/news/allowlist.json (the gate's own allowlist)
 	problems.push({level: 'warning', msg: `read radar incident "${String(inc.id)}" directly (fact ids f1..f${facts.filter((f) => f.id.startsWith('f')).length}, excerpt facts e1..); a curated brief.json is preferred`});
 	return {
 		slug: raw.slug,

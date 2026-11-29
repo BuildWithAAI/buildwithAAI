@@ -160,6 +160,14 @@ export type RadarIncident = {
 	 * drained): never allowlisted, in any lane, and the daily names the incident by its type (radar.ts subjectKnown).
 	 */
 	personRisk?: boolean;
+	/** The radar left this row out of its public copy because it is about a person (repair round 3): never a video. */
+	publicOmit?: 'personRisk' | 'personRecord' | 'personHeld';
+	/**
+	 * D5 (repair round 7): the radar's note, in its local full file only, that this withheld row may be the same incident
+	 * as an earlier one (its only shared refs are ambiguous; lane, type and date agree with exactly one earlier row). For
+	 * a person to check: it never matches, carries or corrects anything (corrections.ts possiblyCovered).
+	 */
+	possiblySameAs?: string;
 	/**
 	 * The radar VETTED the subject (spec "public copy" section 3): an allowlisted organisation, protocol, security firm or
 	 * chain, or a checked incident-database record. Only a vetted subject is ever named (radar.ts subjectKnown), and then
@@ -167,8 +175,8 @@ export type RadarIncident = {
 	 */
 	subjectVetted?: boolean;
 	subjectCanonical?: string | null;
-	/** How the subject vetted: an allowlist entry or a checked database record. */
-	subjectBasis?: 'allowlist' | 'record' | null;
+	/** How the subject vetted: an allowlist entry (the only basis since repair round 3). */
+	subjectBasis?: 'allowlist' | null;
 	/** Read from a PUBLIC radar file: titles, excerpts, facts and links are not there. */
 	textMissing?: boolean;
 	/** crypto, ai or both (older radar files: crypto). */
@@ -408,7 +416,7 @@ export type DailyBrief = {
 		sourceKeys?: string[];
 		/** The canonical vetted subject (spec section 3), or null when the subject is withheld. */
 		subject?: string | null;
-		subjectBasis?: 'allowlist' | 'record';
+		subjectBasis?: 'allowlist';
 	};
 	evergreenTopic: string | null;
 	evergreen: {topic: string; title: string; url: string | null; status: string} | null;
@@ -443,7 +451,7 @@ export type DailyBrief = {
 export type StepStatus = 'passed' | 'failed' | 'missing' | 'skipped' | 'warning';
 
 export type StepResult = {
-	id: 'general-gate' | 'news-gate' | 'voice' | 'render' | 'thumbnails' | 'publish-kit' | 'post-approval-preview';
+	id: 'general-gate' | 'news-gate' | 'public-gate' | 'voice' | 'render' | 'thumbnails' | 'publish-kit' | 'post-approval-preview';
 	title: string;
 	status: StepStatus;
 	/** Does this status block approval? */

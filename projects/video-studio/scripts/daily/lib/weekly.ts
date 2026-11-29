@@ -12,6 +12,8 @@
  */
 import {addDays as weekAddDays, mondayOf, parseWeek, weekDates, weekId, weekOfDate, type IsoWeek} from '../../batch/lib/week.ts';
 import {citableLosses, sourceKey, subjectKnown} from './radar.ts';
+import {aliasesFor, duplicateRefs, namesMatch, refAmbiguous, shareRef} from './match.ts';
+import {aboutAPerson, PERSON_REASON} from './select.ts';
 import type {GeneralCorrection, GeneralHeld, RadarFile, RadarIncident, RadarSource} from './types.ts';
 
 export const WEEKLY_WORDS_PER_SECOND = 3.0;
@@ -243,32 +245,57 @@ export const aboutOnly = (inc: RadarIncident): {inc: RadarIncident; notAbout: No
  */
 export const unionWeek = (files: WeekFile[], week: WeekRange): WeekEntry[] => {
 	const sorted = [...files].sort((a, b) => (a.file.generatedUtc < b.file.generatedUtc ? -1 : 1));
-	type Acc = {inc: RadarIncident; sources: Map<string, RadarSource>; seenOn: string[]; lastReadUtc: string; score: number; statuses: string[]; mergedIds: string[]; notAbout: Map<string, NotAbout>; downgraded: string | null};
+	// person: any file's row for this id was about a person (repair round 5): the mark is sticky, so a later file's
+	// unmarked row (same id, or another id merged into it) never lifts it, and its tracker records are never carried
+	type Acc = {inc: RadarIncident; sources: Map<string, RadarSource>; seenOn: string[]; lastReadUtc: string; score: number; statuses: string[]; mergedIds: string[]; notAbout: Map<string, NotAbout>; downgraded: string | null; person: boolean};
 	const byId = new Map<string, Acc>();
+	const isTracker = (s: RadarSource) => s.tracker === true || s.kind === 'structured';
+	// refs that never make two rows one story: a midnight ref (refAmbiguous), or a ref on two entries of one file
+	const ambiguous = new Set<string>();
+	for (const f of sorted)
+		for (const r of duplicateRefs([...f.file.top, ...f.file.alsoSeen, ...(f.file.general?.stories ?? [])].map((x) => x.sources.map((s) => s.ref)))) ambiguous.add(r);
+	// an article's key in the week's sources: its ref (the one key a full and a public file share), but its link (or the
+	// withheld link's stable key) when the ref is ambiguous: two articles of one outlet that share a ref (same second,
+	// midnight) stay two (repair round 5)
+	const keyOf = (s: RadarSource) => `${s.id} ${s.ref && refAmbiguous(s.ref, ambiguous) ? (s.urlRef || s.url || s.ref) : sourceKey(s)}`;
 	for (const f of sorted)
 		for (const raw of [...f.file.top, ...f.file.alsoSeen, ...(f.file.general?.stories ?? [])]) {
 			const {inc, notAbout, downgraded} = aboutOnly(raw);
-			const acc: Acc = byId.get(inc.id) ?? {inc, sources: new Map(), seenOn: [], lastReadUtc: '', score: 0, statuses: [], mergedIds: [], notAbout: new Map(), downgraded: null};
+			const acc: Acc = byId.get(inc.id) ?? {inc, sources: new Map(), seenOn: [], lastReadUtc: '', score: 0, statuses: [], mergedIds: [], notAbout: new Map(), downgraded: null, person: false};
 			acc.inc = inc; // the latest file wins
+			acc.person ||= aboutAPerson(raw) || aboutAPerson(inc);
 			acc.downgraded = downgraded;
 			for (const n of notAbout) acc.notAbout.set(`${n.sourceId} ${n.url}`, n);
-			for (const s of inc.sources) acc.sources.set(`${s.id} ${sourceKey(s)}`, s);
+			for (const s of inc.sources) acc.sources.set(keyOf(s), s);
 			if (!acc.seenOn.includes(f.date)) acc.seenOn.push(f.date);
 			acc.lastReadUtc = f.file.generatedUtc;
 			acc.score = Math.max(acc.score, scoreWithoutAge(inc));
 			acc.statuses.push(inc.status);
 			byId.set(inc.id, acc);
 		}
-	// one story under two ids (a missing daily file breaks the radar's id carry-over): merge on a shared article or document
+	// a person row's tracker records are never carried (P4: its record ref leads to the person)
+	for (const a of byId.values()) if (a.person) for (const [k, s] of a.sources) if (isTracker(s)) a.sources.delete(k);
+	// one story under two ids (a missing daily file breaks the radar's id carry-over): merge on a shared article or
+	// document. Repair round 5: the round-3 identity rules hold here too: an ambiguous ref (midnight, or on two entries of
+	// one file) never joins two rows, two rows whose subjects both have names that differ are two stories, and a row
+	// about a person is never merged with another
 	const accs = [...byId.values()];
-	const keysOf = (a: Acc) => new Set([...a.sources.values()].filter((s) => !s.tracker).map(sourceKey));
+	const keysOf = (a: Acc) => [...a.sources.values()].filter((s) => !isTracker(s)).map(sourceKey);
+	const named = (x: RadarIncident) => (x.protocol && x.protocol !== 'Unknown subject' ? x.protocol : null);
+	const contradicted = (x: RadarIncident, y: RadarIncident) => {
+		const a = named(x);
+		const b = named(y);
+		return !!a && !!b && !namesMatch(aliasesFor(a), aliasesFor(b));
+	};
 	const merged: Acc[] = [];
 	for (const a of accs.sort((x, y) => (x.lastReadUtc < y.lastReadUtc ? 1 : x.lastReadUtc > y.lastReadUtc ? -1 : x.inc.id < y.inc.id ? 1 : -1))) {
 		const ak = keysOf(a);
 		const into = merged.find((m) => {
+			if (m.person || a.person) return false;
 			if (laneGroupOf(m.inc) !== laneGroupOf(a.inc) || !!m.inc.general !== !!a.inc.general) return false;
 			if (a.inc.general?.docRef && a.inc.general.docRef === m.inc.general?.docRef) return true;
-			return [...keysOf(m)].some((k) => ak.has(k));
+			if (contradicted(m.inc, a.inc)) return false;
+			return shareRef(keysOf(m), ak, ambiguous);
 		});
 		if (!into) {
 			merged.push(a);
@@ -292,7 +319,7 @@ export const unionWeek = (files: WeekFile[], week: WeekRange): WeekEntry[] => {
 			.map((s) => ({s, date: String(s.publishedUtc).slice(0, 10)}))
 			.filter((x) => x.date >= week.from && x.date < week.endExclusive)
 			.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : (x.s.publishedUtc ?? '') < (y.s.publishedUtc ?? '') ? -1 : 1));
-		const itemOf = (s: RadarSource, date: string, why: string): InWeekItem => ({date, sourceId: s.id, url: sourceKey(s), publisher: s.publisher ?? s.id, title: general ? (s.citeAs ?? `${s.publisher ?? s.id} article`) : (s.title ?? ''), tier: s.tier, why});
+		const itemOf = (s: RadarSource, date: string, why: string): InWeekItem => ({date, sourceId: s.id, url: sourceKey(s), publisher: s.publisher ?? s.id, title: s.textMissing ? '' : general ? (s.citeAs ?? `${s.publisher ?? s.id} article`) : (s.title ?? ''), tier: s.tier, why});
 		let inWeek: InWeekItem | null = null;
 		if (dated[0]) {
 			const a0 = general ? null : aboutIncident(dated[0].s, inc);
@@ -306,6 +333,8 @@ export const unionWeek = (files: WeekFile[], week: WeekRange): WeekEntry[] => {
 			if (!anyDated && !general && row && own >= week.from && own < week.endExclusive) inWeek = itemOf(row, own, `the incident database ${row.publisher ?? row.id} dates the incident ${own}; no outlet has published about it`);
 		}
 		const stored = storedWordsOf(inc);
+		// the sticky person mark travels with the entry: aboutAPerson(inc) reads publicOmit
+		if (a.person && !inc.publicOmit) inc.publicOmit = 'personRecord';
 		return {id: inc.id, inWeek, notAbout: [...a.notAbout.values()], downgraded: a.downgraded, kind: general ? 'general' : 'incident', laneGroup: laneGroupOf(inc), inc, mergedIds: [...new Set(a.mergedIds)], seenOn: a.seenOn.sort(), lastReadUtc: a.lastReadUtc, weeklyScore: a.score, weekDate: inWeek?.date ?? null, wentBack, storedWords: stored.words, articles: stored.articles, eligible: false, leadEligible: false, reasons: []};
 	});
 };
@@ -333,6 +362,9 @@ export const judge = (entries: WeekEntry[], o: RundownOptions): WeekEntry[] => {
 		const reasons: string[] = [];
 		const missing = e.inc.shortReady.missing;
 		const owner = include.has(e.id);
+		// a row about a person (the public copy omits it) is never in the broadcast: --include and --lead cannot lift this
+		// reason, and planRundown takes slots, related stories and the lead only from eligible rows (verify3:day-two)
+		if (aboutAPerson(e.inc)) reasons.push(PERSON_REASON);
 		if (exclude.has(e.id)) reasons.push('excluded (--exclude)');
 		if (!e.weekDate) reasons.push(`not in the week: no voting tier-A/B item about it was published inside it${e.notAbout.length ? ` (set aside as not about it: ${e.notAbout.map((n) => `${n.publisher}${n.publishedUtc ? ` ${n.publishedUtc.slice(0, 10)}` : ''}, ${n.reason}`).join('; ')})` : ''}`);
 		if ((e.inc.status !== 'confirmed' || e.wentBack) && !owner) reasons.push(e.downgraded ? `developing in the weekly: ${e.downgraded}` : e.wentBack ? 'developing again after it was confirmed this week (see corrections)' : 'developing: not confirmed (only through --include, labelled DEVELOPING)');
@@ -456,7 +488,10 @@ export const planRundown = (judged: WeekEntry[], o: RundownOptions): Rundown => 
 
 	// 2. the lead
 	let lead = o.lead ? pool.find((e) => e.id === o.lead) : undefined;
-	if (o.lead && !lead) return fail(`--lead ${o.lead}: not an eligible story of the week.`);
+	if (o.lead && !lead) {
+		const asked = judged.find((e) => e.id === o.lead || e.mergedIds.includes(o.lead as string));
+		return fail(asked?.reasons.includes(PERSON_REASON) ? `--lead ${o.lead}: refused, ${PERSON_REASON}.` : `--lead ${o.lead}: not an eligible story of the week.`);
+	}
 	if (!lead) {
 		const full = pool.filter((e) => e.leadEligible);
 		lead = full.find((e) => e.articles >= 3) ?? full[0] ?? pool[0];
@@ -572,4 +607,4 @@ export const heldCounts = (held: GeneralHeld[]): {count: number; byReason: Recor
 export const radarCorrectionsOf = (files: WeekFile[]): GeneralCorrection[] => files.flatMap((f) => f.file.general?.corrections ?? []);
 
 /** A name the brief may allowlist for the gate: known subjects only (radar.ts subjectKnown). */
-export const knownNames = (entries: WeekEntry[]): string[] => [...new Set(entries.filter((e) => subjectKnown(e.inc)).flatMap((e) => (e.inc.general ? e.inc.general.actors : [e.inc.protocol])).filter(Boolean))];
+export const knownNames = (entries: WeekEntry[]): string[] => [...new Set(entries.filter((e) => subjectKnown(e.inc) && !aboutAPerson(e.inc)).flatMap((e) => (e.inc.general ? e.inc.general.actors : [e.inc.protocol])).filter(Boolean))];

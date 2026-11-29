@@ -62,7 +62,7 @@ import {
 	VERDICT_FAMILIES,
 	VERDICT_WORDS,
 } from './lexicon.ts';
-import {ORG_SUFFIXES, PERSON_CUES} from './names.ts';
+import {NOT_ON_ALLOWLIST, ORG_SUFFIXES, PERSON_CUES} from './names.ts';
 import {extractNumbers} from './numbers.ts';
 import {clip, COMMON, contentStems, coverage, findAll, norm, normalizePunct, unique} from './text.ts';
 import type {BriefFigure, BriefIncident, RuleId, Severity, Where} from './types.ts';
@@ -214,7 +214,7 @@ export const ruleNewsLane = (ctx: Ctx, add: Add): void => {
 			const near = [toks[idxs[k - 1]], toks[idxs[k + 1]]].filter(Boolean) as string[];
 			const inKnownName = ctx.scan(s.title).known.some((kn) => kn.text.toLowerCase().split(/\s+/).includes(w.toLowerCase()));
 			if (!inKnownName && near.some((x) => LEGAL_TITLE_VERB.test(x))) {
-				add('R4', 'source-legal-name', 'error', where, `A source title in storyboard.sources puts "${w}", a word no list knows, next to a legal verb: it may be a person's name.`, 'Use the outlet and a neutral description ("<Publisher> article, <date>"), or add the organisation to the allowlist if it is one. Never a person.');
+				add('R4', 'source-legal-name', 'error', where, `A source title in storyboard.sources puts "${w}", a word no list knows, next to a legal verb: it may be a person's name.`, `Use the outlet and a neutral description ("<Publisher> article, <date>"). Never a person. ${NOT_ON_ALLOWLIST}`);
 				break;
 			}
 		}
