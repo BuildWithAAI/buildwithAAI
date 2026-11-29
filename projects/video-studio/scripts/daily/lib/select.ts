@@ -6,8 +6,9 @@
 import {createHash} from 'node:crypto';
 import type {PreviousEpisode} from './history.ts';
 import {sameIncident} from './match.ts';
-import {incidentName, incidentTitle, subjectKnown, typeName} from './radar.ts';
+import {incidentName, incidentTitle, sourceKeysOf, subjectKnown, typeName} from './radar.ts';
 import type {CandidateSummary, RadarIncident, Selection} from './types.ts';
+import {isGeneralStory} from './types.ts';
 import {slugify} from './util.ts';
 
 export const COVERED_DAYS = 14;
@@ -20,6 +21,8 @@ export const POLICY = [
 	'If nothing is eligible, there is no video today. Developing stories are listed for the owner but never picked automatically (a "what we know" Short needs his call: prepare --pick <id>).',
 	'Only one daily video per day: once a video for the date is approved, prepare picks nothing new unless --pick is given.',
 	"Both lanes compete on the same rules: an AI-security incident (prompt injection, a malicious AI tool, deepfake fraud...) needs the same confirmation, sourcing and real analysis as a crypto one; the radar scores it on concrete harm when no source states a dollar figure.",
+	"A crypto-news story (regulation, enforcement, launch, company) needs all of: confirmed status (a primary document, or two outlets that do not credit each other); the radar's bar for the lane (two independent outlet groups, no disagreement on the stage, a known organisation as the actor, a source that says who is affected); no approved episode about the same story in the last 14 days (the same document or a shared article, or a related id); and at least one real analysis. Held stories (a person as subject or target, one aggregator, a rumour) are never candidates.",
+	'All three lanes compete on score; ties go to the security lanes. A Short is made only on days when a story is worth it: "no video today" is the normal outcome.',
 ];
 
 export const dateSlugFor = (date: string, inc: RadarIncident): string => {
@@ -38,13 +41,18 @@ export type SelectContext = {
 
 export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext): CandidateSummary => {
 	const reasons: string[] = [];
-	if (inc.status !== 'confirmed') reasons.push('developing: not confirmed by an unhedged tier-A source or two tier-B outlets');
+	const general = isGeneralStory(inc);
+	if (inc.status !== 'confirmed') reasons.push(general ? 'developing: not confirmed by a primary document or by two outlets that do not credit each other' : 'developing: not confirmed by an unhedged tier-A source or two tier-B outlets');
 	if (!inc.shortReady.ready) for (const m of inc.shortReady.missing) if (m !== 'not confirmed') reasons.push(`radar short check: ${m}`);
+	// the same story under another id, or its twin in another lane (a forfeiture action about a hack we covered)
+	const related = new Set([...(inc.general?.relatedIds ?? []), ...(inc.general?.relatedIncidentIds ?? [])]);
 	const covered = ctx.previous.find(
 		(p) =>
 			p.approved &&
 			p.date !== ctx.date &&
-			sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null}, {id: inc.id, protocol: inc.protocol, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type}),
+			(sameIncident({id: p.incidentId, protocol: p.protocol ?? null, date: p.incidentDate ?? null, lane: p.lane ?? null, type: p.type ?? null, docRef: p.docRef ?? null, sourceKeys: p.sourceKeys ?? null}, {id: inc.id, protocol: inc.protocol, date: inc.dateUtc || inc.firstSeenUtc || null, lane: inc.lane ?? null, type: inc.type, docRef: inc.general?.docRef ?? null, sourceKeys: general ? sourceKeysOf(inc) : null}) ||
+				(!!p.incidentId && related.has(p.incidentId)) ||
+				(p.relatedIds ?? []).includes(inc.id)),
 	);
 	if (covered) reasons.push(`already covered: ${covered.slug} was approved within ${COVERED_DAYS} days`);
 	const a = ctx.strongAnalysis(inc);
@@ -66,6 +74,7 @@ export const summarize = (inc: RadarIncident, rank: number, ctx: SelectContext):
 		strongAnalysis: a.available,
 		chains: inc.chains,
 		lane: inc.lane ?? 'crypto',
+		...(inc.general ? {category: inc.general.category, stage: inc.general.stage} : {}),
 	};
 };
 

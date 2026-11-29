@@ -76,6 +76,11 @@ export const findGeneralGate = async (root: string, call: {channel: string; slug
 	}
 };
 
+export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@1';
+
+/** The news gate's arguments, as build runs it (the weekly check runs it the same way). */
+export const newsGateArgs = (root: string, slug: string, contentRoot: string): string[] => [join(root, 'scripts', 'news', 'gate.ts'), slug, '--general-gate', 'off', '--studio-root', root, '--content-root', contentRoot, '--out', join(root, 'out', 'claims'), '--quiet'];
+
 const step = (s: StepResult): StepResult => s;
 
 /** ShowShort's props (src/show/Root.tsx): the channel name is hidden (null) while it is still TBD. */
@@ -117,7 +122,11 @@ export const preChecks = (sb: SbLite, brief: DailyBrief | null, dateSlug: string
 		// only a hand pick with no real analysis at all is the owner's call (a warning); a real analysis the brief
 		// offers and the storyboard leaves out always blocks
 		const a = realAnalysisCheck(sb, brief);
-		if (!a.ok) (a.handPicked && !a.realAvailable ? warnings : blockers).push(a.message);
+		// a hand-picked crypto-news story with no real analysis is a blocker until the owner's override is on record in
+		// brief.json (selection.ownerOverride: his reason, in his words); the outlet count is never the only analysis
+		const override = typeof (brief.selection as {ownerOverride?: unknown}).ownerOverride === 'string' && String((brief.selection as {ownerOverride?: unknown}).ownerOverride).trim().length >= 10;
+		const newsLane = brief.incident.lane === 'general';
+		if (!a.ok) (a.handPicked && !a.realAvailable && (!newsLane || override) ? warnings : blockers).push(newsLane && a.handPicked && !a.realAvailable && !override ? `${a.message} For a crypto-news story this blocks approval until brief.json records selection.ownerOverride (the owner's reason).` : a.message);
 	}
 	const ids = sb.scenes.map((s) => s.id);
 	const short = sb.shorts[0];
@@ -341,6 +350,9 @@ const buildLocked = async (
 	const started = now();
 	const date = parseDateSlug(o.dateSlug)!.date;
 	const briefRead = readJson<DailyBrief>(ep.brief);
+	// a weekly broadcast is not built here: its voice, render, packet and approve steps do not exist yet
+	if (briefRead.ok && isRecord(briefRead.data) && (briefRead.data as {schema?: unknown}).schema === WEEKLY_SCHEMA)
+		return {exitCode: 1, packet: null, error: `${o.dateSlug} is a weekly broadcast (brief schema ${WEEKLY_SCHEMA}). Check it with "node scripts/daily/run.ts weekly check ${o.dateSlug}"; the weekly voice, render, packet and approve steps are not built yet, so nothing weekly can be approved or published.`};
 	const brief = briefRead.ok && isRecord(briefRead.data) && (briefRead.data as DailyBrief).schema === 'zoora-security/daily-brief@1' ? briefRead.data : null;
 	const {split, source: splitter} = await loadSplitter();
 	const developing = isDeveloping(sb, brief?.status ?? null);
@@ -373,7 +385,7 @@ const buildLocked = async (
 	if (!existsSync(gateScript)) say(step({id: 'news-gate', title: 'News gate', status: 'missing', blocking: true, note: 'scripts/news/gate.ts is missing; nothing can be approved without it.'}));
 	else {
 		rmSync(ep.gateJson, {force: true});
-		const args = [gateScript, o.dateSlug, '--general-gate', 'off', '--studio-root', root, '--content-root', ep.contentRoot, '--out', join(root, 'out', 'claims'), '--quiet'];
+		const args = newsGateArgs(root, o.dateSlug, ep.contentRoot);
 		const r = o.exec({cmd: process.execPath, args, cwd: root, env, timeoutMs: minutes(3)});
 		const g = readJson(ep.gateJson);
 		gate = g.ok ? readGate(g.data) : null;

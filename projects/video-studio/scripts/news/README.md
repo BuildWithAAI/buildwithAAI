@@ -9,7 +9,7 @@ cd projects/video-studio
 node scripts/news/gate.ts <slug>                     # content/zoora-security/<slug>/{storyboard,brief}.json
 node scripts/news/gate.ts <slug> --brief content/zoora-security/radar/2026-11-24.json --incident 2026-11-21-chainflip
 node scripts/news/corrections.ts pinned <id>          # the pinned-comment text for a correction
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/news/tests/*.test.ts   # 147 tests
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/news/tests/*.test.ts   # 279 tests (222 before the crypto-news lane, 57 added on 2026-11-29)
 ```
 
 Exit codes: **0** pass, **1** fail (every failure has a fix hint), **2** usage error. Reports: `out/claims/news-<slug>.md` (for the owner) and `out/claims/news-<slug>.json` (for the approval page and the publish kit; it carries the sha256 of every input, so an approval can be tied to exactly the storyboard that passed).
@@ -108,10 +108,48 @@ When `scripts/claims/check.ts` exists, the gate runs it the way its `--help` say
 | `lib/numbers.ts`, `lib/names.ts`, `lib/attribution.ts`, `lib/lexicon.ts`, `lib/text.ts` | Number normalisation, name scanning, attribution phrases, rule lexicons, text helpers |
 | `lib/brief.ts`, `lib/corrections.ts`, `lib/allowlist.ts`, `lib/general-gate.ts` | Input readers and the scripts/claims adapter |
 | `lib/report.ts`, `lib/types.ts` | The Markdown report and the contracts |
-| `fixtures/` | A passing fixture, one deliberately bad storyboard per rule (25 cases, `cases.json`), built by `build-fixtures.ts`; all fictional, on reserved example domains |
+| `fixtures/` | A passing fixture, one deliberately bad storyboard per rule, and since 2026-11-29 the crypto-news lane's and the weekly round-up's passing bases with one bad variant per new code (`lane-fixtures.ts`; 75 cases in `cases.json`), built by `build-fixtures.ts`; all fictional, on reserved example domains |
 | `tests/` | node:test suites (numbers, text/names/attribution, adapters and CLIs, rule behaviour, every fixture) |
 
 Rebuild the fixtures after changing the passing one: `node scripts/news/fixtures/build-fixtures.ts` (the tests fail if they are stale).
+
+## The crypto-news lane and the weekly round-up (gate 1.2.0, 2026-11-29)
+
+Owner decisions of 2026-11-28: the channel covers all crypto news plus OPSEC, in one weekly broadcast and a Short only on days when a story is worth it. **Every older rule, code, lexicon entry and fixture is unchanged**; the additions are new codes under the existing rule numbers (`lib/lane-rules.ts`, the end of `lib/lexicon.ts`). "The crypto-news lane" is the radar's lane `general` (regulation, enforcement, launch, company). It is **not** the general claim gate (`scripts/claims`, `lib/general-gate.ts`, the build step "general-gate").
+
+Optional fields the gate now reads: `brief.incidents[].lane | category | stage | stageLabel | stageClass | outcome | actors | ownClaim | relatedIds`, `brief.sources[].incidentId | lane | citeAs`, `brief.figures[]` (`role`, `amount`, `qualifier`, `bound`), `brief.corrections[]`, and `storyboard.news.stories[]` (`incidentId`, `sceneIds`).
+
+**Scope.** A story is an incident of the brief. Its lines are every narration sentence and on-screen string of its scenes (weekly: `news.stories`; a Short of one crypto-news story: every scene), plus the title, the Short titles, the thumbnails and any line outside its scenes (the cold open, the rundown) that names its actor.
+
+| Code | Fails when | Example that fails |
+| --- | --- | --- |
+| `R3.legal-status-dropped` | The story is an allegation and a line that cites its source (or a title, thumbnail or label that names the party) has no allegation verb with its owner. "According to <outlet>" is not one. A line that says only what the cited text says about the settlement or decision is exempt | "FixtureSwap misled customers, Example Wire reports [src:wire]." |
+| `R3.verdict-language` | A verdict word (guilty, convicted, defrauded, stole, broke the law, illegal, liable ...) is said of an organisation or a role noun, and no cited sentence reports a decision against that same party in that word family. A settlement never supports one; attackers, hackers and scammers are not a party | "FixtureSwap broke the law and agreed to pay a fine ..." |
+| `R3.conduct-after-dismissal` | The cited text reports a dismissal, an acquittal or a dropped case, and the line states the conduct without saying it was alleged and how it ended | "FixtureSwap committed fraud, the court ruled in the lawsuit ..." |
+| `R3.own-claim` | In a launch or company story: fastest, largest, safest, audited, fully backed, a TPS figure, zero fees ... without the company as the speaker, or in a word the cited text does not use | "Version five will be the fastest network in the industry ..." |
+| `R3.story-unattributed` | A tagged line of a crypto-news story does not say who reports it | "The draft would require a licence [src:ledger]." |
+| `R6.stage-upgraded` | A final word for the story's category (passed, signed, is now law, now requires, lifted the ban; fined, ruled, convicted, settled, seized; launched, is live; acquired, raised) that the cited text does not use in the same word family | "Northland now requires every exchange to hold a licence ..." |
+| `R6.stage-marker-missing` | The stage is provisional and a line that names the actor has no provisional word ("bill" alone is not one) | "Every exchange in Northland has to hold a licence under the bill ..." |
+| `R6.time-word` | "this week", "today", a weekday or "new" that the cited text does not say | "This week, Northland's ministry proposed ..." |
+| `R1.general-figure-role` | A figure of `brief.figures` said without a word of its role, or with a loss word | "FixtureSwap lost $12 million ..." (the source: a fine) |
+| `R1.figure-qualifier-dropped` | The source's "sought", "proposed", "agreed", "ordered" or its "up to", "at least", "nearly", "about" is dropped | "a penalty of $20 million" (the source: "sought ... up to $20 million") |
+| `R1.story-sentence-unsourced` | A factual line of a story scene has no `[src]` tag (exempt: an own-data line in its analysis scene, the label, a transition, the One Fix, the sign-off) | "Exchanges without a licence would have to close." |
+| `R1.weekly-cross-story`, `R1.weekly-story-unsourced` | A story's scene cites another story's source; a story has no claim from a tier-A or tier-B source of its own | story 2's scene cites `s1-wire` |
+| `R2.weekly-story-label` | A developing story of the round-up does not open its first scene with the label and the line (on top of R2: the title and every thumbnail still say developing) | |
+| `INPUT.weekly-stories` | A weekly round-up without `news.stories` for every incident in `news.incidentIds` | |
+| `INPUT.brief` (weekly briefs) | A fact of a `weekly-brief@1` names no incident of the brief: it would count as confirmed (`factDeveloping` now also fails closed there) | |
+| `R4.general-source-form` | A crypto-news source in `storyboard.sources` is not listed as "<Publisher> article, <date>" (`citeAs`) | the outlet's headline as the title |
+| `R4.source-legal-name` | In any lane: a capitalised word no list knows next to a legal verb in a source title | "Zorblat Charged Over FixtureSwap Drain" |
+| `R7.fund-flow-unsupported` | A weekly round-up's fund-flow analysis cites no on-chain or tracker source and the brief offers no available trace | a comparison relabelled fund-flow |
+| `R8.correction-scene-missing` | A recorded correction of the weekly brief has no correction scene. R8 also follows `relatedIds` now: a correction on a story's twin in another lane, or on its earlier radar id, applies | |
+| `R9.fund-flows`, `R9.token-sale`, `R9.market-reaction`, `R9.legal-advice` | Every storyboard (and correction texts): fund or ETF flows; sale, listing and airdrop details; an asset that "held steady" or traders who "priced in"; "you have to report / pay / register" | "Spot bitcoin funds saw net inflows." |
+| `R9.financial-metrics`, `R9.market-value`, `R9.token-launch` | Crypto-news stories only: valuation, revenue, TVL, market share; trading volume, deposits crossing a level, "worth $N"; a token going live | "The team also launched its governance token." |
+
+`R7.roundup-needs-fund-flow` is unchanged and pinned by the fixture `bad-r7-roundup-no-fund-flow`.
+
+Narrowed after review so that security stories are not blocked (pinned in `tests/news-lane.test.ts`): "flagged outflows of about 1,400 ETH", "a fake airdrop claim page", "the contract whitelist", "attackers stole", "funds were laundered through a mixer", "a fifth of the protocol's total value locked", "tokenized settlement", "admitted new users", "a withdrawal whitelist", "fund flow analysis", "as listed by DefiLlama" and "price oracle" trip none of the new codes.
+
+Limits: the lists are English word lists tuned on fictional cases; expect misses and false blocks on real scripts. The gate reads the stage, the outcome and the figures from the brief: a wrong stage from the radar is a wrong check. A rule cannot see that an article attached to a story is about something else.
 
 ## Known gaps
 

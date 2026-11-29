@@ -6,6 +6,7 @@ import {hostOf, publisherFor} from './brief.ts';
 import {accusationSupport, attackContext, causeSupport, chainedActions, datesIn, diagramSteps, isActionItem, isoDates, priceMoveWithoutNumber, shortAttribution, sourcesFor, spansBetween, supportedBy, unitAfter} from './checks.ts';
 import {buildContext, hostIsUnreachable, nameInEvidence, onScreenStrings, resolveAttribution, type Ctx, type Evidence, type Unit} from './context.ts';
 import {figureRoles, hedgedSpans, roleNear, type HedgedSpan} from './evidence.ts';
+import {ruleNewsLane} from './lane-rules.ts';
 import {COMMENT_MAX, COMMENT_SOFT_MAX, correctionsFor, pinnedCommentText, validateCorrections, type SourceRef} from './corrections.ts';
 import {
 	ACCUSATIONS,
@@ -25,6 +26,7 @@ import {
 	OFFENSIVE,
 	OTHERS_MATERIAL,
 	PRICE,
+	PRICE_ADDED,
 	PRICE_ALLOWED,
 	PRICE_VERB,
 	PUMP_DUMP,
@@ -42,7 +44,7 @@ import {describeNum, extractNumbers, knownTickers, matchNum, speechMismatch, typ
 import {clip, COMMON, contentStems, coverage, findAll, hasPhrase, narrowStems, norm, normalizePunct, unique} from './text.ts';
 import type {BriefFact, ClaimRecord, CorrectionsFile, CorrectionStatus, Finding, RuleId, RuleSummary, Severity, Where} from './types.ts';
 
-export const GATE_VERSION = '1.1.0';
+export const GATE_VERSION = '1.2.0';
 export const RULE_ORDER: RuleId[] = ['INPUT', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'GEN'];
 
 export type RulesInput = {
@@ -111,6 +113,8 @@ export const runRules = (input: RulesInput): RulesOutput => {
 	const corrections = ruleR8(ctx, add, input.corrections);
 	ruleR9(ctx, add);
 	ruleR10(ctx, add);
+	// the crypto-news lane and the weekly round-up (owner, 2026-11-28): new codes on top of the rules above
+	ruleNewsLane(ctx, add);
 
 	return {findings, claims, developing, analysis, corrections, citedSourceIds: ctx.citedIds};
 };
@@ -1000,6 +1004,7 @@ export const textProblems = (scan: (t: string) => NameScan, text: string): strin
 	for (const {p, m} of matches(SPECULATION, text)) out.push(`${p.label}: "${m.text}"`);
 	const cleaned = text.replace(PRICE_ALLOWED, (x) => ' '.repeat(x.length));
 	for (const {p, m} of matches(PRICE, cleaned)) out.push(`${p.label}: "${m.text}"`);
+	for (const p of PRICE_ADDED) for (const m of findAll(p.re, cleaned)) if (!p.skipAfter?.test(cleaned.slice(Math.max(0, m.index - 60), m.index))) out.push(`${p.label}: "${m.text}"`);
 	return out;
 };
 
@@ -1013,7 +1018,9 @@ const ruleR8 = (ctx: Ctx, add: Add, raw: unknown | null): RulesOutput['correctio
 		if (v.file) file = v.file;
 		else if (!errs.length) return out;
 	}
-	const incidentIds = unique(ctx.brief.facts.map((f) => ctx.incidentOf(f)).filter((x): x is string => !!x));
+	const ownIds = unique(ctx.brief.facts.map((f) => ctx.incidentOf(f)).filter((x): x is string => !!x));
+	// a correction recorded on a story's twin in another lane, or on its earlier radar id, applies here too
+	const incidentIds = unique([...ownIds, ...ctx.brief.incidents.filter((i) => ownIds.includes(i.id)).flatMap((i) => i.relatedIds ?? [])]);
 	const applicable = correctionsFor(file, ctx.slug, incidentIds);
 	// the brief's publisher names ("Example Wire") beat a bare host name; storyboard ids map onto brief sources
 	const refs: SourceRef[] = [

@@ -1,0 +1,194 @@
+{
+  "slug": "bad-r4-general-source-form",
+  "generatedAt": "2026-11-28T10:00:00Z",
+  "status": "confirmed",
+  "incident": {
+    "id": "g-2026-11-25-fixtureswap-enforcement",
+    "lane": "general"
+  },
+  "incidents": [
+    {
+      "id": "g-2026-11-25-fixtureswap-enforcement",
+      "name": "FixtureSwap",
+      "status": "confirmed",
+      "date": "2026-11-25",
+      "lane": "general",
+      "category": "enforcement",
+      "stage": "settled",
+      "stageLabel": "settled (no finding)",
+      "stageClass": "final",
+      "outcome": "settled",
+      "actors": [
+        "FixtureSwap"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "wire",
+      "url": "https://news.example.com/2026/11/25/wire",
+      "title": "Regulator sues FixtureSwap over reserve statements",
+      "publisher": "Example Wire",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-25T09:00:00Z",
+      "excerpt": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday.",
+      "lane": "general",
+      "citeAs": "Example Wire article, 2026-11-25"
+    },
+    {
+      "id": "ledger",
+      "url": "https://ledger.example.org/2026/11/27/ledger",
+      "title": "FixtureSwap settles with regulator",
+      "publisher": "Example Ledger",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-27T09:00:00Z",
+      "excerpt": "FixtureSwap agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
+      "lane": "general",
+      "citeAs": "Example Ledger article, 2026-11-27"
+    },
+    {
+      "id": "dispatch",
+      "url": "https://dispatch.example.net/2026/11/27/dispatch",
+      "title": "What the authority asked for before FixtureSwap settled",
+      "publisher": "Example Dispatch",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-27T09:00:00Z",
+      "excerpt": "Before the settlement, the authority had sought a penalty of up to $20 million from FixtureSwap, a filing shows.",
+      "lane": "general",
+      "citeAs": "Example Dispatch article, 2026-11-27"
+    }
+  ],
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Example Wire reports: \"Regulator sues FixtureSwap over reserve statements\"",
+      "sourceIds": [
+        "wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "wire",
+          "text": "Regulator sues FixtureSwap over reserve statements"
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    },
+    {
+      "id": "e1",
+      "text": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday.",
+      "sourceIds": [
+        "wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "wire",
+          "text": "The Example Markets Authority alleges FixtureSwap misled customers about its reserves, according to a complaint filed on Friday."
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    },
+    {
+      "id": "f2",
+      "text": "Example Ledger reports: \"FixtureSwap settles with regulator\"",
+      "sourceIds": [
+        "ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "ledger",
+          "text": "FixtureSwap settles with regulator"
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    },
+    {
+      "id": "e2",
+      "text": "FixtureSwap agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
+      "sourceIds": [
+        "ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "ledger",
+          "text": "FixtureSwap agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said."
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    },
+    {
+      "id": "f3",
+      "text": "Example Dispatch reports: \"What the authority asked for before FixtureSwap settled\"",
+      "sourceIds": [
+        "dispatch"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "dispatch",
+          "text": "What the authority asked for before FixtureSwap settled"
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    },
+    {
+      "id": "e3",
+      "text": "Before the settlement, the authority had sought a penalty of up to $20 million from FixtureSwap, a filing shows.",
+      "sourceIds": [
+        "dispatch"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "dispatch",
+          "text": "Before the settlement, the authority had sought a penalty of up to $20 million from FixtureSwap, a filing shows."
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Example Markets Authority",
+      "kind": "org"
+    }
+  ],
+  "analysisOpportunities": [
+    {
+      "id": "outlet-count",
+      "kind": "stat",
+      "basis": "own-data",
+      "strength": "supporting",
+      "template": true,
+      "available": true,
+      "numbers": {
+        "outlets": 3
+      },
+      "detail": null
+    }
+  ],
+  "mustNotSay": [],
+  "figures": [
+    {
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement",
+      "sourceId": "ledger",
+      "publisher": "Example Ledger",
+      "role": "fine",
+      "amount": 12000000,
+      "currency": "USD",
+      "qualifier": "agreed",
+      "quote": "agreed to pay a $12 million fine"
+    },
+    {
+      "incidentId": "g-2026-11-25-fixtureswap-enforcement",
+      "sourceId": "dispatch",
+      "publisher": "Example Dispatch",
+      "role": "fine",
+      "amount": 20000000,
+      "currency": "USD",
+      "qualifier": "sought",
+      "bound": "up to",
+      "quote": "sought a penalty of up to $20 million"
+    }
+  ]
+}

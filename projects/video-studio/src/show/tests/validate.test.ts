@@ -1,10 +1,12 @@
 /** The renderer's own refusals: storyboard and timeline validation (good fixture + one broken variant per rule). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {developingOf, neededLabels, validateProps, validateShowStoryboard, validateShowTimeline, ZOO_VOICE} from '../validate.ts';
 import {segmentTag} from '../segments.ts';
 import type {ShowScene, ShowStoryboard} from '../types.ts';
-import {clone, codes, fixture, mock, voiced} from './helpers.ts';
+import {clone, codes, fixture, mock, REPO, voiced} from './helpers.ts';
 
 const OPTS = {channel: '_dev', slug: 'zoo-badger-demo', lang: 'en', short: false};
 const check = (sb: ShowStoryboard, o: Partial<typeof OPTS & {shortId: string}> = {}) => validateShowStoryboard(sb, {...OPTS, ...o});
@@ -123,4 +125,17 @@ test('validate: timelines must match the storyboard and carry Zoo\'s voice (im_n
 	tl3.scenes[1].startMs += 100;
 	assert.ok(codes(validateShowTimeline(tl3, sb, 30, {dev: false})).includes('timeline.start'));
 	assert.ok(codes(validateShowTimeline(voiced(sb), sb, 25, {dev: false})).includes('timeline.fps'));
+});
+
+test('validate: a weekly broadcast (news.stories, no shorts, a headline without a meter, a Scam of the Week, a sources card, a desk outro) is a valid show storyboard', () => {
+	// the news gate's passing weekly fixture (fictional, example domains), with a Scam of the Week scene added
+	const sb = JSON.parse(readFileSync(join(REPO, 'scripts', 'news', 'fixtures', 'zoora-security', 'good-weekly-roundup', 'storyboard.json'), 'utf8')) as ShowStoryboard;
+	sb.scenes.splice(9, 0, {id: 's09b', type: 'talk', segment: 'scamOfTheWeek', narration: 'FixtureSwap says attackers drained its pools [src:s1-wire].', onScreen: {title: 'A drained pool', how: 'A leaked key', tell: 'An upgrade nobody announced', fix: 'Keys in a multisig'}} as ShowScene);
+	const opts = {channel: 'zoora-security', slug: 'good-weekly-roundup', lang: 'en', short: false};
+	assert.deepEqual(codes(validateShowStoryboard(sb, opts)), []);
+	assert.equal(sb.shorts, undefined, 'the broadcast is the whole storyboard');
+	const headline = sb.scenes.find((s) => s.id === 's06') as ShowScene;
+	assert.equal(headline.rekt, undefined);
+	assert.equal(segmentTag('headline', headline), null, 'a crypto-news headline draws no Rekt Meter');
+	assert.ok(codes(validateShowStoryboard(sb, {...opts, short: true})).includes('short.none'), 'ShowShort still needs a short');
 });

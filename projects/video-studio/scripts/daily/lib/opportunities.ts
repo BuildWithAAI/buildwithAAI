@@ -314,3 +314,121 @@ export const fundFlowOpportunity = (inc: RadarIncident, dateSlug: string): OppRe
 		incidents: [],
 	};
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// The crypto-news lane (owner, 2026-11-28). Three analyses from our own radar history; each number is one the brief
+// stores, so the news gate (R7) can reproduce it.
+
+/**
+ * May the two history-based analyses below count as the "real analysis" a Short needs? The owner has not said yes yet
+ * (owner question 2), so both stay "supporting" and a crypto-news story becomes a Short only when he picks it by hand.
+ */
+export const GENERAL_ANALYSIS_ACCEPTED = false;
+
+const CATEGORY_WORDS: Record<string, string> = {regulation: 'regulation', enforcement: 'court or enforcement', launch: 'launch', company: 'company'};
+const emptyOpp = (base: Opportunity, why: string): OppResult => ({opp: {...base, why}, sources: [], facts: [], entities: [], incidents: []});
+const strength = (strong: boolean): Opportunity['strength'] => (strong && GENERAL_ANALYSIS_ACCEPTED ? 'strong' : 'supporting');
+const pending = 'The owner has not yet accepted this as real analysis (owner question 2), so it only supports.';
+
+/**
+ * Other stories of the same category that share an actor or a jurisdiction, in the live radar files of the window.
+ * It counts stories our radar logged from the outlets it reads: never cases, bills or "this week" totals, because a
+ * story the radar could not merge counts twice. A possible duplicate (relatedIds) is not counted.
+ */
+export const generalPattern = (inc: RadarIncident, hist: RadarHistory, minFiles = 7): OppResult => {
+	const g = inc.general;
+	const label = CATEGORY_WORDS[g?.category ?? ''] ?? 'crypto news';
+	const base: Opportunity = {id: 'general-pattern-30d', kind: 'pattern', basis: 'own-data', strength: 'supporting', template: false, available: false, title: `Pattern: ${label} stories about the same actor on our radar, ${shortDate(hist.from)} to ${shortDate(hist.to)}`, detail: null, method: null, sourceIds: [], factIds: [], why: ''};
+	if (!g || !g.actors.length) return emptyOpp(base, 'The story has no known actor to look for in our radar history.');
+	if (hist.generalFiles.length < minFiles) return emptyOpp(base, `The radar has ${hist.generalFiles.length} live daily file(s) with a crypto-news block from ${hist.from} to ${hist.to}; this comparison needs at least ${minFiles}.`);
+	const mine = new Set(g.actors.map((a) => a.toLowerCase()));
+	const skip = new Set([inc.id, ...g.relatedIds]);
+	const same = [...hist.generalStories.values()].map((v) => v.story).filter((x) => !skip.has(x.id) && x.general?.category === g.category && (x.general?.actors ?? []).some((a) => mine.has(a.toLowerCase())) && !(x.general?.relatedIds ?? []).includes(inc.id));
+	const sources: BriefSource[] = [];
+	const facts: BriefFact[] = [];
+	const incidents: BriefIncident[] = [];
+	same.slice(0, 8).forEach((x, i) => {
+		const fact = x.facts[0];
+		const src = fact ? x.sources.find((s) => s.id === fact.sourceId) : undefined;
+		const stored = src ? (fact.field === 'title' ? src.title : src.excerpt ?? '') : '';
+		if (!fact || !src || !stored.includes(fact.quote)) return;
+		const id = `hist-${i + 1}`;
+		sources.push({id, feed: src.id, url: src.url, title: src.title, publisher: src.publisher ?? src.id, kind: 'news', tier: src.tier, publishedAt: src.publishedUtc ?? null, excerpt: stored, lane: 'general', ...(src.citeAs ? {citeAs: src.citeAs} : {})});
+		facts.push({id: `h${i + 1}`, text: `${x.title} (${x.dateUtc}): ${src.publisher ?? src.id} reports "${fact.quote}"`, sourceIds: [id], excerpts: [{sourceId: id, text: stored}], incidentId: x.id, quote: fact.quote, kind: 'radar-fact'});
+		incidents.push({id: x.id, name: incidentName(x), status: x.status, date: x.dateUtc, role: 'comparison', ...(subjectKnown(x) ? {} : {nameKnown: false}), lane: 'general', category: x.general?.category, stage: x.general?.stage});
+	});
+	const n = facts.length + 1;
+	const who = g.actors[0];
+	const strong = n >= 3;
+	return {
+		opp: {
+			...base,
+			strength: strength(strong),
+			available: true,
+			detail: `In ${hist.generalFiles.length} daily radar runs from ${shortDate(hist.from)} to ${shortDate(hist.to)}, our radar logged ${n} ${label} ${n === 1 ? 'story' : 'stories'} about ${who} from the outlets it reads.`,
+			method: `Read the crypto-news block of the radar's live daily files for ${hist.from} to ${hist.to} (${hist.generalFiles.length} files), took the union of their stories by id and counted those of category "${g.category}" that share an actor with this one, leaving out possible duplicates (${n}, this one included). Each counted story is cited by its headline fact (facts h1..h${facts.length}). It counts stories the radar logged, not cases or bills.`,
+			sourceIds: sources.map((x) => x.id),
+			factIds: facts.map((f) => f.id),
+			numbers: {stories: n, files: hist.generalFiles.length},
+			why: `${n} ${label} stor${n === 1 ? 'y' : 'ies'} about ${who} in ${hist.generalFiles.length} radar files${strong ? ': a pattern' : ': not a pattern yet (3 or more)'}. ${GENERAL_ANALYSIS_ACCEPTED ? '' : pending}`.trim(),
+		},
+		sources,
+		facts,
+		entities: [],
+		incidents,
+	};
+};
+
+/** The story's own stages as our radar logged them on different days: "first logged as proposed; nine days later, passed". */
+export const stageTimeline = (inc: RadarIncident, hist: RadarHistory): OppResult => {
+	const base: Opportunity = {id: 'stage-timeline', kind: 'stat', basis: 'own-data', strength: 'supporting', template: false, available: false, title: 'Timeline: the stages our radar logged for this story', detail: null, method: null, sourceIds: [], factIds: [], why: ''};
+	const seen = hist.generalStories.get(inc.id);
+	const steps: Array<{date: string; stage: string}> = [];
+	for (const st of [...(inc.general?.stageHistory ?? []).map((h) => ({date: h.radarDate, stage: h.stage})), ...(seen?.stages ?? [])].sort((a, b) => (a.date < b.date ? -1 : 1)))
+		if (st.stage && steps[steps.length - 1]?.stage !== st.stage && !steps.some((x) => x.date === st.date)) steps.push(st);
+	if (steps.length < 2) return emptyOpp(base, 'Our radar has logged one stage for this story so far: nothing to compare.');
+	const [first, last] = [steps[0], steps[steps.length - 1]];
+	const days = daysBetween(first.date, last.date);
+	return {
+		opp: {
+			...base,
+			strength: strength(true),
+			available: true,
+			detail: `Our radar first logged this as ${first.stage} on ${shortDate(first.date)}; ${days} days later it logs it as ${last.stage}.`,
+			method: `Read the stage our radar's live daily files gave this story (brief.json, radar files ${first.date} to ${last.date}): ${steps.length} different stages, ${days} days apart.`,
+			sourceIds: [],
+			factIds: [],
+			numbers: {stages: steps.length, daysBetween: days},
+			why: `The radar logged ${steps.length} different stages on different days. ${GENERAL_ANALYSIS_ACCEPTED ? '' : pending}`.trim(),
+		},
+		sources: [],
+		facts: [],
+		entities: [],
+		incidents: [],
+	};
+};
+
+/** How many outlets the radar read on the story, and how many of them vote for its status. The same every day: a template. */
+export const outletCount = (inc: RadarIncident, sourceIdFor: (feed: string, url: string) => string | undefined): OppResult => {
+	const base: Opportunity = {id: 'outlet-count', kind: 'stat', basis: 'own-data', strength: 'supporting', template: true, available: false, title: 'Who reports it: the outlets our radar read', detail: null, method: null, sourceIds: [], factIds: [], why: ''};
+	const outlets = unique(inc.sources.map((s) => s.publisher ?? s.id));
+	if (!outlets.length) return emptyOpp(base, 'The story has no stored source.');
+	const voting = unique(inc.sources.filter((s) => s.votes === true).map((s) => s.publisher ?? s.id));
+	const tierC = unique(inc.sources.filter((s) => s.tier === 'C').map((s) => s.publisher ?? s.id));
+	return {
+		opp: {
+			...base,
+			available: true,
+			detail: `Our radar read ${outlets.length} outlet${outlets.length === 1 ? '' : 's'} on this story (${outlets.slice(0, 4).join(', ')}); ${voting.length} of them count${voting.length === 1 ? 's' : ''} toward its status.`,
+			method: `Counted the outlets among this story's sources in brief.json (${outlets.length}), those the radar lets vote (${voting.length}) and the aggregators among them (${tierC.length}).`,
+			sourceIds: unique(inc.sources.map((s) => sourceIdFor(s.id, s.url)).filter((x): x is string => !!x)),
+			factIds: [],
+			numbers: {outlets: outlets.length, voting: voting.length, aggregators: tierC.length},
+			why: 'The same count for every story: it can only support another analysis, and it is never the only analysis in a Short.',
+		},
+		sources: [],
+		facts: [],
+		entities: [],
+		incidents: [],
+	};
+};

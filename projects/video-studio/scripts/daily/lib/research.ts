@@ -5,11 +5,24 @@
  * Feed text never goes inside quotes here, so a headline can never become a ban or an instruction.
  */
 import type {DailyBrief} from './types.ts';
-import {isAiStory} from './types.ts';
+import {isAiStory, isGeneralStory} from './types.ts';
 
 const MD_UNSAFE = /[`*_[\]<>#|!~"'“”‘’]/g;
 /** Feed text in research.md: no quotes (they would become bans), no markup. */
 const flat = (s: string): string => s.replace(MD_UNSAFE, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * A crypto-news story's bans for the general claim gate. That gate applies a quoted phrase to the whole episode, and
+ * only phrases of three or more words are errors there; one or two plain words are warnings. The news gate enforces all
+ * of them per sentence (R3 and R9), so the short ones are listed as guidance, unquoted.
+ */
+export const GENERAL_MUST_NOT_SAY = [
+	'- "goes on sale", "will list on", "claim the airdrop", "get in early", "all-time high", "total value locked", "broke the law", "you have to report", "you have to pay"',
+	'- Guidance (the news gate checks these per sentence): found guilty, fraudster, criminal, stole or defrauded as our own words; early buyers; valued at; inflows and outflows of funds or ETFs; trading volume; market reaction.',
+	'- A proposal told as a law, a charge or a lawsuit told as a ruling, an announcement told as a launch.',
+	'- An allegation without its verb and its owner in the same sentence.',
+	'- Any official, judge, lawmaker or executive by name, or a person identified by a combination of details.',
+];
 
 export const renderResearchMd = (b: DailyBrief): string => {
 	const o: string[] = [];
@@ -46,6 +59,7 @@ export const renderResearchMd = (b: DailyBrief): string => {
 		o.push('- AI story: any prompt, injected instruction, jailbreak text, payload, malicious skill or plugin, or the wording or setting that got past a safeguard, quoted or paraphrased. Name products and companies, never the researchers, employees or victims.');
 	if (b.sources.some((s) => s.listedReport))
 		o.push('- Anything taken from an incident database listing (the AI Incident Database): it lists other outlets\' reports the radar never read. Never cite it, even next to another source.');
+	if (isGeneralStory(b.incident)) o.push(...GENERAL_MUST_NOT_SAY);
 	if (b.status === 'developing') o.push('- Any claim about this incident before the line that says it is a developing story.');
 	o.push('');
 	return o.join('\n');

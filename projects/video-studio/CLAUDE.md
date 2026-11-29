@@ -31,15 +31,25 @@ Stop for owner review at the end of every phase.
 - **Pilot story:** "POV: You become a top caller on Pump.fun". Cautionary, grounded in real on-chain investigations, fictional composite characters, no real names unless sources support it. Next video: "You created an autonomous AI trading agent hedge fund".
 - **Pilot CTA:** subscribe only, no product pitch.
 
-## Channel 2: crypto + AI security news (working slug `zoora-security`, display name TBD) — owner rules, 2026-11-24 (binding)
+## Channel 2: Zoodger News, crypto news and OPSEC (code id `zoora-security`) — owner rules, 2026-11-24 and 2026-11-28 (binding)
 
 - **Format:** "The Zoo & Badger Show", a talk-show / podcast set. Zoo hosts and talks. Badger is the nonverbal co-host (PROJECT_INSTRUCTIONS): his reactions carry the jokes. Recurring segments: Rekt Meter, Badger's Red Flag, Zoo's One Fix, Scam of the Week.
-- **Scope (owner, 2026-11-24): crypto security AND AI security.** That includes AI-agent exploits and prompt injection incidents, malicious AI tools, plugins and skills, deepfake and voice-clone scams, AI-powered phishing, and AI-washing frauds. The same rules apply. The radar gets AI-security sources added after its first build lands.
+- **Scope (owner, 2026-11-24; widened on 2026-11-28, see the block below): crypto security AND AI security.** That includes AI-agent exploits and prompt injection incidents, malicious AI tools, plugins and skills, deepfake and voice-clone scams, AI-powered phishing, and AI-washing frauds. The same rules apply. The radar gets AI-security sources added after its first build lands.
 - **AI-security lane (built 2026-11-24):** the radar reads 9 more sources (the AI Incident Database only as tier-C discovery) and tags every incident `lane` crypto, ai or both; AI stories are scored on concrete harm instead of dollars and pass the same gates. Details: `scripts/radar/README.md`, `docs/DAILY_BRIEF.md`.
+- **Owner decisions, 2026-11-28 (binding; where a line below disagrees, this block wins and that line is marked):**
+  1. The news channel is now the focus. The owner's words: "A crypto and OPSEC news YouTube."
+  2. Coverage widens from security only to **all crypto news plus OPSEC**. New: general crypto news (regulation and policy, enforcement and court actions, launches and protocol upgrades, company and industry events). Kept: the crypto-security lane and the AI-security lane. OPSEC means practical personal security for people who hold crypto (wallets, devices, accounts, phishing, SIM swaps, privacy).
+  3. Format: **one weekly broadcast of 5 to 8 minutes** with several stories (`ShowEpisode`), plus a 45 to 60 second Short **only on days when a story is worth it**.
+  4. Unchanged and still binding: no price, market or investment talk (price moves, trading, predictions and token promotion stay out, in every lane, the new one included); the four rules below (label developing stories and pin corrections; attribute every fact; no daily video without real analysis; accuracy first); no names of private individuals or suspects; no exploit how-tos; no income claims.
+  - Never weaken a gate, a redaction rule or a test to make something pass. New coverage gets new rules on top of the existing ones.
+  - **Dropped:** the Zoora AI story video was dropped by the owner on 2026-11-28 and gets no further work.
+- **Crypto-news lane (built 2026-11-29; the radar's lane id is `general`, which is not the general claim gate in `scripts/claims`):** the radar writes these stories to the `general` block of its daily file, never to `top` or `alsoSeen`. Each has a category (regulation, enforcement, launch, company), a stage (proposed, alleged, announced ...), a status (confirmed needs a primary document or two outlets that do not credit each other) and figures with a role, never a loss. Stories about a person, from one aggregator or from a rumour are held for the owner and never offered. On the first live days nothing in the lane was confirmed. Details: `scripts/radar/README.md`, `docs/DAILY_BRIEF.md`.
+- **Weekly broadcast (preparation built 2026-11-29):** `node scripts/daily/run.ts weekly prepare --week <ISO week>` writes `content/zoora-security/<Sunday>-weekly/brief.json` and `WRITER.md`; `weekly check <Sunday>-weekly` runs the pre-checks and both gates. The weekly voice, render, approval packet and approve steps are **not built**: no weekly broadcast is published before they exist. As the rules stand the news gate requires a fund-flow analysis in a weekly round-up (R7); only the owner can change that. The weekly needs the daily radar files committed every day (a week with fewer than 5 is "thin" and is not prepared without `--allow-thin`).
+- **News gate 1.2.0 (2026-11-29):** new codes on top of the old rules for stages, legal status, figures by role, market and promotion talk, a company's own claims, time words, source titles and the weekly round-up. List and examples: `scripts/news/README.md`.
 - **Not planned:** a games channel (owner, 2026-11-24). **Proposed, pending the owner's go-ahead:** a Markets (stocks) channel: news and analysis only, no recommendations, SEC-filings data, and dubbing limited until each region's adviser rules are checked.
 - **Name:** the host is **"Zoo"** (title case; owner, 2026-11-24). On-screen text, the show logo ("The Zoo & Badger Show") and docs use "Zoo". A full sweep of code comments and labels is pending until the running workflows finish.
 - **Badger vocalizations (owner request, 2026-11-24):** Badger may make REAL dog sounds recorded from the owner's actual dog (Snapchat clips the owner will supply), such as huffs, grumbles, whines and "talking". He stays nonverbal: no words, no synthesized dog voice. Clips must contain no background music, no Snapchat sounds, lenses or voice filters, and no other people's voices. Use them sparingly (1-3 per Short), as punchlines AFTER Zoo's lines, never over his speech. Badger's mouth and ears are animated from the clip's amplitude (a small rig extension: a mouth-open control, with no redesign). Joke captions such as "[Badger: absolutely not]" are optional and need the owner's OK.
-- **Cadence:** a daily Short (one incident, how it worked, one fix), "what we know" Shorts for major incidents, a weekly long-form round-up with fund-flow analysis, and evergreen explainers that every news video links to.
+- **Cadence (superseded 2026-11-28, see the block above: one weekly broadcast of 5 to 8 minutes, and a Short only on days when a story is worth it):** a daily Short (one incident, how it worked, one fix), "what we know" Shorts for major incidents, a weekly long-form round-up with fund-flow analysis, and evergreen explainers that every news video links to. Still holding: "what we know" Shorts on the owner's call, the fund-flow requirement of the round-up (news gate R7), and the evergreen explainers.
 - **Pipeline:**
   1. The news radar drafts with sources.
   2. The claim gate runs: confirmed facts only, attributed, no naming of suspects, no exploit how-tos.
@@ -50,7 +60,7 @@ Stop for owner review at the end of every phase.
   - Don't redraw or speculate about others' material; attribute every fact.
   - Don't publish daily unless each video adds real analysis.
   - A strike on either channel endangers both, so accuracy comes first.
-- **Zoora AI channel cadence:** 2 long story episodes a week plus daily Shorts cut from them. The best security stories later become Zoora AI "POV" episodes, so the two channels feed each other.
+- **Zoora AI channel cadence (written 2026-11-24; see the 2026-11-28 block above: the news channel is the focus and the story video was dropped):** 2 long story episodes a week plus daily Shorts cut from them. The best security stories later become Zoora AI "POV" episodes, so the two channels feed each other.
 
 ## Art quality rules (owner, 2026-11-24) — binding
 
@@ -233,7 +243,7 @@ One episode becomes the video in three languages, its Shorts and thumbnails, the
 
 ## Daily Threat Brief (channel 2)
 
-The daily Short and the Threat Brief email for `zoora-security` follow **`docs/DAILY_BRIEF.md`**, the morning runbook a scheduled session uses (proposed for 04:43 America/Chicago; the scheduled task is created only after the owner OKs the time). Run it from `projects/video-studio`:
+The Short, the weekly broadcast's preparation and the Threat Brief email for `zoora-security` follow **`docs/DAILY_BRIEF.md`**, the morning runbook a scheduled session uses (proposed for 04:43 America/Chicago; the scheduled task is created only after the owner OKs the time). Run it from `projects/video-studio`:
 
 | Step | Command | Result |
 | --- | --- | --- |
@@ -241,9 +251,12 @@ The daily Short and the Threat Brief email for `zoora-security` follow **`docs/D
 | Storyboard | The writer follows that `WRITER.md` | `storyboard.json` in the show's format (`src/show`) |
 | Both claim gates, voice (`im_nicola`), ShowShort render, thumbnails, publish kit, approval packet | `node scripts/daily/run.ts build <date-slug>` | `out/approval/<date-slug>/approval.html` and `short.mp4`. Exit 0 means ready to approve |
 | The owner's approval, then the announcer and Threat Brief drafts | `node scripts/daily/run.ts approve <date-slug> --reply "<his exact reply>"` | `approval.json` and the drafts. Nothing posts unless he opts in to `--apply` himself |
+| The weekly broadcast: rundown, brief, both gates (no voice, render or approval yet) | `node scripts/daily/run.ts weekly prepare --week <ISO week>`, then `weekly check <Sunday>-weekly` | `content/zoora-security/<Sunday>-weekly/brief.json` and `WRITER.md`, `out/daily/<week>/rundown.md`. Exit 3 means no broadcast this week |
 
+- A Short is made only on days when a story is worth it; `prepare` exit 3 is the normal outcome. All three lanes (crypto security, AI security, crypto news) compete on score, with ties to the security lanes.
 - "No video today" is the normal outcome when no confirmed story has real analysis. The DefiLlama 30-day comparison only supports one; the radar's own pattern needs 7 or more daily radar files. Developing stories go out only on the owner's call, labelled DEVELOPING.
 - Nothing is uploaded, posted or emailed before his `APPROVE <date-slug>`, and uploads stay manual in YouTube Studio.
+- Proof runs 2026-11-29 (after the lane): `prepare --date 2026-11-28` decided "no video today" over 33 candidates (12 security, 21 crypto news, none of the news stories confirmed); `weekly prepare --week 2026-W48` reported a thin week (1 of 7 daily files with the lane) and exit 3, and with `--allow-thin` planned 4 security stories and no crypto-news story. No weekly storyboard was written.
 - Proof run 2026-11-24: prepare decided "no video today" (no real analysis). The proof Short `2026-11-24-binance` was picked by hand to exercise the build: both gates passed, and it is not approved.
 
 ## Episode engine (Zoora AI)

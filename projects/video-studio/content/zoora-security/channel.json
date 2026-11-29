@@ -6,7 +6,28 @@
   "displayNameStatus": "TBD: placeholder. The owner has not chosen this channel's display name; the show name stands in until he does (CLAUDE.md, Channel 2: 'display name TBD').",
   "handle": null,
   "showName": "The Zoo & Badger Show",
-  "scope": "Crypto security and AI security news: hacks, exploits, drainers, phishing, key compromises, AI-agent exploits and prompt injection incidents, malicious AI tools, deepfake and voice-clone scams, AI-powered phishing and AI-washing frauds (owner, 2026-11-24).",
+  "scope": "Crypto news and OPSEC: crypto security and AI security incidents (hacks, exploits, drainers, phishing, key compromises, AI-agent exploits and prompt injection, malicious AI tools, deepfake and voice-clone scams, AI-powered phishing, AI-washing), general crypto news (regulation and policy, enforcement and court actions, launches and protocol upgrades, company and industry events), and practical personal security for people who hold crypto (wallets, devices, accounts, phishing, SIM swaps, privacy). No price, market or investment talk (owner, 2026-11-24 and 2026-11-28).",
+  "lanes": [
+    {
+      "id": "crypto",
+      "name": "Crypto security"
+    },
+    {
+      "id": "ai",
+      "name": "AI security"
+    },
+    {
+      "id": "general",
+      "name": "Crypto news",
+      "categories": [
+        "regulation",
+        "enforcement",
+        "launch",
+        "company"
+      ],
+      "note": "The radar's lane id is \"general\"; it is not the general claim gate (scripts/claims)."
+    }
+  ],
   "timezone": "America/Chicago",
   "zooVoice": {
     "engine": "kokoro-onnx 0.6.1 / kokoro-v1.0.int8",
@@ -66,7 +87,7 @@
         7
       ],
       "required": true,
-      "what": "The story in one attributed line. onScreen.kicker is \"Threat Brief\" (no date: the news gate reads on-screen dates as figures). When developing: DEVELOPING on screen (onScreen.title) and said aloud."
+      "what": "The story in one attributed line. onScreen.kicker is \"Threat Brief\" for a security Short, and \"Zoodger News\" for a crypto-news story and the weekly broadcast (no date: the news gate reads on-screen dates as figures). When developing: DEVELOPING on screen (onScreen.title) and said aloud."
     },
     {
       "id": "rekt-meter",
@@ -138,7 +159,7 @@
         5
       ],
       "required": true,
-      "what": "Subscribe for tomorrow's Threat Brief. With a published evergreen explainer, use the outroEndScreen segment (onScreen.explainer) instead."
+      "what": "The sign-off (\"Subscribe for the next broadcast.\"). With a published evergreen explainer, use the outroEndScreen segment (onScreen.explainer) instead."
     },
     {
       "id": "beat",
@@ -162,7 +183,7 @@
         60
       ],
       "required": false,
-      "what": "Weekly long-form round-up only."
+      "what": "Weekly broadcast only: the week's confirmed user-facing scam, from a radar incident (onScreen.title, how, tell, fix). Never invented."
     },
     {
       "id": "correction",
@@ -175,6 +196,42 @@
       ],
       "required": false,
       "what": "An on-air correction (onScreen.correct, onScreen.date), when one applies; it is also pinned."
+    },
+    {
+      "id": "rundown",
+      "name": "Rundown",
+      "sceneType": "talk",
+      "showSegment": "desk",
+      "seconds": [
+        15,
+        25
+      ],
+      "required": false,
+      "what": "Weekly broadcast: one line per story (onScreen.title, bullets). It states nothing a story scene does not source."
+    },
+    {
+      "id": "story",
+      "name": "Story",
+      "sceneType": "talk",
+      "showSegment": "headline",
+      "seconds": [
+        30,
+        125
+      ],
+      "required": false,
+      "what": "A story of the broadcast, or a crypto-news Short: a headline scene (onScreen.title with the stage word; no loss and no meter for crypto news) and one or two desk scenes of attributed, sourced lines."
+    },
+    {
+      "id": "sources",
+      "name": "Sources",
+      "sceneType": "talk",
+      "showSegment": "sources",
+      "seconds": [
+        4,
+        12
+      ],
+      "required": false,
+      "what": "Weekly broadcast: the sources card before the sign-off (empty narration, minDurationSec set from the number of sources)."
     }
   ],
   "cadence": {
@@ -185,17 +242,45 @@
         45,
         60
       ],
-      "condition": "Only when a confirmed story exists AND the video adds real analysis. Otherwise publish nothing that day (owner rule: don't publish daily unless each video adds real analysis)."
+      "condition": "Only on days when a story is worth it: confirmed, sourced by two independent outlets, and the video adds real analysis. Otherwise nothing that day (owner, 2026-11-24 and 2026-11-28)."
     },
     "whatWeKnow": {
       "format": "what-we-know",
       "when": "Major incidents only, on the owner's call. Labelled DEVELOPING until confirmed; corrections pinned."
     },
-    "weeklyLongForm": {
+    "weeklyBroadcast": {
       "format": "weekly-roundup",
+      "composition": "ShowEpisode",
       "perWeek": 1,
+      "lengthSec": [
+        300,
+        480
+      ],
+      "words": [
+        900,
+        1400
+      ],
+      "wordsPerSecond": 3.0,
+      "stories": [
+        3,
+        8
+      ],
       "day": "TBD (owner)",
-      "condition": "Must include a fund-flow analysis (news gate rule R7)."
+      "segments": [
+        "cold-open",
+        "rundown",
+        "story",
+        "scam-of-the-week",
+        "zoos-one-fix",
+        "correction",
+        "sources",
+        "outro",
+        "beat"
+      ],
+      "fundFlow": "Required by news gate rule R7.roundup-needs-fund-flow until the owner replaces that rule.",
+      "prepare": "node scripts/daily/run.ts weekly prepare --week <ISO week>; then weekly check <Sunday>-weekly.",
+      "status": "Preparation and both gates are built (2026-11-29). The weekly voice, render, approval packet and approve steps are not built: no weekly broadcast is published before they exist.",
+      "replaces": "cadence.weeklyLongForm (owner decisions of 2026-11-28: one weekly broadcast of 5 to 8 minutes with several stories)."
     },
     "evergreenExplainers": {
       "what": "Every news video links the explainer for its topic once that explainer is published.",
@@ -208,10 +293,11 @@
     }
   },
   "cta": {
-    "default": "Subscribe for tomorrow's Threat Brief.",
-    "spoken": "Subscribe for tomorrow's Threat Brief.",
+    "default": "Subscribe for the next broadcast.",
+    "spoken": "Subscribe for the next broadcast.",
     "explainerLine": "Explainer: {title} {url}",
-    "noExplainer": "No explainer is linked until the topic's evergreen explainer is published (url is null below)."
+    "noExplainer": "No explainer is linked until the topic's evergreen explainer is published (url is null below).",
+    "note": "Placeholder wording since 2026-11-28 (Shorts are no longer daily); the owner chooses the sign-off."
   },
   "evergreen": {
     "drainers": {
@@ -266,6 +352,31 @@
     },
     "ai-scams": {
       "title": "Deepfakes, cloned voices and AI phishing: check before you pay or click",
+      "url": null,
+      "status": "planned"
+    },
+    "opsec-wallets": {
+      "title": "Recovery phrases and wallets: the basics that never change",
+      "url": null,
+      "status": "planned"
+    },
+    "opsec-devices": {
+      "title": "Your devices: updates, extensions and where to install from",
+      "url": null,
+      "status": "planned"
+    },
+    "opsec-accounts": {
+      "title": "Accounts and logins: keys, passkeys and passwords",
+      "url": null,
+      "status": "planned"
+    },
+    "opsec-sim-swaps": {
+      "title": "SIM swaps: what your carrier can lock",
+      "url": null,
+      "status": "planned"
+    },
+    "opsec-privacy": {
+      "title": "Privacy for people who hold crypto",
       "url": null,
       "status": "planned"
     }
@@ -334,7 +445,9 @@
       "Unconfirmed incidents are labelled \"developing\".",
       "No suspect or individual names, except officials named in law-enforcement or regulator releases.",
       "No exploit how-tos: mechanisms at concept level, with no code, function names or step lists.",
-      "No price or investment talk."
+      "No price or investment talk.",
+      "A proposal is not a law, a charge is not a ruling, an announcement is not a launch: every crypto-news story carries its stage.",
+      "Money in a crypto-news story has a role (fine, settlement, raise ...); it is never a loss and never added up."
     ],
     "references": [
       "projects/video-studio/CLAUDE.md#channel-2-crypto--ai-security-news-working-slug-zoora-security-display-name-tbd--owner-rules-2026-11-24-binding",
@@ -343,6 +456,52 @@
       "projects/video-studio/scripts/radar/README.md",
       "projects/video-studio/scripts/news/README.md",
       "projects/video-studio/docs/DAILY_BRIEF.md"
+    ],
+    "owner2026-11-28": [
+      "The news channel is the focus: a crypto and OPSEC news channel.",
+      "Coverage: all crypto news (regulation and policy, enforcement and court actions, launches and protocol upgrades, company and industry events) plus the crypto-security and AI-security lanes, plus OPSEC.",
+      "Format: one weekly broadcast of 5 to 8 minutes with several stories, and a 45 to 60 second Short only on days when a story is worth it.",
+      "No price, market or investment talk in any lane; no names of private individuals or suspects; no exploit how-tos; no income claims.",
+      "Never weaken a gate, a redaction rule or a test to make something pass: new coverage gets new rules on top."
     ]
-  }
+  },
+  "opsecTips": [
+    {
+      "id": "opsec-wallets",
+      "topic": "wallets",
+      "fix": "Write your recovery phrase by hand on paper or metal, test the backup, and keep copies in two safe places.",
+      "detail": "Type it into one place only: the wallet itself, during a recovery you started."
+    },
+    {
+      "id": "opsec-devices",
+      "topic": "devices",
+      "fix": "Keep your phone, computer and browser updated, and remove apps and extensions you no longer use.",
+      "detail": "Install wallets and extensions only from the maker's own site."
+    },
+    {
+      "id": "opsec-accounts",
+      "topic": "accounts",
+      "fix": "Use a security key or passkey on your email and exchanges.",
+      "detail": "Use unique passwords from a password manager."
+    },
+    {
+      "id": "opsec-links",
+      "topic": "phishing",
+      "fix": "Arrive through bookmarks, never search ads or links in messages.",
+      "detail": "Send from your address book, never your history, and check the whole address."
+    },
+    {
+      "id": "opsec-sim-swaps",
+      "topic": "sim-swaps",
+      "fix": "Ask your carrier for SIM-change and port-out protection.",
+      "detail": "Text-message codes are the weakest option."
+    },
+    {
+      "id": "opsec-privacy",
+      "topic": "privacy",
+      "fix": "Use an email address that you use only for financial accounts.",
+      "detail": "Use unique passwords from a password manager."
+    }
+  ],
+  "opsecTipsNote": "Wording taken from The Crypto Security Checklist, free edition (content/products/crypto-security-checklist/free.md), which is sourced. No new advice here. The weekly broadcast's One Fix uses one when no picked incident has an evergreen topic."
 }

@@ -8,6 +8,7 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {laneCases} from './lane-fixtures.ts';
 
 type J = Record<string, any>; // fixture JSON is edited freely here
 type Scene = {id: string; narration: string; onScreen?: Record<string, unknown>; [k: string]: unknown};
@@ -419,6 +420,16 @@ const MUTATIONS: Mut[] = [
 			Object.assign(brief, radar);
 		},
 	},
+	// added 2026-11-29 (the crypto-news lane review): a surname next to a legal verb in a source title, in any lane
+	{
+		slug: 'bad-r4-source-legal-name',
+		about: 'R4: a source title in storyboard.sources puts an unknown capitalised word next to a legal verb (a possible surname).',
+		expect: ['R4'],
+		codes: ['R4.source-legal-name'],
+		mutate: (sb) => {
+			sb.sources.find((s: J) => s.id === 'src-wire').title = 'Zorblat Charged Over FixtureSwap Drain (Example Wire)';
+		},
+	},
 ];
 
 const R8_CORRECTION = {
@@ -448,6 +459,12 @@ export const buildFixtures = (): Map<string, string> => {
 		out.set(`zoora-security/${m.slug}/storyboard.json`, json(sb));
 		out.set(`zoora-security/${m.slug}/brief.json`, json(brief));
 		cases.push({slug: m.slug, about: m.about, expect: m.expect, codes: m.codes, ...(m.officials ? {officials: m.officials, expectWithoutOfficials: m.expectWithoutOfficials} : {})});
+	}
+	// the crypto-news lane and the weekly round-up (lane-fixtures.ts): their own passing bases and one bad variant per code
+	for (const c of laneCases()) {
+		out.set(`zoora-security/${c.slug}/storyboard.json`, json(c.storyboard));
+		out.set(`zoora-security/${c.slug}/brief.json`, json(c.brief));
+		cases.push({slug: c.slug, about: c.about, expect: c.expect, codes: c.codes});
 	}
 	const corrections = read(join(ROOT, 'corrections.json'));
 	const others = (corrections.corrections as J[]).filter((c) => c.id !== R8_CORRECTION.id);

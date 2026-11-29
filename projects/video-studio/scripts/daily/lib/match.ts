@@ -6,7 +6,7 @@
  * Near-miss spellings never match on their own: "Prism" is not "Prisma Finance" and "Sonne" is not "Sonnet".
  * A port of the radar's norm_name / core_name / aliases_for / names_match (Python), kept in step with it.
  */
-import {AI_TYPES} from './types.ts';
+import {AI_TYPES, GENERAL_CATEGORIES} from './types.ts';
 import {daysBetween, isDate} from './util.ts';
 
 /** Generic trailing words of a protocol name (radar textutil._GENERIC_SUFFIX). */
@@ -75,18 +75,21 @@ export const namesMatch = (a: Set<string>, b: Set<string>): boolean => {
 	return false;
 };
 
-export type IncidentRef = {id?: string | null; protocol?: string | null; date?: string | null; lane?: string | null; type?: string | null};
+export type IncidentRef = {id?: string | null; protocol?: string | null; date?: string | null; lane?: string | null; type?: string | null; docRef?: string | null; sourceKeys?: readonly string[] | null};
 
 /** A crypto-only and an AI-only incident are never one incident; "both" may be either; no lane (older files) is crypto. */
 export const lanesCompatible = (a?: string | null, b?: string | null): boolean => {
+	// the crypto-news lane ("general") is compatible only with itself: a hack episode never covers a regulation story
+	// about the same company, and the reverse
+	if (a === 'general' || b === 'general') return a === b;
 	const x = a === 'ai' || a === 'both' ? a : 'crypto';
 	const y = b === 'ai' || b === 'both' ? b : 'crypto';
 	return !((x === 'crypto' && y === 'ai') || (x === 'ai' && y === 'crypto'));
 };
 
 /** 'ai' for an AI type, 'crypto' for a specific crypto mechanism, null for one that fits either (exploit, other, none). */
-const typeFamily = (type?: string | null): 'ai' | 'crypto' | null =>
-	!type || type === 'exploit' || type === 'other' ? null : (AI_TYPES as readonly string[]).includes(type) ? 'ai' : 'crypto';
+const typeFamily = (type?: string | null): 'ai' | 'crypto' | 'general' | null =>
+	!type || type === 'exploit' || type === 'other' ? null : (GENERAL_CATEGORIES as readonly string[]).includes(type) ? 'general' : (AI_TYPES as readonly string[]).includes(type) ? 'ai' : 'crypto';
 
 /** "DeepSeek" the token rug pull is not "DeepSeek" the chatbot's data exposure, whatever the lanes say. */
 export const familiesCompatible = (a?: string | null, b?: string | null): boolean => {
@@ -103,6 +106,14 @@ export const familiesCompatible = (a?: string | null, b?: string | null): boolea
  */
 export const sameIncident = (a: IncidentRef, b: IncidentRef, o: {days?: number; unknownDate?: 'match' | 'no-match'} = {}): boolean => {
 	if (a.id && b.id && a.id === b.id) return true;
+	// crypto-news stories are named by their actors ("SEC", "South Korea"), which appear in many different stories a
+	// week: never the name-and-date rule. The same story has the same document, or shares an article.
+	if (a.lane === 'general' || b.lane === 'general') {
+		if (a.lane !== b.lane) return false;
+		if (a.docRef && b.docRef && a.docRef === b.docRef) return true;
+		const keys = new Set(a.sourceKeys ?? []);
+		return (b.sourceKeys ?? []).some((k) => keys.has(k));
+	}
 	// a crypto story and an AI story that share a name ("Cyber Bridge" and the "National Cyber Security Centre",
 	// "Gemini" the exchange and "Google Gemini") are two incidents
 	if (!lanesCompatible(a.lane, b.lane) || !familiesCompatible(a.type, b.type)) return false;

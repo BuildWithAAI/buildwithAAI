@@ -15,8 +15,15 @@
 
 export type Tier = 'A' | 'B' | 'C';
 
-/** The radar's lanes: crypto security, AI security, or both. Older radar files have none (crypto). */
-export type Lane = 'crypto' | 'ai' | 'both';
+/**
+ * The radar's lanes: crypto security, AI security, both, or "general" (the crypto-news lane, owner 2026-11-28: regulation,
+ * enforcement and court actions, launches, company events). Older radar files have none (crypto).
+ */
+export type Lane = 'crypto' | 'ai' | 'both' | 'general';
+
+/** The categories of the crypto-news lane (scripts/radar/radarlib/general.py). */
+export const GENERAL_CATEGORIES = ['regulation', 'enforcement', 'launch', 'company'] as const;
+export const isGeneralStory = (x: {lane?: string | null}): boolean => x.lane === 'general';
 
 /** The radar's AI-security incident types (scripts/radar/radarlib/classify.py AI_TYPES). */
 export const AI_TYPES = ['prompt-injection', 'ai-agent-exploit', 'malicious-ai-tool', 'model-supply-chain', 'ai-data-exposure', 'ai-assisted-attack', 'deepfake-fraud', 'ai-phishing', 'ai-washing'] as const;
@@ -58,7 +65,54 @@ export type RadarSource = {
 	urlRef?: string;
 	/** A single researcher's blog: one outlet's vote, never a confirmation on its own. */
 	confirmsAlone?: boolean;
+	// ---- the crypto-news lane (radar general block) ----
+	/** Does this source vote for the story's status (tier A/B, not a rumour, not hedged)? */
+	votes?: boolean;
+	/** "<Publisher> article, <date>": how the source is listed in storyboard.sources and the description. */
+	citeAs?: string;
+	/** The outlet's wording was withheld (a possible personal name): title is generated, excerpt empty. */
+	textWithheld?: string;
+	category?: string;
+	stage?: string;
+	outcome?: string;
+	rumour?: boolean;
+	credits?: unknown;
+	onRecord?: boolean;
+	priceWording?: boolean;
+	promoWording?: boolean;
+	/** A primary host's kind once the owner approves one (regulator, court, law-enforcement, project). */
+	briefKind?: string;
 };
+
+/** A money figure of a crypto-news story: a fine, a raise, a settlement ... never a loss. */
+export type GeneralFigure = {amount: number; currency?: string; role: string; qualifier?: string | null; bound?: string | null; by: string; url?: string; urlRef?: string; quote: string; field?: string; tier?: string};
+
+/** What the radar's general block says about a story, beyond the incident fields (radar.ts storyAsIncident). */
+export type GeneralInfo = {
+	category: string;
+	categoryLabel: string;
+	stage: string;
+	stageLabel: string;
+	stageClass: 'provisional' | 'final';
+	stageNote: string | null;
+	outcome: string | null;
+	actors: string[];
+	figures: GeneralFigure[];
+	reach: {value: number; reason: string} | null;
+	headline: {text: string; publisher?: string; generated?: boolean} | null;
+	relatedIncidentIds: string[];
+	relatedIds: string[];
+	docRef: string | null;
+	timingStated: boolean;
+	followUp: boolean;
+	firstRadarDate: string | null;
+	stageHistory: Array<{stage: string; radarDate: string}>;
+};
+
+/** A held story (a person as the subject or target, tier C only, a rumour): category, stage, outlet and reason only. */
+export type GeneralHeld = {id: string; category: string; stage: string; reason: string; publishers: string[]; dateUtc: string};
+export type GeneralCorrection = {storyId: string; previousRadarDate: string; changes: string[]; correctionCandidate: boolean};
+export type GeneralBlock = {schema: string; stories: RadarIncident[]; held: GeneralHeld[]; corrections: GeneralCorrection[]; counts: Record<string, unknown>};
 
 export type RadarFact = {text: string; sourceId: string; url: string; quote: string; field: string};
 
@@ -105,6 +159,8 @@ export type RadarIncident = {
 	facts: RadarFact[];
 	score: {total: number; factors?: Record<string, {value: number; weight: number; points: number; reason: string}>};
 	shortReady: {ready: boolean; missing: string[]};
+	/** Set for a story of the crypto-news lane (lane "general"); such a story is never in top or alsoSeen. */
+	general?: GeneralInfo;
 };
 
 export type RadarFile = {
@@ -119,6 +175,8 @@ export type RadarFile = {
 	corrections?: RadarCorrection[];
 	sources?: Array<{id: string; name?: string; tier?: string; status?: string; httpStatus?: number | null; fetchedUtc?: string | null; items?: number; warnings?: string[]}>;
 	counts?: Record<string, number>;
+	/** The crypto-news lane's block; absent in files written before the lane existed ("the lane did not run that day"). */
+	general?: GeneralBlock;
 };
 
 /** The radar's correction candidate: what changed for an incident since an earlier radar run. */
@@ -152,6 +210,11 @@ export type BriefSource = {
 	unverified?: boolean;
 	/** Another outlet's report listed by an incident database: discovery only (read the original, never the listing). */
 	listedReport?: boolean;
+	/** The radar's lane of the item, its withheld form for storyboard.sources, and (weekly briefs) its incident. */
+	lane?: string;
+	citeAs?: string;
+	incidentId?: string;
+	votes?: boolean;
 };
 
 export type FactKind = 'radar-fact' | 'excerpt' | 'tracker-row';
@@ -167,7 +230,30 @@ export type BriefFact = {
 };
 
 /** nameKnown false: an AI or both-lane name the radar read from a headline's shape (subjectKnown false); the news gate never allowlists it. */
-export type BriefIncident = {id: string; name: string; status: 'confirmed' | 'developing'; date: string; role: 'primary' | 'comparison'; nameKnown?: boolean};
+export type BriefIncident = {
+	id: string;
+	name: string;
+	status: 'confirmed' | 'developing';
+	date: string;
+	role: 'primary' | 'comparison';
+	nameKnown?: boolean;
+	aliases?: string[];
+	/** The crypto-news lane (read by the news gate's lane rules): category, stage, outcome, the acting side's names. */
+	lane?: string;
+	category?: string;
+	stage?: string;
+	stageLabel?: string;
+	stageClass?: string;
+	outcome?: string;
+	actors?: string[];
+	ownClaim?: boolean;
+	relatedIds?: string[];
+	/** Weekly briefs: the rundown slot ("lead", "story-2", "scam"). */
+	slot?: string;
+};
+
+/** A figure of a crypto-news story as the brief carries it (the news gate checks role, qualifier and bound). */
+export type BriefFigure = {incidentId: string; sourceId: string; publisher: string; role: string; amount: number; currency: string; qualifier?: string; bound?: string; quote: string; tier: string};
 
 export type OpportunityKind = 'comparison' | 'pattern' | 'fund-flow' | 'stat';
 
@@ -215,6 +301,8 @@ export type CandidateSummary = {
 	strongAnalysis: string[];
 	chains: string[];
 	lane?: Lane;
+	category?: string;
+	stage?: string;
 };
 
 export type Selection = {
@@ -259,8 +347,12 @@ export type DailyBrief = {
 		shortReady: {ready: boolean; missing: string[]};
 		postMortemUrl: string | null;
 		notes: string[];
-		/** crypto, ai or both (the radar's lane). */
+		/** crypto, ai, both or general (the radar's lane). */
 		lane?: Lane;
+		/** The crypto-news lane: category, stage, outcome, actors, and what a later run matches this story by. */
+		general?: {category: string; categoryLabel: string; stage: string; stageLabel: string; stageClass: string; stageNote: string | null; outcome: string | null; actors: string[]; reach: string | null; timingStated: boolean; relatedIncidentIds: string[]; relatedIds: string[]};
+		docRef?: string | null;
+		sourceKeys?: string[];
 	};
 	evergreenTopic: string | null;
 	evergreen: {topic: string; title: string; url: string | null; status: string} | null;
@@ -268,6 +360,8 @@ export type DailyBrief = {
 	sources: BriefSource[];
 	facts: BriefFact[];
 	reportedLosses: Array<{sourceId: string; publisher: string; amountUsd: number; quote: string; tier: string}>;
+	/** Money of a crypto-news story, each with its role; never a loss, never added up. */
+	figures?: BriefFigure[];
 	entities: Array<{name: string; kind: 'org' | 'protocol' | 'place' | 'other'}>;
 	analysisOpportunities: Opportunity[];
 	mustNotSay: MustNotSay[];

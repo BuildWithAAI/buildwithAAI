@@ -62,3 +62,9 @@ export const dayPaths = (root: string, date: string) => {
 	const dir = join(root, 'out', 'daily', date);
 	return {dir, prepareJson: join(dir, 'prepare.json'), prepareMd: join(dir, 'prepare.md')};
 };
+
+/** The weekly broadcast: out/daily/<ISO week>/ for the rundown report, and the sweep's own radar folder. */
+export const weekPaths = (root: string, week: string) => {
+	const dir = join(root, 'out', 'daily', week);
+	return {dir, rundownMd: join(dir, 'rundown.md'), rundownJson: join(dir, 'rundown.json'), sweepDir: join(root, 'content', CHANNEL, 'radar', 'weekly'), sweepOfflineDir: join(root, '.cache', 'radar', 'offline-out', 'weekly')};
+};

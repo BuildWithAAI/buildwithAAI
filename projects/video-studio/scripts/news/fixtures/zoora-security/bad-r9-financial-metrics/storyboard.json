@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "channel": "zoora-security",
+  "slug": "bad-r9-financial-metrics",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "FixtureChain plans version five for next quarter",
+  "fiction": false,
+  "news": {
+    "format": "daily-short",
+    "incidentIds": [
+      "g-2026-11-24-fixturechain-launch"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "segment": "coldOpen",
+      "narration": "FixtureChain says it plans to release version five of its network next quarter, Example Wire reports [src:wire].",
+      "onScreen": {
+        "kicker": "Zoodger News",
+        "title": "An upgrade is planned"
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "FixtureChain says version five will be the fastest version yet, according to Example Wire [src:wire].",
+      "onScreen": {
+        "title": "FixtureChain plans version five"
+      }
+    },
+    {
+      "id": "s03",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Our check: our radar read two outlets on this story, and none credits another.",
+      "onScreen": {
+        "title": "Our check",
+        "bullets": [
+          "2 outlets, no shared credit"
+        ]
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s04",
+      "type": "cta",
+      "narration": "Backers expect a higher valuation. Subscribe for the next broadcast.",
+      "onScreen": {
+        "button": "Subscribe"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "wire",
+      "title": "Example Wire article, 2026-11-24",
+      "url": "https://news.example.com/2026/11/24/wire",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-24",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "ledger",
+      "title": "Example Ledger article, 2026-11-25",
+      "url": "https://ledger.example.org/2026/11/25/ledger",
+      "publisher": "Example Ledger",
+      "publishedAt": "2026-11-25",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    }
+  ],
+  "analysis": [
+    {
+      "id": "a1",
+      "opportunity": "outlet-count",
+      "kind": "stat",
+      "basis": "own-data",
+      "detail": "Our radar read 2 outlets on this story, and none credits another in the text it stored.",
+      "sourceIds": [
+        "wire",
+        "ledger"
+      ],
+      "sceneIds": [
+        "s03"
+      ],
+      "method": "Counted the outlets among the sources of this story in brief.json: 2."
+    }
+  ],
+  "shorts": [
+    {
+      "id": "short1",
+      "sceneIds": [
+        "s01",
+        "s02",
+        "s03",
+        "s04"
+      ],
+      "title": "FixtureChain plans version five for next quarter"
+    }
+  ],
+  "thumbnails": [
+    {
+      "id": "t1",
+      "text": "FixtureChain plans upgrade",
+      "expression": "neutral",
+      "badger": true
+    }
+  ]
+}

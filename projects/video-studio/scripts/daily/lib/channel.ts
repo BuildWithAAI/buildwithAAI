@@ -34,6 +34,8 @@ export type ChannelConfig = {
 	badgerShowBeats: string[];
 	badgerSoundsSupplied: boolean;
 	segments: Array<{id: string; name: string; sceneType: string; showSegment: string | null; seconds: [number, number]; required: boolean; what: string}>;
+	/** Standing OPSEC tips for the weekly broadcast's One Fix (wording from The Crypto Security Checklist). */
+	opsecTips: Array<{id: string; topic: string; fix: string; detail: string}>;
 };
 
 export class ChannelError extends Error {}
@@ -128,6 +130,7 @@ export const parseChannel = (raw: unknown): ChannelConfig => {
 		badgerShowBeats: strList(badger.showBeats),
 		badgerSoundsSupplied: str(sounds.status) === 'supplied',
 		segments,
+		opsecTips: (Array.isArray(raw.opsecTips) ? raw.opsecTips : []).filter(isRecord).filter((t) => str(t.id) && str(t.fix)).map((t) => ({id: str(t.id)!, topic: str(t.topic) ?? str(t.id)!, fix: str(t.fix)!, detail: str(t.detail) ?? ''})),
 	};
 };
 

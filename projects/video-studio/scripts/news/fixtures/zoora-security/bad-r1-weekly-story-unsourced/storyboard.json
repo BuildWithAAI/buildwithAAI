@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "channel": "zoora-security",
+  "slug": "bad-r1-weekly-story-unsourced",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "Weekly round-up: a drained exchange, a settled case, a proposed rule",
+  "fiction": false,
+  "news": {
+    "format": "weekly-roundup",
+    "incidentIds": [
+      "2026-11-23-fixtureswap",
+      "g-2026-11-25-fixturelend-enforcement",
+      "g-2026-11-26-northland-regulation"
+    ],
+    "stories": [
+      {
+        "incidentId": "2026-11-23-fixtureswap",
+        "slot": "lead",
+        "sceneIds": [
+          "s03",
+          "s04",
+          "s05"
+        ]
+      },
+      {
+        "incidentId": "g-2026-11-25-fixturelend-enforcement",
+        "slot": "story-2",
+        "sceneIds": [
+          "s06",
+          "s07"
+        ]
+      },
+      {
+        "incidentId": "g-2026-11-26-northland-regulation",
+        "slot": "story-3",
+        "sceneIds": [
+          "s08",
+          "s09"
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "segment": "coldOpen",
+      "narration": "FixtureSwap says attackers drained {$4.2M|four point two million dollars} from its pools, Example Wire reports [src:s1-wire].",
+      "onScreen": {
+        "kicker": "Zoodger News",
+        "title": "The week in crypto news"
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Three stories in this broadcast: a drained exchange, a settled case and a proposed licence rule.",
+      "onScreen": {
+        "title": "In this broadcast",
+        "bullets": [
+          "An exchange incident",
+          "A case settled",
+          "A licence bill proposed"
+        ]
+      }
+    },
+    {
+      "id": "s03",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "FixtureSwap says attackers drained {$4.2M|four point two million dollars} from its liquidity pools, Example Wire reports [src:s1-wire].",
+      "onScreen": {
+        "title": "FixtureSwap reports a drain"
+      }
+    },
+    {
+      "id": "s04",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Example Security Lab says about {1,400 ETH|fourteen hundred E T H} left the pools for a newly funded address [src:s1-lab].",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": [
+          "About 1,400 ETH out (Example Security Lab)"
+        ]
+      }
+    },
+    {
+      "id": "s05",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Our check: our trace from the published address shows three transfers out of the pools to one address.",
+      "onScreen": {
+        "title": "Our check",
+        "bullets": [
+          "Our trace: 3 transfers, 1 address"
+        ]
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s06",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "FixtureLend agreed to pay a {$12 million|twelve million dollar} fine to settle the case, according to Example Ledger [src:s2-ledger].",
+      "onScreen": {
+        "title": "FixtureLend to pay fine to settle case"
+      }
+    },
+    {
+      "id": "s07",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "The Example Markets Authority had alleged that FixtureLend misled customers about its reserves, Example Wire reports [src:s2-wire].",
+      "onScreen": {
+        "title": "What happened",
+        "bullets": [
+          "The regulator alleged misleading statements",
+          "Settled with a fine, no admission"
+        ]
+      }
+    },
+    {
+      "id": "s08",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "Northland's finance ministry proposed a licensing bill for crypto exchanges, Example Dispatch reports [src:s3-dispatch].",
+      "onScreen": {
+        "title": "Northland proposes exchange licences"
+      }
+    },
+    {
+      "id": "s09",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "The draft would require every exchange in Northland to hold a licence, according to Example Ledger [src:s3-ledger].",
+      "onScreen": {
+        "title": "What it changes",
+        "bullets": [
+          "A draft, not a law"
+        ]
+      }
+    },
+    {
+      "id": "s10",
+      "type": "talk",
+      "segment": "zooOneFix",
+      "narration": "Zoo's One Fix: keep upgrade keys in a hardware-backed multisig with a time delay.",
+      "onScreen": {
+        "fix": "Upgrade keys in a multisig",
+        "detail": "Add a time delay"
+      }
+    },
+    {
+      "id": "s11",
+      "type": "talk",
+      "segment": "sources",
+      "narration": "",
+      "minDurationSec": 6,
+      "onScreen": {
+        "title": "Sources"
+      }
+    },
+    {
+      "id": "s12",
+      "type": "cta",
+      "segment": "desk",
+      "narration": "Subscribe for the next broadcast.",
+      "minDurationSec": 8,
+      "onScreen": {
+        "button": "Subscribe"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "s1-wire",
+      "title": "FixtureSwap says attackers drained $4.2 million from its pools (Example Wire)",
+      "url": "https://news.example.com/2026/11/23/s1-wire",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-23",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s1-lab",
+      "title": "Alert: FixtureSwap outflows (Example Security Lab)",
+      "url": "https://lab.example.org/2026/11/23/s1-lab",
+      "publisher": "Example Security Lab",
+      "publishedAt": "2026-11-23",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s1-rpc",
+      "title": "Transfer rows for the published address (Example RPC)",
+      "url": "https://rpc.example.net/trace/fixtureswap",
+      "publisher": "Example RPC",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s2-wire",
+      "title": "Example Wire article, 2026-11-25",
+      "url": "https://news.example.com/2026/11/25/s2-wire",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-25",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s2-ledger",
+      "title": "Example Ledger article, 2026-11-27",
+      "url": "https://ledger.example.org/2026/11/27/s2-ledger",
+      "publisher": "Example Ledger",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s3-dispatch",
+      "title": "Example Dispatch article, 2026-11-26",
+      "url": "https://dispatch.example.net/2026/11/26/s3-dispatch",
+      "publisher": "Example Dispatch",
+      "publishedAt": "2026-11-26",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "s3-ledger",
+      "title": "Example Ledger article, 2026-11-27",
+      "url": "https://ledger.example.org/2026/11/27/s3-ledger",
+      "publisher": "Example Ledger",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    }
+  ],
+  "analysis": [
+    {
+      "id": "a1",
+      "opportunity": "s1-fund-flow",
+      "kind": "fund-flow",
+      "basis": "own-data",
+      "detail": "Our trace from the address Example Security Lab published shows 3 transfers out of the FixtureSwap pools to 1 address.",
+      "sourceIds": [
+        "s1-rpc"
+      ],
+      "sceneIds": [
+        "s05"
+      ],
+      "method": "Read the 3 stored transfer rows of brief.json (source s1-rpc, facts s1-t1..s1-t3) and counted them: 3 transfers, 1 receiving address."
+    }
+  ],
+  "thumbnails": [
+    {
+      "id": "t1",
+      "text": "Drain, fine, draft bill",
+      "expression": "neutral",
+      "badger": true
+    }
+  ]
+}

@@ -20,6 +20,7 @@
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sameIncident} from './match.ts';
+import {incidentName, sourceKeysOf} from './radar.ts';
 import type {DailyBrief, RadarFile, RadarIncident, RadarSource} from './types.ts';
 import {addDays, isRecord, parseDateSlug, readJson, sha256} from './util.ts';
 
@@ -100,9 +101,9 @@ const pickSource = (r: RadarIncident, pref: (s: RadarSource) => boolean): RadarS
 export const radarMatch = (bi: DailyBrief['incident'], radarIncidents: readonly RadarIncident[]): RadarIncident | null => {
 	const exact = radarIncidents.find((x) => x.id === bi.id);
 	if (exact) return exact;
-	const ref = {id: bi.id, protocol: bi.protocol, date: bi.dateUtc || null, lane: bi.lane ?? null, type: bi.type ?? null};
+	const ref = {id: bi.id, protocol: bi.protocol, date: bi.dateUtc || null, lane: bi.lane ?? null, type: bi.type ?? null, docRef: bi.docRef ?? null, sourceKeys: bi.sourceKeys ?? null};
 	const dateOf = (x: RadarIncident) => x.dateUtc || x.firstSeenUtc || null;
-	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: x.protocol, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null}, {unknownDate: 'no-match'}));
+	const found = radarIncidents.filter((x) => sameIncident(ref, {id: x.id, protocol: x.protocol, date: dateOf(x), lane: x.lane ?? null, type: x.type ?? null, docRef: x.general?.docRef ?? null, sourceKeys: x.general ? sourceKeysOf(x) : null}, {unknownDate: 'no-match'}));
 	if (found.length <= 1) return found[0] ?? null;
 	const gap = (x: RadarIncident) => Math.abs(Date.parse(`${dateOf(x)}T00:00:00Z`) - Date.parse(`${bi.dateUtc}T00:00:00Z`));
 	const sorted = [...found].sort((x, y) => gap(x) - gap(y));
@@ -112,7 +113,8 @@ export const radarMatch = (bi: DailyBrief['incident'], radarIncidents: readonly 
 export const correctionCandidates = (o: {contentRoot: string; correctionsPath: string; radar: RadarFile; date: string; exceptSlug?: string; days?: number}): CorrectionCandidate[] => {
 	const days = o.days ?? CORRECTION_DAYS;
 	const recorded = readCorrections(o.correctionsPath);
-	const radarIncidents = [...o.radar.top, ...o.radar.alsoSeen];
+	// every lane: a crypto-news episode is compared with the radar's crypto-news stories (never with a hack, match.ts)
+	const radarIncidents = [...o.radar.top, ...o.radar.alsoSeen, ...(o.radar.general?.stories ?? [])];
 	const out: CorrectionCandidate[] = [];
 	for (const ep of approvedEpisodes(o.contentRoot, addDays(o.date, -days), o.date, o.exceptSlug)) {
 		const bi = ep.brief.incident;
@@ -130,7 +132,7 @@ export const correctionCandidates = (o: {contentRoot: string; correctionsPath: s
 			const rec = recorded.get(key);
 			out.push({key, slug: ep.slug, incidentId: bi.id, severity, change, radarDate: o.radar.runDate, sourceId: known?.id ?? src.id, sourceUrl: src.url, publisher, draft, command, recorded: !!rec, pinned: rec?.status === 'pinned'});
 		};
-		const name = r.protocol;
+		const name = r.general ? incidentName(r) : r.protocol;
 		// status
 		if (bi.status === 'confirmed' && r.status === 'developing') {
 			const src = pickSource(r, (s) => !!s.hedge);
@@ -139,8 +141,19 @@ export const correctionCandidates = (o: {contentRoot: string; correctionsPath: s
 			const src = pickSource(r, (s) => !s.hedge && !s.tracker && (s.tier === 'A' || s.tier === 'B'));
 			add('update', 'status:developing->confirmed', `${ep.slug} called ${name} developing; the radar of ${o.radar.runDate} lists it as confirmed (${r.statusReason ?? 'no reason given'}).`, src, `Update: ${src?.publisher ?? 'a source'} now reports the ${name} incident without a hedge, so it is no longer a developing story.`);
 		}
+		// the crypto-news lane: the stage and the outcome the episode told (a law that was only proposed, a case that was
+		// dismissed after we aired the allegation)
+		if (r.general && bi.general) {
+			const [was, now] = [bi.general, r.general];
+			const flagged = (o.radar.general?.corrections ?? []).find((c) => c.storyId === r.id && c.correctionCandidate);
+			const src = pickSource(r, (s) => s.votes === true);
+			const back = was.stageClass === 'final' && (now.stageClass === 'provisional' || now.stage === 'withdrawn' || now.stage === 'postponed');
+			const cleared = now.outcome === 'for' && was.outcome !== 'for';
+			if (was.stage !== now.stage || cleared || flagged)
+				add(back || cleared || flagged ? 'correction' : 'update', `stage:${now.stage}:${now.outcome ?? ''}`, `${ep.slug} told ${name} at the stage "${was.stageLabel}"; the radar of ${o.radar.runDate} puts it at "${now.stageLabel}"${flagged ? ` (${flagged.changes.join('; ')})` : ''}.`, src, cleared ? `Update: according to ${src?.publisher ?? 'the sources'}, the case about ${name} ended in the party's favour (${now.stageLabel}).` : `Update: according to ${src?.publisher ?? 'the sources'}, the ${name} story is now at the stage "${now.stageLabel}".`);
+		}
 		// type (the mechanism the episode described)
-		if (bi.type && r.type && bi.type !== r.type && r.type !== 'other') {
+		if (!r.general && bi.type && r.type && bi.type !== r.type && r.type !== 'other') {
 			const src = pickSource(r, (s) => s.id === r.mechanismNote?.sourceId && s.url === r.mechanismNote?.url);
 			add(bi.type === 'other' ? 'update' : 'correction', `type:${r.type}`, `${ep.slug} typed ${name} as ${typeWords(bi.type)}; the radar now types it as ${typeWords(r.type)}.`, src, `Update: according to ${src?.publisher ?? 'the sources'}, the ${name} incident was ${typeWords(r.type)}.`);
 		}

@@ -139,3 +139,7 @@ storyboard, is mock outside `_dev`, or is not voiced with im_nicola.
   use a `beat` scene after the line.
 - Landscape `none` shots (Scam of the Week, Sources) show no characters by design; vertical HowItWorked is full-frame.
 - The diagram footnote says "Simplified concept"; the meter notes "each step = x10" (log scale).
+
+## Weekly broadcast and crypto-news stories (2026-11-29)
+
+The weekly broadcast is a `ShowEpisode` storyboard with the existing segments and no `shorts` key (`news.format: weekly-roundup`, `news.stories` for the claim gate; the validator ignores both). A crypto-news story uses a `headline` scene without `loss` or `rekt` (no Rekt Meter, no tag) and `desk` scenes; there is no diagram icon for regulators, courts or companies yet. `news.developing` still draws one badge on every frame: a developing story in a broadcast keeps "developing" in the title and every thumbnail. One test pins this (`tests/validate.test.ts`, the weekly broadcast). No set or layout code changed.

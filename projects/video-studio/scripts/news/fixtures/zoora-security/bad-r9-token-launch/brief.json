@@ -1,0 +1,131 @@
+{
+  "slug": "bad-r9-token-launch",
+  "generatedAt": "2026-11-28T10:00:00Z",
+  "status": "confirmed",
+  "incident": {
+    "id": "g-2026-11-24-fixturechain-launch",
+    "lane": "general"
+  },
+  "incidents": [
+    {
+      "id": "g-2026-11-24-fixturechain-launch",
+      "name": "FixtureChain",
+      "status": "confirmed",
+      "date": "2026-11-24",
+      "lane": "general",
+      "category": "launch",
+      "stage": "announced",
+      "stageLabel": "announced (not live)",
+      "stageClass": "provisional",
+      "ownClaim": true,
+      "actors": [
+        "FixtureChain"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "wire",
+      "url": "https://news.example.com/2026/11/24/wire",
+      "title": "FixtureChain plans version five for next quarter",
+      "publisher": "Example Wire",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-24T09:00:00Z",
+      "excerpt": "FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet.",
+      "lane": "general",
+      "citeAs": "Example Wire article, 2026-11-24"
+    },
+    {
+      "id": "ledger",
+      "url": "https://ledger.example.org/2026/11/25/ledger",
+      "title": "FixtureChain announces version five upgrade",
+      "publisher": "Example Ledger",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-25T09:00:00Z",
+      "excerpt": "FixtureChain announced an upgrade it calls version five; the company says testing is under way.",
+      "lane": "general",
+      "citeAs": "Example Ledger article, 2026-11-25"
+    }
+  ],
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Example Wire reports: \"FixtureChain plans version five for next quarter\"",
+      "sourceIds": [
+        "wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "wire",
+          "text": "FixtureChain plans version five for next quarter"
+        }
+      ],
+      "incidentId": "g-2026-11-24-fixturechain-launch"
+    },
+    {
+      "id": "e1",
+      "text": "FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet.",
+      "sourceIds": [
+        "wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "wire",
+          "text": "FixtureChain said on Tuesday it plans to release version five of its network next quarter, which the team says will be the fastest version yet."
+        }
+      ],
+      "incidentId": "g-2026-11-24-fixturechain-launch"
+    },
+    {
+      "id": "f2",
+      "text": "Example Ledger reports: \"FixtureChain announces version five upgrade\"",
+      "sourceIds": [
+        "ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "ledger",
+          "text": "FixtureChain announces version five upgrade"
+        }
+      ],
+      "incidentId": "g-2026-11-24-fixturechain-launch"
+    },
+    {
+      "id": "e2",
+      "text": "FixtureChain announced an upgrade it calls version five; the company says testing is under way.",
+      "sourceIds": [
+        "ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "ledger",
+          "text": "FixtureChain announced an upgrade it calls version five; the company says testing is under way."
+        }
+      ],
+      "incidentId": "g-2026-11-24-fixturechain-launch"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Example Markets Authority",
+      "kind": "org"
+    }
+  ],
+  "analysisOpportunities": [
+    {
+      "id": "outlet-count",
+      "kind": "stat",
+      "basis": "own-data",
+      "strength": "supporting",
+      "template": true,
+      "available": true,
+      "numbers": {
+        "outlets": 2
+      },
+      "detail": null
+    }
+  ],
+  "mustNotSay": []
+}

@@ -34,6 +34,19 @@ export const HELP = `Daily orchestrator for channel 2 (zoora-security). Run from
 
   node scripts/daily/run.ts status <date-slug>
 
+  node scripts/daily/run.ts weekly prepare [--week 2026-W48] [--radar live|reuse|offline] [--lead <id>]
+                                           [--include <id,id>] [--exclude <id,id>] [--allow-thin] [--force]
+      The weekly broadcast (5 to 8 minutes, several stories). Reads the week's daily radar files and one 7-day sweep,
+      plans the rundown and writes content/zoora-security/<Sunday>-weekly/brief.json, WRITER.md and research.md, plus
+      out/daily/<week>/rundown.{md,json}. --week defaults to this week in America/Chicago.
+      Exit 0 brief ready, 3 no broadcast this week (too few stories, too little sourced material, or a thin week
+      without --allow-thin), 1 error.
+
+  node scripts/daily/run.ts weekly check <Sunday>-weekly
+      The pre-checks (length, labels, corrections, real analysis), the general claim gate and the news gate.
+      Exit 0 pass, 1 findings. It never voices or renders: the weekly voice, render, packet and approve steps are not
+      built yet, so no weekly broadcast can be approved or published.
+
 Common options: --root <video-studio dir> (default: this checkout), --json (print the result as JSON).`;
 
 const usage = (msg: string): number => {
@@ -67,6 +80,11 @@ export const main = async (argv: string[], deps: MainDeps = {}): Promise<number>
 				reply: {type: 'string'},
 				by: {type: 'string'},
 				'youtube-id': {type: 'string'},
+				week: {type: 'string'},
+				lead: {type: 'string'},
+				include: {type: 'string'},
+				exclude: {type: 'string'},
+				'allow-thin': {type: 'boolean'},
 				root: {type: 'string'},
 				json: {type: 'boolean'},
 				help: {type: 'boolean', short: 'h'},
@@ -93,6 +111,27 @@ export const main = async (argv: string[], deps: MainDeps = {}): Promise<number>
 		const {runPrepare} = await import('./prepare.ts');
 		const r = runPrepare({root, date: v.date, radar, pick: v.pick, format: v.format as 'daily-short' | 'what-we-know' | undefined, force: v.force, exec, now: deps.now, env, log});
 		if (v.json) out(JSON.stringify({exitCode: r.exitCode, date: r.date, dateSlug: r.dateSlug, decision: r.selection?.decision ?? null, reason: r.selection?.decisionReason ?? null, files: r.files, messages: r.messages}, null, 2));
+		return r.exitCode;
+	}
+
+	if (cmd === 'weekly') {
+		const [sub, target, ...more] = parsed.positionals;
+		if ((sub !== 'prepare' && sub !== 'check') || more.length) return usage('weekly takes "prepare" or "check <Sunday>-weekly"');
+		const list = (x?: string) => (x ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+		if (sub === 'prepare') {
+			if (target) return usage('weekly prepare takes no positional argument (use --week 2026-W48)');
+			if (v.week !== undefined && !/^\d{4}-?[Ww]\d{1,2}$/.test(v.week)) return usage('--week must be an ISO week such as 2026-W48');
+			const radar = v.radar ?? 'live';
+			if (radar !== 'live' && radar !== 'reuse' && radar !== 'offline') return usage('--radar must be live, reuse or offline');
+			const {runWeeklyPrepare} = await import('./weekly-run.ts');
+			const r = runWeeklyPrepare({root, week: v.week, radar, lead: v.lead, include: list(v.include), exclude: list(v.exclude), allowThin: v['allow-thin'], force: v.force, exec, now: deps.now, env, log});
+			if (v.json) out(JSON.stringify({exitCode: r.exitCode, week: r.week, slug: r.slug, files: r.files, messages: r.messages}, null, 2));
+			return r.exitCode;
+		}
+		if (!target || !parseDateSlug(target) || !/-weekly$/.test(target)) return usage('weekly check needs the broadcast\'s folder name, such as 2026-11-29-weekly');
+		const {runWeeklyCheck} = await import('./weekly-run.ts');
+		const r = await runWeeklyCheck({root, slug: target, exec, env, log});
+		if (v.json) out(JSON.stringify(r, null, 2));
 		return r.exitCode;
 	}
 

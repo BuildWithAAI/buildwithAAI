@@ -4,7 +4,7 @@
  * (excerpts as strings or {sourceId, text}; sources as an array or an id map; status words such as "unconfirmed").
  * Anything it cannot read is reported, and an unknown status counts as developing (fail closed).
  */
-import type {Brief, BriefEntity, BriefExcerpt, BriefFact, BriefIncident, BriefMustNotSay, BriefOpportunity, BriefSource, SourceKind} from './types.ts';
+import type {Brief, BriefEntity, BriefExcerpt, BriefFact, BriefFigure, BriefIncident, BriefMustNotSay, BriefOpportunity, BriefSource, SourceKind} from './types.ts';
 import {looksPersonal} from './names.ts';
 
 export type BriefProblem = {level: 'error' | 'warning'; msg: string};
@@ -128,7 +128,7 @@ const isRadarIncident = (o: Record<string, unknown>): boolean =>
  * both-lane subject the radar only read from a headline's shape (subjectKnown not true), or it reads as a person here.
  */
 const nameUnsafe = (x: Record<string, unknown>): boolean =>
-	x.personRisk === true || ((x.lane === 'ai' || x.lane === 'both') && x.subjectKnown !== true) || looksPersonal(str(x.protocol) ?? '');
+	x.personRisk === true || ((x.lane === 'ai' || x.lane === 'both' || x.lane === 'general') && x.subjectKnown !== true) || looksPersonal(str(x.protocol) ?? '');
 
 export const briefFromRadar = (raw: Record<string, unknown>, incidentId: string | undefined, problems: BriefProblem[]): Record<string, unknown> | null => {
 	let inc: Record<string, unknown> | undefined;
@@ -236,6 +236,9 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 			...(tier ? {tier} : {}),
 			...(str(r.hedge) ? {hedge: str(r.hedge)} : {}),
 			...(r.listedReport === true ? {listedReport: true} : {}),
+			...(str(r.incidentId) ? {incidentId: str(r.incidentId)} : {}),
+			...(str(r.lane) ? {lane: str(r.lane)} : {}),
+			...(str(r.citeAs) ? {citeAs: str(r.citeAs)} : {}),
 		});
 	});
 	const srcIds = new Set(sources.map((s) => s.id));
@@ -254,7 +257,13 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 		}
 		const st = statusOf(r, problems, `incident "${id}"`);
 		if (st === undefined) w(`incident "${id}" has no status; treated as developing until the radar marks it confirmed`);
-		incidents.push({id, name: name ?? id, aliases: strList(r.aliases), developing: st ?? true, date: str(r.date), ...(r.nameKnown === false ? {nameKnown: false} : {})});
+		const lane: Partial<BriefIncident> = {};
+		for (const k of ['lane', 'category', 'stage', 'stageLabel', 'stageClass', 'outcome'] as const) if (str(r[k])) lane[k] = str(r[k]);
+		if (strList(r.actors).length) lane.actors = strList(r.actors);
+		if (r.ownClaim === true) lane.ownClaim = true;
+		const related = [...strList(r.relatedIds), ...strList(r.relatedIncidentIds), ...strList(r.mergedIds)].filter((v, k, a) => a.indexOf(v) === k);
+		if (related.length) lane.relatedIds = related;
+		incidents.push({id, name: name ?? id, aliases: strList(r.aliases), developing: st ?? true, date: str(r.date), ...(r.nameKnown === false ? {nameKnown: false} : {}), ...lane});
 	}
 
 	// facts
@@ -319,11 +328,29 @@ export const normalizeBrief = (raw: unknown, opts: {incidentId?: string} = {}): 
 		const r = (x ?? {}) as Record<string, unknown>;
 		if (str(r.rule) && str(r.text)) mustNotSay.push({rule: str(r.rule) as string, text: str(r.text) as string});
 	}
+	// weekly briefs (several incidents, each with its own status): a fact without an incident of the brief would count
+	// as confirmed, so it is an input error (fail closed)
+	const weekly = str(o.schema) === 'zoora-security/weekly-brief@1';
+	if (weekly) {
+		const ids = new Set(incidents.map((i) => i.id));
+		for (const f of facts) if (!f.incidentId || !ids.has(f.incidentId)) e(`fact "${f.id}" has no incidentId that exists in brief.incidents (a weekly brief keeps each story's status on its own incident)`);
+	}
+	const figures: BriefFigure[] = [];
+	for (const x of Array.isArray(o.figures) ? (o.figures as unknown[]) : []) {
+		const r = (x ?? {}) as Record<string, unknown>;
+		if (typeof r.amount !== 'number' || !Number.isFinite(r.amount) || !str(r.role)) continue;
+		figures.push({role: str(r.role) as string, amount: r.amount, ...(str(r.incidentId) ? {incidentId: str(r.incidentId)} : {}), ...(str(r.sourceId) ? {sourceId: str(r.sourceId)} : {}), ...(str(r.publisher) ? {publisher: str(r.publisher)} : {}), ...(str(r.currency) ? {currency: str(r.currency)} : {}), ...(str(r.qualifier) ? {qualifier: str(r.qualifier)} : {}), ...(str(r.bound) ? {bound: str(r.bound)} : {}), ...(str(r.quote) ? {quote: str(r.quote)} : {})});
+	}
+	const corrections: Array<{id: string; correct: string}> = [];
+	for (const x of Array.isArray(o.corrections) ? (o.corrections as unknown[]) : []) {
+		const r = (x ?? {}) as Record<string, unknown>;
+		if (str(r.id) && str(r.correct)) corrections.push({id: str(r.id) as string, correct: str(r.correct) as string});
+	}
 	const developing = statusOf(o, problems, 'brief') ?? false;
 	// the daily brief's own incident: its lane, or its AI how-to rule, makes this an AI-security story
 	const lane = o.incident && typeof o.incident === 'object' ? str((o.incident as Record<string, unknown>).lane) : undefined;
 	const aiStory = lane === 'ai' || lane === 'both' || mustNotSay.some((m) => m.rule === 'ai-how-to');
-	const brief: Brief = {slug: str(o.slug), generatedAt: str(o.generatedAt), developing, incidents, facts, sources, entities, opportunities, mustNotSay, ...(aiStory ? {aiStory: true} : {})};
+	const brief: Brief = {slug: str(o.slug), generatedAt: str(o.generatedAt), developing, incidents, facts, sources, entities, opportunities, mustNotSay, ...(aiStory ? {aiStory: true} : {}), ...(weekly ? {weekly: true} : {}), ...(figures.length ? {figures} : {}), ...(corrections.length ? {corrections} : {})};
 	return {brief: problems.some((p) => p.level === 'error') ? null : brief, problems};
 };
 
@@ -334,5 +361,6 @@ export const factDeveloping = (brief: Brief, f: BriefFact): boolean => {
 		const inc = brief.incidents.find((i) => i.id === f.incidentId);
 		if (inc) return inc.developing;
 	}
-	return false;
+	// a weekly brief never has a brief-wide status: a fact that names no incident of the brief is developing (fail closed)
+	return brief.weekly === true;
 };

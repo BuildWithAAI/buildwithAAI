@@ -42,6 +42,11 @@ export type NewsMeta = {
 	developing?: DevelopingLabel;
 	/** Brief incident ids this video covers (optional; the gate also derives them from the cited facts). */
 	incidentIds?: string[];
+	/**
+	 * Weekly round-up (required there): which scenes tell which incident. Every sentence and on-screen string of a
+	 * story's scenes belongs to that story (the crypto-news lane rules, lane-rules.ts).
+	 */
+	stories?: Array<{incidentId: string; slot?: string; sceneIds: string[]}>;
 };
 
 export type NewsStoryboard = Storyboard & {
@@ -87,6 +92,27 @@ export type BriefSource = {
 	 * never read the report, so a listing never carries a claim, a figure, a name or a quote, even next to other sources.
 	 */
 	listedReport?: boolean;
+	/** Weekly briefs: the incident this source belongs to (R1.weekly-cross-story). */
+	incidentId?: string;
+	/** The radar's lane of the item ("general": the crypto-news lane, not the general claim gate). */
+	lane?: string;
+	/** The form a crypto-news source takes in storyboard.sources: "<Publisher> article, <date>". */
+	citeAs?: string;
+};
+
+/** A money figure of a crypto-news story (never a loss): its role and how firm and how exact the source makes it. */
+export type BriefFigure = {
+	incidentId?: string;
+	sourceId?: string;
+	publisher?: string;
+	role: string;
+	amount: number;
+	currency?: string;
+	/** sought | proposed | agreed | ordered */
+	qualifier?: string;
+	/** up to | at least | more than | nearly | less than | about */
+	bound?: string;
+	quote?: string;
 };
 
 /** An analysis the daily brief proposes, with the figures it computed (the news gate checks own-data numbers). */
@@ -118,6 +144,21 @@ export type BriefIncident = {
 	 * handle), so it is not allowlisted for the run: R4 checks it like any other name.
 	 */
 	nameKnown?: boolean;
+	/** The radar's lane: crypto, ai, both, or general (the crypto-news lane: regulation, enforcement, launch, company). */
+	lane?: string;
+	category?: string;
+	stage?: string;
+	stageLabel?: string;
+	/** provisional | final */
+	stageClass?: string;
+	/** Enforcement: pending | against | for | settled | unknown. */
+	outcome?: string;
+	/** The names the story's acting side goes by (the company, the authority, the jurisdiction). */
+	actors?: string[];
+	/** A launch or company story that rests on the company's own announcement. */
+	ownClaim?: boolean;
+	/** Other ids of the same story or of its twin in another lane (corrections follow them). */
+	relatedIds?: string[];
 };
 
 export type BriefEntity = {name: string; kind: 'org' | 'protocol' | 'person' | 'official' | 'place' | 'other'};
@@ -138,6 +179,12 @@ export type Brief = {
 	 * refuses quoted instructions to an AI and quotes that are not an organisation's own statement.
 	 */
 	aiStory?: boolean;
+	/** "zoora-security/weekly-brief@1": every fact must carry the id of an incident of the brief (fail closed). */
+	weekly?: boolean;
+	/** Money figures of crypto-news stories, with their roles. */
+	figures?: BriefFigure[];
+	/** Weekly briefs: recorded corrections the broadcast must carry as a correction scene. */
+	corrections?: Array<{id: string; correct: string}>;
 };
 
 // ---------------------------------------------------------------------------------------------------------------

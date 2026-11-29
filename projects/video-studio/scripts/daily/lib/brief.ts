@@ -10,9 +10,10 @@
 import type {ChannelConfig} from './channel.ts';
 import type {OppResult} from './opportunities.ts';
 import type {BriefFact, BriefIncident, BriefSource, CandidateSummary, DailyBrief, MustNotSay, Opportunity, RadarFile, RadarIncident, RadarSource, Selection, SourceKind} from './types.ts';
-import {isAiStory} from './types.ts';
+import {isAiStory, isGeneralStory} from './types.ts';
+import type {BriefFigure} from './types.ts';
 import {slugNamesPerson, urlOrigin} from './persons.ts';
-import {incidentName, incidentTitle, subjectKnown} from './radar.ts';
+import {incidentName, incidentTitle, sourceKeysOf, subjectKnown} from './radar.ts';
 import {clip, unique, usdExact} from './util.ts';
 
 export const EXCERPT_MAX = 280;
@@ -31,7 +32,11 @@ export const ACCURACY_RULES = [
 const STATE_ACTOR = /\b(north korea(?:n)?|dprk|lazarus|tradertraitor|bluenoroff|apt ?38|kimsuky|andariel|famous chollima|contagious interview|state[- ]sponsored|nation[- ]state)\b/i;
 const LEGAL = /\b(indict\w*|charg\w+|lawsuit|sued|plaintiff\w*|prosecutor\w*|forfeit\w*|seiz\w+|arrest\w*|court|freez\w+ order|allege\w*)\b/i;
 
+const PRIMARY_KINDS = ['regulator', 'court', 'law-enforcement', 'project'];
+
 export const kindOf = (s: RadarSource): SourceKind => {
+	// a primary host the owner approved names its own kind in sources.json (none is approved yet)
+	if (s.briefKind && PRIMARY_KINDS.includes(s.briefKind)) return s.briefKind as SourceKind;
 	if (s.kind === 'structured' || s.listedReport) return 'tracker';
 	if (s.kind === 'postmortem') return 'post-mortem';
 	if (s.id === 'slowmist-hacked' || s.id === 'defillama-hacks') return 'tracker';
@@ -82,6 +87,7 @@ export const indexSources = (inc: RadarIncident): SourceIndex => {
 			...(s.listedReport ? {listedReport: true} : {}),
 			...(s.redacted?.names ? {redactedNames: s.redacted.names} : {}),
 			...(s.referenceUrl ? {note: `${s.referenceNote ?? 'Cited by the source; not fetched.'} (${s.referenceUrl})`} : {}),
+			...(s.lane === 'general' ? {lane: 'general', citeAs: s.citeAs?.trim() || `${s.publisher?.trim() || s.id} article${s.publishedUtc ? `, ${s.publishedUtc.slice(0, 10)}` : ''}`, votes: s.votes === true} : {}),
 		});
 	}
 	const byId = new Map(sources.map((s) => [s.id, s]));
@@ -172,7 +178,44 @@ export const mustNotSayFor = (inc: RadarIncident, idx: SourceIndex, developing: 
 	if (unreachable.length) out.push({rule: 'unreachable', text: 'Some sources cite posts on X or Telegram. Those were not read: never quote, paraphrase or reconstruct them.'});
 	const tierC = unique(idx.sources.filter((s) => s.tier === 'C').map((s) => s.publisher));
 	if (tierC.length) out.push({rule: 'tier-c', text: `Aggregators (${tierC.join(', ')}) are never the only source of a figure, a name, a quote or the wording, even when co-cited: the tier-A or tier-B source you cite must state it.`});
+	if (isGeneralStory(inc) && inc.general) out.push(...generalMustNotSay(inc, idx));
 	if (developing) out.push({rule: 'developing', text: 'Developing story: say "This is a developing story." before the first claim, put DEVELOPING in the first scene\'s title, the video title, the Short title and the thumbnails, and set news.developing.'});
+	return out;
+};
+
+const figureWords = (f: {qualifier?: string | null; bound?: string | null; role: string}): string => [f.qualifier, f.bound].filter(Boolean).join(', ');
+
+/** The figures of a crypto-news story with the brief's source ids (tier C never carries one). */
+export const figuresFor = (inc: RadarIncident, idx: SourceIndex): BriefFigure[] =>
+	(inc.general?.figures ?? [])
+		.filter((f) => f.tier !== 'C')
+		.map((f) => {
+			const src = inc.sources.find((s) => s.id === f.by && (f.urlRef ? s.urlRef === f.urlRef : s.url === f.url)) ?? inc.sources.find((s) => s.id === f.by);
+			const sid = (src && idx.idFor(src.id, src.url)) ?? f.by;
+			return {incidentId: inc.id, sourceId: sid, publisher: idx.byId.get(sid)?.publisher ?? f.by, role: f.role === 'other' ? 'figure' : f.role, amount: f.amount, currency: f.currency ?? 'USD', ...(f.qualifier ? {qualifier: f.qualifier} : {}), ...(f.bound ? {bound: f.bound} : {}), quote: f.quote, tier: f.tier ?? 'B'};
+		});
+
+/** The must-not-say entries of a crypto-news story (on top of the entries every story gets). */
+const generalMustNotSay = (inc: RadarIncident, idx: SourceIndex): MustNotSay[] => {
+	const g = inc.general!;
+	const out: MustNotSay[] = [];
+	out.push({rule: 'stage', text: `This story is at the stage "${g.stageLabel}". Never say it more finally than that: a proposal is not a law, a charge or a lawsuit is not a ruling, an announcement is not a launch. A final word ("passed", "fined", "launched") needs the same word in the cited text${g.stageClass === 'provisional' ? ', and every line about the actor keeps a provisional word ("proposed", "would", "alleges", "plans to")' : ''}.${g.stageNote ? ` ${g.stageNote}` : ''}`});
+	const allText = idx.sources.map((s) => `${s.title} ${s.excerpt ?? ''}`).join(' ');
+	if (g.category === 'enforcement' || LEGAL.test(allText)) {
+		const outcome = g.outcome === 'for' ? ' The case ended in the party\'s favour: never state the conduct as fact; say what was alleged and how it ended.' : g.outcome === 'settled' ? ' A settlement is not a finding: say what was agreed, never that the party did it.' : '';
+		out.push({rule: 'legal-status', text: `Charges, complaints and lawsuits are allegations. Keep the verb and its owner in the same sentence: "the SEC alleges", "prosecutors charged", "the lawsuit claims", "the company denies". Never guilty, fraud, fraudster, criminal, stole, defrauded, illegal or violated as our words unless a cited source reports a decision against that same party, and then only as that source words it.${outcome}`});
+		out.push({rule: 'identification', text: 'Legal story: people are told by role only ("a former executive", "a federal judge") and are never identified by a combination of details (age, town, employer and role).'});
+	}
+	for (const f of figuresFor(inc, idx))
+		out.push({rule: 'figures-role', text: `Money here is a ${f.role}, reported by ${f.publisher} ("${f.quote}")${figureWords(f) ? `, and the source gives it as ${figureWords(f)}: keep those words` : ''}. Never call it a loss, never add figures together, and say whose figure it is, word for word or with an honest "about".`});
+	out.push({rule: 'market', text: 'No market reaction, no token, coin or share moves, no ETF or fund flows, no valuation, revenue, TVL, trading volume or market share, no sale, listing or airdrop dates, no "early buyers", no token going live. Say what was decided, filed, launched or announced, and who it affects as the source says it. Never tell viewers what the law requires of them.'});
+	out.push({rule: 'public-figures', text: 'Officials, judges, lawmakers and executives by role only ("the agency\'s chair", "a federal judge", "the company\'s chief executive"). Nobody is named: the officials list is empty.'});
+	if (inc.sources.some((s) => s.promoWording)) out.push({rule: 'promotion', text: 'The sources use token-sale or yield wording. Describe the rule or the product in neutral terms; never a rate, a reward or a way to take part.'});
+	if (g.category === 'launch' || g.category === 'company') out.push({rule: 'own-claim', text: 'The company\'s own claim: say "<company> says"; never repeat performance, safety, audit, backing or first, fastest or largest claims as fact, and only in the word the cited text uses.'});
+	if (!g.timingStated) out.push({rule: 'time', text: 'No source text dates the act inside the radar\'s window: do not say "this week", "today", a weekday or "new". The radar dates the reports, not the act.'});
+	if (g.relatedIds.length) out.push({rule: 'related', text: `The radar lists ${g.relatedIds.length} other report(s) that may be the same act (${g.relatedIds.join(', ')}). They do not confirm each other and are not separate stories: never count them, and never say "several countries" or "another bill" on their strength.`});
+	if (g.relatedIncidentIds.length) out.push({rule: 'related', text: `This story is about a security incident the radar also lists (${g.relatedIncidentIds.join(', ')}): a correction pinned on that incident applies here too.`});
+	if (idx.sources.some((s) => s.lane === 'general')) out.push({rule: 'source-form', text: 'In storyboard.sources every crypto-news source is listed as "<Publisher> article, <date>" (the citeAs in brief.json), never with its headline: court and policy headlines name people, and that list is published.'});
 	return out;
 };
 
@@ -183,6 +226,34 @@ const mechanismNote = (inc: RadarIncident, idx: SourceIndex): {sourceId: string;
 	const sid = idx.idFor(n.sourceId, n.url);
 	const src = sid ? idx.byId.get(sid) : undefined;
 	return src ? {sourceId: src.id, publisher: src.publisher, text: clip(String(n.text ?? ''), EXCERPT_MAX)} : null;
+};
+
+/**
+ * An incident as the brief (and the news gate) knows it. A crypto-news story is named by its first known actor, with
+ * the others as aliases, and carries its category, stage and outcome for the gate's lane rules.
+ */
+export const briefIncidentOf = (inc: RadarIncident, role: BriefIncident['role']): BriefIncident => {
+	const g = inc.general;
+	const known = subjectKnown(inc);
+	if (!g) return {id: inc.id, name: incidentName(inc), status: inc.status, date: inc.dateUtc, role, ...(known ? {} : {nameKnown: false})};
+	const related = [...new Set([...g.relatedIds, ...g.relatedIncidentIds])];
+	return {
+		id: inc.id,
+		name: known ? g.actors[0] : incidentName(inc),
+		status: inc.status,
+		date: inc.dateUtc,
+		role,
+		...(known ? (g.actors.length > 1 ? {aliases: g.actors.slice(1)} : {}) : {nameKnown: false}),
+		lane: 'general',
+		category: g.category,
+		stage: g.stage,
+		stageLabel: g.stageLabel,
+		stageClass: g.stageClass,
+		...(g.outcome ? {outcome: g.outcome} : {}),
+		...(known ? {actors: g.actors} : {}),
+		...((g.category === 'launch' || g.category === 'company') && /announced by the company|own claim/i.test(`${inc.statusReason ?? ''} ${(inc.notes ?? []).join(' ')}`) ? {ownClaim: true} : {}),
+		...(related.length ? {relatedIds: related} : {}),
+	};
 };
 
 export type BriefInput = {
@@ -207,8 +278,9 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 	const developing = inc.status !== 'confirmed';
 	const sources: BriefSource[] = [...idx.sources];
 	// a subject that may be a person (subjectKnown false) is named by its type, and never allowlisted (nameKnown false)
-	const incidents: BriefIncident[] = [{id: inc.id, name: incidentName(inc), status: inc.status, date: inc.dateUtc, role: 'primary', ...(subjectKnown(inc) ? {} : {nameKnown: false})}];
-	const entities = new Set<string>(b.otherProtocols.filter((p) => p && p !== inc.protocol && p !== 'Unknown subject'));
+	const g = inc.general;
+	const incidents: BriefIncident[] = [briefIncidentOf(inc, 'primary')];
+	const entities = new Set<string>(b.otherProtocols.filter((p) => p && p !== inc.protocol && p !== 'Unknown subject' && !(g?.actors ?? []).includes(p)));
 	const opps: Opportunity[] = [];
 	for (const r of b.opportunities) {
 		for (const s of r.sources) if (!sources.some((x) => x.id === s.id)) sources.push(s);
@@ -254,6 +326,13 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 			postMortemUrl: inc.postMortemUrl ?? null,
 			notes: inc.notes ?? [],
 			lane: inc.lane ?? 'crypto',
+			...(g
+				? {
+						general: {category: g.category, categoryLabel: g.categoryLabel, stage: g.stage, stageLabel: g.stageLabel, stageClass: g.stageClass, stageNote: g.stageNote, outcome: g.outcome, actors: g.actors, reach: g.reach?.reason ?? null, timingStated: g.timingStated, relatedIncidentIds: g.relatedIncidentIds, relatedIds: g.relatedIds},
+						docRef: g.docRef,
+						sourceKeys: sourceKeysOf(inc),
+					}
+				: {}),
 		},
 		evergreenTopic: topic,
 		evergreen: topic ? {topic, title: ev?.title ?? topic, url: ev?.url ?? null, status: ev?.status ?? 'not in channel.json'} : null,
@@ -264,6 +343,7 @@ export const buildBrief = (b: BriefInput): DailyBrief => {
 			const sid = idx.idFor(l.by, l.url) ?? l.by;
 			return {sourceId: sid, publisher: idx.byId.get(sid)?.publisher ?? l.by, amountUsd: l.amountUsd, quote: l.quote, tier: l.tier};
 		}),
+		...(g ? {figures: figuresFor(inc, idx)} : {}),
 		entities: [...entities].sort().map((name) => ({name, kind: 'protocol' as const})),
 		analysisOpportunities: opps,
 		mustNotSay: mustNotSayFor(inc, idx, developing, b.groupWords),

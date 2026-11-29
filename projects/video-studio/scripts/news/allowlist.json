@@ -1,12 +1,13 @@
 {
   "version": 1,
-  "updated": "2026-11-24",
+  "updated": "2026-11-29",
   "about": "Names the news claim gate (scripts/news/gate.ts, rule R4) may treat as NOT a private person: the show's own names, organisations, publishers, security firms, protocols, chains, agencies, courts, places and technical terms. Names are matched case-insensitively, but only where the text capitalises them (or, for entries that start lower-case such as crypto.news or stETH, exactly as written). 'officials' may be named only when a cited law-enforcement or regulator source names them (see README). 'attributedGroups' are threat-group names: R3 requires an attribution in every sentence that names one. 'blocked' lists handles and nicknames of individuals that are always flagged; listing them implies nothing about anyone. Never add a private individual to any list.",
   "show": [
     "Zoo", "Badger", "Zoora", "Zoora AI", "Zoora Technologies", "ZooraTechnologies",
     "The Zoo & Badger Show", "Zoo & Badger Show", "The Zoo and Badger Show", "Zoo and Badger Show",
     "Rekt Meter", "Badger's Red Flag", "Red Flag", "Zoo's One Fix", "One Fix", "Scam of the Week",
-    "Threat Brief", "What We Know", "YouTube", "YouTube Shorts", "Shorts"
+    "Threat Brief", "What We Know", "YouTube", "YouTube Shorts", "Shorts",
+    "Zoodger News", "Zoodger"
   ],
   "publishers": [
     "CoinDesk", "Decrypt", "Cointelegraph", "The Block", "The Defiant", "DL News", "Blockworks", "crypto.news",
@@ -128,7 +129,8 @@
     "Southern District of New York", "SDNY", "Eastern District of New York", "EDNY", "Supreme Court",
     "Court of Appeals", "District Court", "U.S. District Court", "High Court", "Seoul Central District Court",
     "European Commission", "Congress", "Senate", "House of Representatives", "White House", "G7", "FATF",
-    "Financial Action Task Force"
+    "Financial Action Task Force",
+    "ECB", "European Parliament", "Bank of England", "HM Treasury", "RBI", "SEBI", "IMF", "BIS", "Federal Reserve", "OCC", "FDIC", "National Assembly"
   ],
   "places": [
     "North Korea", "North Korean", "South Korea", "South Korean", "Korea", "Korean", "DPRK", "United States", "U.S.",
@@ -159,7 +161,8 @@
     "FRAX", "LUSD", "WETH", "WBTC", "stETH", "wstETH", "rETH", "cbETH", "cbBTC", "tBTC", "mETH", "cmETH", "weETH",
     "ezETH", "rsETH", "JitoSOL", "mSOL", "bSOL", "JUP", "RAY", "BONK", "WIF", "HYPE", "LTC", "BCH", "XMR", "ZEC", "XLM",
     "ALGO", "HBAR", "ATOM", "FTM", "BERA", "TAO", "RUNE", "CRV", "CVX", "MKR", "ENA", "ether", "Ether",
-    "AIID", "MCP server", "MCP servers", "GenAI", "LLMOps"
+    "AIID", "MCP server", "MCP servers", "GenAI", "LLMOps",
+    "MiCA", "OPSEC", "CBDC"
   ],
   "attributedGroups": [
     "Lazarus Group", "Lazarus", "TraderTraitor", "APT38", "BlueNoroff", "Kimsuky", "Andariel", "Famous Chollima",

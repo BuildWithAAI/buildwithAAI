@@ -9,6 +9,7 @@
  */
 import {existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {readGeneralBlock} from './radar.ts';
 import type {RadarIncident} from './types.ts';
 import {addDays, daysBetween, isDate, isRecord, parseDateSlug, readJson, str} from './util.ts';
 
@@ -134,12 +135,18 @@ export type RadarHistory = {
 	incidents: Map<string, {incident: RadarIncident; seenOn: string[]}>;
 	from: string;
 	to: string;
+	/** The crypto-news lane: each story's latest state, the days it was seen and the stage each day's file gave it. */
+	generalStories: Map<string, {story: RadarIncident; seenOn: string[]; stages: Array<{date: string; stage: string}>}>;
+	/** The dates whose live file carries a crypto-news block (files written before the lane have none). */
+	generalFiles: string[];
 };
 
 /** Live radar files with a run date from `from` to `to`. Offline (fixture) outputs never count as history. */
 export const loadRadarHistory = (radarDir: string, from: string, to: string): RadarHistory => {
 	const files: RadarHistory['files'] = [];
 	const incidents: RadarHistory['incidents'] = new Map();
+	const generalStories: RadarHistory['generalStories'] = new Map();
+	const generalFiles: string[] = [];
 	if (existsSync(radarDir))
 		for (const name of readdirSync(radarDir).sort()) {
 			const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
@@ -147,6 +154,19 @@ export const loadRadarHistory = (radarDir: string, from: string, to: string): Ra
 			const r = readJson(join(radarDir, name));
 			if (!r.ok || !isRecord(r.data) || r.data.mode !== 'live' || r.data.runDate !== m[1]) continue;
 			files.push({date: m[1], path: join(radarDir, name)});
+			const block = readGeneralBlock(r.data.general);
+			if (block) {
+				generalFiles.push(m[1]);
+				for (const story of block.stories) {
+					const prev = generalStories.get(story.id);
+					const stage = {date: m[1], stage: story.general?.stage ?? ''};
+					if (prev) {
+						prev.seenOn.push(m[1]);
+						prev.stages.push(stage);
+						prev.story = story; // the latest file wins
+					} else generalStories.set(story.id, {story, seenOn: [m[1]], stages: [stage]});
+				}
+			}
 			for (const key of ['top', 'alsoSeen'] as const) {
 				const arr = Array.isArray(r.data[key]) ? (r.data[key] as unknown[]) : [];
 				for (const x of arr) {
@@ -160,7 +180,7 @@ export const loadRadarHistory = (radarDir: string, from: string, to: string): Ra
 				}
 			}
 		}
-	return {files, incidents, from, to};
+	return {files, incidents, from, to, generalStories, generalFiles};
 };
 
 /**
@@ -177,6 +197,11 @@ export type PreviousEpisode = {
 	/** The brief's lane and type: a crypto episode never covers an AI incident that shares its name, or the reverse. */
 	lane?: string | null;
 	type?: string | null;
+	/** Crypto-news stories are matched by their document or a shared article, never by name (match.ts). */
+	docRef?: string | null;
+	sourceKeys?: string[];
+	/** Other ids of the same story, or of its twin in another lane. */
+	relatedIds?: string[];
 };
 
 /** Our own episodes from `from` to `to`, from their brief.json and approval.json. */
@@ -187,13 +212,20 @@ export const previousEpisodes = (contentRoot: string, from: string, to: string, 
 		const ds = parseDateSlug(name);
 		if (!ds || name === exceptSlug || ds.date < from || ds.date > to) continue;
 		const b = readJson(join(contentRoot, name, 'brief.json'));
+		// a weekly broadcast's folder (schema weekly-brief@1) is not a daily episode: it is skipped here until the weekly
+		// approve step exists and defines what an approved broadcast is (weekly.ts reads these folders itself)
+		if (b.ok && isRecord(b.data) && b.data.schema === 'zoora-security/weekly-brief@1') continue;
 		const inc = b.ok && isRecord(b.data) && isRecord(b.data.incident) ? b.data.incident : null;
 		const incidentId = inc && typeof inc.id === 'string' ? inc.id : null;
 		const protocol = inc && typeof inc.protocol === 'string' && inc.protocol.trim() ? inc.protocol.trim() : null;
 		const incidentDate = inc && isDate(inc.dateUtc) ? inc.dateUtc : null;
 		const lane = inc && typeof inc.lane === 'string' ? inc.lane : null;
 		const type = inc && typeof inc.type === 'string' ? inc.type : null;
-		out.push({slug: name, date: ds.date, incidentId, approved: existsSync(join(contentRoot, name, 'approval.json')), ...(protocol ? {protocol} : {}), ...(incidentDate ? {incidentDate} : {}), ...(lane ? {lane} : {}), ...(type ? {type} : {})});
+		const docRef = inc && typeof inc.docRef === 'string' && inc.docRef ? inc.docRef : null;
+		const sourceKeys = inc && Array.isArray(inc.sourceKeys) ? inc.sourceKeys.filter((k): k is string => typeof k === 'string') : [];
+		const g = inc && isRecord(inc.general) ? inc.general : null;
+		const relatedIds = g ? [...(Array.isArray(g.relatedIds) ? g.relatedIds : []), ...(Array.isArray(g.relatedIncidentIds) ? g.relatedIncidentIds : [])].filter((k): k is string => typeof k === 'string') : [];
+		out.push({slug: name, date: ds.date, incidentId, approved: existsSync(join(contentRoot, name, 'approval.json')), ...(protocol ? {protocol} : {}), ...(incidentDate ? {incidentDate} : {}), ...(lane ? {lane} : {}), ...(type ? {type} : {}), ...(docRef ? {docRef} : {}), ...(sourceKeys.length ? {sourceKeys} : {}), ...(relatedIds.length ? {relatedIds} : {})});
 	}
 	return out;
 };

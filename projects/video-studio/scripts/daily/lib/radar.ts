@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import type {Exec} from './exec.ts';
 import {minutes, outputTail} from './exec.ts';
 import {looksPersonal} from '../../news/lib/names.ts';
-import type {RadarFile, RadarIncident} from './types.ts';
+import type {GeneralBlock, GeneralCorrection, GeneralFigure, GeneralHeld, RadarFile, RadarIncident} from './types.ts';
 import {isDate, isRecord, readJson} from './util.ts';
 
 export type RadarMode = 'live' | 'reuse' | 'offline';
@@ -92,8 +92,96 @@ export const readRadarFile = (path: string, date: string, mode: RadarMode): Rada
 		sources: Array.isArray(d.sources) ? (d.sources as RadarFile['sources']) : [],
 		counts: isRecord(d.counts) ? (d.counts as Record<string, number>) : {},
 	};
+	const general = readGeneralBlock(d.general, problems);
+	if (general) file.general = general;
 	return {ok: true, file, sha256: r.sha256, problems};
 };
+
+export const GENERAL_SCHEMA = 'zoora-security/radar-general@1';
+
+/** The crypto-news lane's block of a radar file, or null when the file has none (written before the lane) or it is unreadable. */
+export const readGeneralBlock = (raw: unknown, problems: string[] = []): GeneralBlock | null => {
+	if (raw === undefined || raw === null) return null;
+	if (!isRecord(raw) || typeof raw.schema !== 'string' || !raw.schema.startsWith(GENERAL_SCHEMA)) {
+		problems.push(`The radar's crypto-news block has an unknown schema ("${isRecord(raw) ? String(raw.schema) : typeof raw}"): the lane is left out today.`);
+		return null;
+	}
+	const arr = Array.isArray(raw.stories) ? raw.stories : [];
+	const stories = arr.map(storyAsIncident).filter((x): x is RadarIncident => !!x);
+	if (stories.length !== arr.length) problems.push(`${arr.length - stories.length} malformed crypto-news story(ies) were ignored.`);
+	const held: GeneralHeld[] = (Array.isArray(raw.held) ? raw.held : []).filter(isRecord).filter((h) => typeof h.id === 'string').map((h) => ({id: String(h.id), category: String(h.category ?? ''), stage: String(h.stage ?? ''), reason: String(h.reason ?? ''), publishers: Array.isArray(h.publishers) ? h.publishers.filter((p): p is string => typeof p === 'string').map(stripInvisible) : [], dateUtc: isDate(h.dateUtc) ? h.dateUtc : ''}));
+	const corrections: GeneralCorrection[] = (Array.isArray(raw.corrections) ? raw.corrections : []).filter(isRecord).filter((c) => typeof c.storyId === 'string' && Array.isArray(c.changes)).map((c) => ({storyId: String(c.storyId), previousRadarDate: String(c.previousRadarDate ?? ''), changes: (c.changes as unknown[]).filter((x): x is string => typeof x === 'string').map(stripInvisible), correctionCandidate: c.correctionCandidate === true}));
+	return {schema: raw.schema, stories: stories.sort((a, b) => b.score.total - a.score.total), held, corrections, counts: isRecord(raw.counts) ? raw.counts : {}};
+};
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
+
+/**
+ * A story of the crypto-news lane as a RadarIncident, so the brief builders work on it without a second code path.
+ * It never goes through normalizeClean (which folds an unknown lane to crypto and would switch the strict name rule
+ * off): its own field checks are here, on a copy without invisible characters. Null when the story is malformed.
+ */
+export const storyAsIncident = (rawStory: unknown): RadarIncident | null => {
+	if (!isRecord(rawStory)) return null;
+	const x = cleanDeep(rawStory);
+	if (typeof x.id !== 'string' || !x.id.startsWith('g-') || x.lane !== 'general' || typeof x.title !== 'string' || typeof x.category !== 'string' || typeof x.stage !== 'string') return null;
+	if ((x.status !== 'confirmed' && x.status !== 'developing') || !Array.isArray(x.sources) || !Array.isArray(x.facts) || !isRecord(x.score) || typeof x.score.total !== 'number' || !isRecord(x.shortReady)) return null;
+	const actors = strs(x.actors);
+	const actorsKnown = x.actorsKnown === true && actors.length > 0;
+	const figures: GeneralFigure[] = (Array.isArray(x.figures) ? x.figures : []).filter(isRecord).filter((f) => typeof f.amount === 'number' && typeof f.role === 'string' && typeof f.by === 'string' && typeof f.quote === 'string') as unknown as GeneralFigure[];
+	const timing = isRecord(x.timing) ? x.timing : {};
+	const headline = isRecord(x.headline) && typeof x.headline.text === 'string' ? {text: x.headline.text, publisher: typeof x.headline.publisher === 'string' ? x.headline.publisher : undefined, generated: x.headline.generated === true} : null;
+	return {
+		id: x.id,
+		title: x.title,
+		protocol: actorsKnown ? actors.join(' and ') : '',
+		subjectKnown: actorsKnown,
+		personRisk: x.personRisk === true,
+		lane: 'general',
+		chains: [],
+		type: x.category,
+		dateUtc: isDate(x.dateUtc) ? x.dateUtc : '',
+		reportedLosses: [],
+		status: x.status,
+		statusReason: typeof x.statusReason === 'string' ? x.statusReason : undefined,
+		sources: (x.sources as unknown[]).filter((s): s is RadarIncident['sources'][number] => isRecord(s) && typeof s.id === 'string' && typeof s.url === 'string' && /^https?:\/\//.test(s.url)),
+		postMortemUrl: null,
+		evergreenTopic: null,
+		notes: strs(x.notes),
+		userSide: false,
+		firstSeenUtc: isDate(x.firstRadarDate) ? x.firstRadarDate : undefined,
+		facts: (x.facts as unknown[]).filter((f): f is RadarIncident['facts'][number] => isRecord(f) && typeof f.text === 'string' && typeof f.sourceId === 'string' && typeof f.quote === 'string'),
+		score: x.score as RadarIncident['score'],
+		shortReady: {ready: x.shortReady.ready === true, missing: strs(x.shortReady.missing)},
+		general: {
+			category: x.category,
+			categoryLabel: typeof x.categoryLabel === 'string' ? x.categoryLabel : x.category,
+			stage: x.stage,
+			stageLabel: typeof x.stageLabel === 'string' ? x.stageLabel : x.stage,
+			stageClass: x.stageClass === 'final' ? 'final' : 'provisional',
+			stageNote: typeof x.stageNote === 'string' ? x.stageNote : null,
+			outcome: typeof x.outcome === 'string' ? x.outcome : null,
+			actors: actorsKnown ? actors : [],
+			figures,
+			reach: isRecord(x.reach) && typeof x.reach.value === 'number' ? {value: x.reach.value, reason: String(x.reach.reason ?? '')} : null,
+			headline,
+			relatedIncidentIds: strs(x.relatedIncidentIds),
+			relatedIds: strs(x.relatedIds),
+			docRef: typeof x.docRef === 'string' && x.docRef ? x.docRef : null,
+			timingStated: timing.stated === true,
+			followUp: x.followUp === true,
+			firstRadarDate: isDate(x.firstRadarDate) ? x.firstRadarDate : null,
+			stageHistory: (Array.isArray(x.stageHistory) ? x.stageHistory : []).filter(isRecord).filter((h) => typeof h.stage === 'string' && isDate(h.radarDate)).map((h) => ({stage: String(h.stage), radarDate: String(h.radarDate)})),
+		},
+	};
+};
+
+/** The lane's candidates of a radar file, best score first (held stories are not among them). */
+export const generalCandidates = (f: RadarFile): RadarIncident[] => [...(f.general?.stories ?? [])].sort((a, b) => b.score.total - a.score.total);
+
+/** What a later run recognises a source by: the radar's reference for a withheld link, else the link itself. */
+export const sourceKey = (s: {url: string; urlRef?: string}): string => s.urlRef || s.url;
+export const sourceKeysOf = (inc: RadarIncident): string[] => [...new Set(inc.sources.map(sourceKey).filter(Boolean))];
 
 /**
  * Characters that render as nothing (Unicode tags, zero-width and bidi controls, variation selectors): feed text can
@@ -150,10 +238,11 @@ const TYPE_WORDS: Record<string, string> = {
 	'prompt-injection': 'prompt injection', 'ai-agent-exploit': 'AI agent exploit', 'malicious-ai-tool': 'malicious AI tool',
 	'model-supply-chain': 'AI model supply-chain attack', 'ai-data-exposure': 'data exposure through an AI tool', 'ai-assisted-attack': 'AI-assisted attack',
 	'deepfake-fraud': 'deepfake or voice-clone scam', 'ai-phishing': 'AI-generated phishing', 'ai-washing': 'AI-washing case',
+	regulation: 'regulation story', enforcement: 'court or enforcement story', launch: 'launch or upgrade', company: 'company story',
 };
 
 /** "phishing" for an incident whose subject is withheld: its type in plain words. */
-export const typeName = (inc: Pick<RadarIncident, 'type' | 'lane'>): string => TYPE_WORDS[inc.type] ?? ((inc.lane ?? 'crypto') === 'crypto' ? 'security incident' : 'AI-security incident');
+export const typeName = (inc: Pick<RadarIncident, 'type' | 'lane'>): string => TYPE_WORDS[inc.type] ?? ((inc.lane ?? 'crypto') === 'crypto' ? 'security incident' : inc.lane === 'general' ? 'crypto news story' : 'AI-security incident');
 
 /**
  * How the daily names an incident in what it writes (the brief's incident name and title, WRITER.md, the selection
@@ -168,3 +257,8 @@ export const incidentName = (inc: RadarIncident): string => {
 export const incidentTitle = (inc: RadarIncident): string => (subjectKnown(inc) ? inc.title : `${incidentName(inc)} (subject withheld: it may be a person)${inc.status === 'confirmed' ? '' : ' (developing)'}`);
 
 export const allCandidates = (f: RadarFile): RadarIncident[] => [...f.top, ...f.alsoSeen].sort((a, b) => b.score.total - a.score.total);
+
+const LANE_ORDER: Record<string, number> = {crypto: 0, both: 1, ai: 2, general: 3};
+/** Every lane's candidates by score; a tie goes to the security lanes (crypto, both, ai, then crypto news). */
+export const everyCandidate = (f: RadarFile): RadarIncident[] =>
+	[...f.top, ...f.alsoSeen, ...generalCandidates(f)].sort((a, b) => b.score.total - a.score.total || (LANE_ORDER[a.lane ?? 'crypto'] ?? 9) - (LANE_ORDER[b.lane ?? 'crypto'] ?? 9));

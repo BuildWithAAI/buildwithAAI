@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "channel": "zoora-security",
+  "slug": "bad-r4-general-source-form",
+  "lang": "en",
+  "sourceLang": "en",
+  "title": "FixtureSwap agrees to pay fine to settle case",
+  "fiction": false,
+  "news": {
+    "format": "daily-short",
+    "incidentIds": [
+      "g-2026-11-25-fixtureswap-enforcement"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "type": "hook",
+      "segment": "coldOpen",
+      "narration": "The Example Markets Authority alleged that FixtureSwap misled customers about its reserves, Example Wire reports [src:wire].",
+      "onScreen": {
+        "kicker": "Zoodger News",
+        "title": "A reserve case ends"
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s02",
+      "type": "talk",
+      "segment": "headline",
+      "narration": "FixtureSwap agreed to pay a {$12 million|twelve million dollar} fine to settle the case, according to Example Ledger [src:ledger]. Before the settlement, the authority had sought a penalty of up to {$20 million|twenty million dollars}, Example Dispatch reports [src:dispatch].",
+      "onScreen": {
+        "title": "FixtureSwap to pay fine to settle case"
+      }
+    },
+    {
+      "id": "s03",
+      "type": "talk",
+      "segment": "desk",
+      "narration": "Our check: our radar read three outlets on this story, and none credits another.",
+      "onScreen": {
+        "title": "Our check",
+        "bullets": [
+          "3 outlets, no shared credit"
+        ]
+      },
+      "badger": {
+        "present": true
+      }
+    },
+    {
+      "id": "s04",
+      "type": "cta",
+      "narration": "Subscribe for the next broadcast.",
+      "onScreen": {
+        "button": "Subscribe"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "wire",
+      "title": "Regulator sues FixtureSwap over reserve statements (Example Wire)",
+      "url": "https://news.example.com/2026/11/25/wire",
+      "publisher": "Example Wire",
+      "publishedAt": "2026-11-25",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "ledger",
+      "title": "Example Ledger article, 2026-11-27",
+      "url": "https://ledger.example.org/2026/11/27/ledger",
+      "publisher": "Example Ledger",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    },
+    {
+      "id": "dispatch",
+      "title": "Example Dispatch article, 2026-11-27",
+      "url": "https://dispatch.example.net/2026/11/27/dispatch",
+      "publisher": "Example Dispatch",
+      "publishedAt": "2026-11-27",
+      "accessed": "2026-11-28",
+      "status": "verified"
+    }
+  ],
+  "analysis": [
+    {
+      "id": "a1",
+      "opportunity": "outlet-count",
+      "kind": "stat",
+      "basis": "own-data",
+      "detail": "Our radar read 3 outlets on this story, and none credits another in the text it stored.",
+      "sourceIds": [
+        "wire",
+        "ledger",
+        "dispatch"
+      ],
+      "sceneIds": [
+        "s03"
+      ],
+      "method": "Counted the outlets among the sources of this story in brief.json: 3."
+    }
+  ],
+  "shorts": [
+    {
+      "id": "short1",
+      "sceneIds": [
+        "s01",
+        "s02",
+        "s03",
+        "s04"
+      ],
+      "title": "FixtureSwap agrees to pay fine to settle case"
+    }
+  ],
+  "thumbnails": [
+    {
+      "id": "t1",
+      "text": "FixtureSwap to pay fine",
+      "expression": "neutral",
+      "badger": true
+    }
+  ]
+}

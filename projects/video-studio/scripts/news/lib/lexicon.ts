@@ -349,3 +349,159 @@ export const ruleTitle: Record<string, string> = {
 	R10: "Don't redraw or embed others' material",
 	GEN: 'General claim gate (scripts/claims)',
 };
+
+// =====================================================================================================================
+// The crypto-news lane (owner, 2026-11-28): regulation, enforcement and court actions, launches, company events.
+// Everything below was added on top of the lexicons above; nothing above this line changed. "The crypto-news lane" is
+// the radar's lane "general". It is NOT the general claim gate (scripts/claims, lib/general-gate.ts).
+// =====================================================================================================================
+
+/** Strictly legal allegation words in a stored text ("investigating" and "suspected" stay with R6's hedges). */
+export const LEGAL_ALLEGED =
+	/\b(?:alleg(?:e|es|ed|edly|ation|ations|ing)|accus(?:e|es|ed|ing|ation|ations)|charg(?:es|ed|ing)\b(?! (?:fees?|customers|users|interest))|indict(?:s|ed|ment|ments)?|su(?:es|ed|ing)\b|lawsuits?|(?:civil|criminal) complaint|filed a complaint|complaint (?:says|alleges|filed)|claims? (?:that|the|it)|arrest(?:s|ed)?|pleaded not guilty|wells notice|according to (?:the )?(?:complaint|indictment|filing|lawsuit|prosecutors?|plaintiffs?))\b/i;
+/** A decision against a party: the only thing that supports a verdict word. */
+export const LEGAL_ADVERSE =
+	/\b(?:convict(?:s|ed|ion)|found (?:guilty|liable)|plead(?:s|ed)? guilty|guilty plea|sentenc(?:e|es|ed|ing)|judge?ment against|ordered to pay|(?:court|judge|jury|panel|tribunal)s? (?:\w+ ){0,2}(?:ruled (?:against|that)|rules (?:against|that)|found|finds|ordered|orders|held|holds)|ruled against|fines\b|fined\b)/i;
+/** A decision in the party's favour, or a dropped case: the conduct may no longer be stated as fact. */
+export const LEGAL_FAVOURABLE =
+	/\b(?:dismiss(?:es|ed|al)|acquit(?:s|ted|tal)|drop(?:s|ped) (?:the |its |all )?(?:case|charges?|lawsuit|suit|probe|investigation|complaint)|charges? (?:were |was )?dropped|case (?:was )?dropped|overturn(?:s|ed)|vacat(?:es|ed)|cleared of|pardon(?:s|ed)|ruled in favou?r)\b/i;
+/** A settlement or consent order: never a finding, so never a support for a verdict word. */
+export const LEGAL_SETTLED =
+	/\b(?:settles\b|settled\b(?! on-?chain)|(?<!\b(?:tokeni[sz]ed|trade|payment|payments|instant|on-chain|onchain|cross-border|same-day|stablecoin|securities|atomic) )settlement (?:with|of|over)|reach(?:es|ed) (?:a )?settlement|consent order|agree(?:s|d) to pay|without admitting)\b/i;
+/** Words that state guilt or unlawful conduct as our own finding. */
+export const VERDICT_WORDS =
+	/\b(?:guilty|convicted|conviction|criminals?|fraudsters?|scammers?|thie(?:f|ves)|crooks?|launderers?|committed|perpetrated|defrauded|stole|embezzled|laundered|broke the law|violated|illegal(?:ly)?|unlawful(?:ly)?|liable)\b/gi;
+/** What the cited decision must say for each verdict word (the same family, in the sentence that reports the decision). */
+export const VERDICT_FAMILIES: Array<[RegExp, RegExp]> = [
+	[/^(?:guilty|convict)/i, /\b(?:guilty|convict\w*)\b/i],
+	[/^(?:fraudster|defraud)/i, /\b(?:fraud\w*|defraud\w*)\b/i],
+	[/^(?:stole|thie)/i, /\b(?:steal\w*|stole|stolen|theft|thie(?:f|ves))\b/i],
+	[/^launder/i, /\blaunder\w*\b/i],
+	[/^embezzl/i, /\bembezzl\w*\b/i],
+	[/^(?:broke the law|violated|illegal|unlawful)/i, /\b(?:violat\w*|illegal\w*|unlawful\w*|broke the law|breach\w*)\b/i],
+	[/^liable/i, /\b(?:liable|liability)\b/i],
+	[/^(?:criminal|crook|scammer)/i, /\b(?:crimin\w*|convict\w*|guilty)\b/i],
+	[/^(?:committed|perpetrated)/i, /\b(?:convict\w*|guilty|liable|committed)\b/i],
+];
+/** An allegation verb or noun: what keeps an allegation an allegation. */
+export const ALLEGATION_VERB =
+	/\b(?:alleg(?:e|es|ed|ing|ation|ations)|accus(?:e|es|ed|ing|ation|ations)|charg(?:e|es|ed|ing)\b(?! (?:fees?|customers|users|interest))|indict(?:s|ed|ment|ments)?|su(?:es|ed|ing)\b|lawsuits?|complaint|claims?|claimed|den(?:y|ies|ied)|disputes?|disputed|contests?|contested|pleaded not guilty|according to (?:the )?(?:complaint|indictment|filing|lawsuit|prosecutors?|plaintiffs?|regulator|agency|authorit(?:y|ies)))\b/i;
+/** Who owns an allegation when no organisation is named: a role noun, or the document that makes it. */
+export const ALLEGATION_OWNER =
+	/\b(?:regulators?|prosecutors?|authorit(?:y|ies)|agenc(?:y|ies)|plaintiffs?|lawsuit|suit|complaint|indictment|filing|watchdog|commission|ministry|department|police|government|attorney general|officials?)\b/i;
+/** The party speaking for itself: "FixtureSwap denies the allegations". */
+export const DENIAL = /\b(?:den(?:y|ies|ied)|disputes?|disputed|contests?|contested|rejects?|rejected|pleaded not guilty)\b/i;
+/** A sentence that keeps a closed case in the past: what was alleged, and that it ended. */
+export const ALLEGATION_PAST = /\b(?:alleg\w+|accus\w+|claimed|had (?:sued|charged)|was (?:sued|charged|accused)|dismiss\w*|acquit\w*|dropped|cleared|overturn\w*|vacat\w*|pardon\w*)\b/i;
+/** Role nouns a verdict word can be said of (never the attackers, hackers or scammers of a security story). */
+export const PARTY_ROLE = /\b(?:executives?|founders?|co-founders?|chief executive|ceo|company|companies|exchange|firm|issuer|lender|platform|defendants?|developers?|operators?|employees?|promoters?|the project|the team|traders?|brokers?)\b/gi;
+
+/** A stage word and the family the cited stored text must show before a script may use it. */
+export type StageWord = {label: string; re: RegExp; family: RegExp};
+const sw = (label: string, re: RegExp, family: RegExp): StageWord => ({label, re, family});
+/** Final words per category: each needs the same word family in the cited stored text of the story. */
+export const STAGE_FINAL: Record<string, StageWord[]> = {
+	regulation: [
+		sw('banned', /\b(?:bans|banned|banning|outlaws|outlawed)\b/i, /\b(?:bans|banned|banning|outlaw\w*|prohibit(?:s|ed))\b/i),
+		sw('legalized', /\blegali[sz](?:es|ed)\b/i, /\blegali[sz]\w*\b/i),
+		sw('passed', /\b(?:passed|passes)\b/i, /\bpass(?:es|ed)\b/i),
+		sw('approved', /\bapprov(?:es|ed)\b/i, /\bapprov(?:es|ed|al)\b/i),
+		sw('signed', /\bsign(?:s|ed) (?:it|the|into|a)\b/i, /\bsign(?:s|ed)\b/i),
+		sw('enacted', /\b(?:enacts|enacted|adopts|adopted|issued|issues|finali[sz]es|finali[sz]ed)\b/i, /\b(?:enact\w*|adopt(?:s|ed|ion)|issu(?:es|ed)|finali[sz]\w*)\b/i),
+		sw('is law', /\b(?:is|are|became|becomes) (?:now )?(?:the )?law\b|\binto law\b/i, /\b(?:(?:is|became|becomes) (?:now )?(?:the )?law|into law|enact\w*)\b/i),
+		sw('in force', /\b(?:takes? effect|took effect|in force|comes? into force|came into force|is in effect)\b/i, /\b(?:takes? effect|took effect|in force|into force|in effect|effective (?:from|on))\b/i),
+		sw('now requires', /\b(?:now requires?|must now|now must|(?:are|is) now required|now (?:have|has) to)\b/i, /\b(?:now requires?|must now|now must|now required|takes? effect|took effect|in force|into force)\b/i),
+		sw('lifted', /\b(?:lift(?:s|ed) (?:the |its |a )?ban|ban is over|end(?:s|ed) (?:the |its |a )?ban|repeals|repealed)\b/i, /\b(?:lift(?:s|ed)|repeal\w*|end(?:s|ed) (?:the |its |a )?ban)\b/i),
+	],
+	enforcement: [
+		sw('fined', /\b(?:fines|fined)\b/i, /\b(?:fines|fined|penali[sz]ed|ordered to pay|imposed an? (?:fine|penalty))\b/i),
+		sw('ordered', /\border(?:s|ed) (?:\w+ ){0,3}to\b|\bcourt[- ]ordered\b/i, /\border(?:s|ed)\b/i),
+		sw('ruled', /\b(?:rules|ruled|ruling)\b/i, /\brul(?:es|ed|ing)\b/i),
+		sw('sentenced', /\bsentenc(?:es|ed)\b/i, /\bsentenc\w*\b/i),
+		sw('convicted', /\b(?:convicts|convicted|found (?:guilty|liable))\b/i, /\b(?:convict\w*|found (?:guilty|liable)|guilty plea|plead(?:s|ed)? guilty)\b/i),
+		sw('barred', /\b(?:banned|barred)\b/i, /\b(?:bans|banned|bars|barred)\b/i),
+		sw('settled', /\b(?:settles|settled|settlement)\b/i, /\bsettle\w*\b|\bagree(?:s|d) to pay\b|\bconsent order\b/i),
+		sw('sanctioned', /\bsanctioned\b/i, /\bsanction(?:s|ed)\b/i),
+		sw('seized', /\b(?:seizes|seized|confiscated|froze|frozen)\b/i, /\b(?:seiz\w*|confiscat\w*|froze|frozen|freez\w*)\b/i),
+		sw('shut down', /\b(?:shuts? down|shuttered|took down|dismantled)\b/i, /\b(?:shut(?:s|ting)? down|shutter\w*|takedown|took down|taken down|dismantl\w*)\b/i),
+		sw('dismissed', /\b(?:dismisses|dismissed|acquits|acquitted|overturns|overturned)\b/i, /\b(?:dismiss\w*|acquit\w*|overturn\w*|vacat\w*)\b/i),
+	],
+	launch: [
+		sw('launched', /\b(?:launched|launches)\b/i, /\blaunch(?:es|ed)\b/i),
+		sw('is live', /\b(?:is|are|went|goes) (?:now )?live\b|\bnow (?:live|available)\b|\brolled out\b|\bshipped\b|\bactivated\b|\bdeployed\b/i, /\b(?:live|available|roll(?:s|ed) out|shipp?(?:s|ed)|activat(?:es|ed)|deploy(?:s|ed)|launch(?:es|ed)|releas(?:es|ed))\b/i),
+	],
+	company: [
+		sw('acquired', /\b(?:acquired|bought|merged with|completed (?:the|its) (?:acquisition|purchase|merger|deal))\b/i, /\b(?:acquir(?:es|ed)|bought|buys|merg(?:es|ed)|complet(?:es|ed)|clos(?:es|ed))\b/i),
+		sw('raised', /\b(?:raised|closed (?:a|its|the) (?:round|deal|sale|funding))\b/i, /\b(?:rais(?:es|ed)|clos(?:es|ed)|secur(?:es|ed))\b/i),
+		sw('shut down', /\b(?:shut down|laid off|went bankrupt|filed for bankruptcy)\b/i, /\b(?:shut(?:s)? down|lay(?:s)? off|laid off|bankrupt\w*|wind(?:s|ing)? down)\b/i),
+	],
+};
+/** Provisional markers per category: with a provisional stage, every sentence that names the actor carries one. */
+export const STAGE_PROVISIONAL: Record<string, RegExp> = {
+	regulation: /\b(?:propos\w+|draft\w*|plans?|planned|would|could|seeks?|seeking|consider\w*|if (?:passed|approved|adopted|enacted|signed)|committee|panel|chamber|house|senate|awaits?|awaiting|pending|not yet|still (?:needs|has to|must)|next step|consultation|comment period|request for comment|review(?:s|ing)?|advanc\w+|ahead of a vote|to vote|expected to|set to|aims? to|wants? to|calls? for|urg\w+)\b/i,
+	enforcement: /\b(?:alleg\w+|accus\w+|charg(?:e|es|ed|ing)|indict\w*|su(?:es|ed|ing)|lawsuits?|complaint|claims?|seeks?|seeking|sought|investigat\w+|prob(?:e|es|ing)|den(?:y|ies|ied)|pending|not yet|has not (?:ruled|decided)|no (?:ruling|verdict|decision)|trial|arrest\w*|faces?|facing)\b/i,
+	launch: /\b(?:plans?|planned|will|announc\w+|set to|scheduled|expected|upcoming|roadmap|testnet|pilot\w*|postpon\w+|delay\w+|intends?|aims? to|next (?:week|month|quarter|year)|later this|coming)\b/i,
+	company: /\b(?:plans?|planned|agreed|agrees|in talks|propos\w+|intends?|to acquire|to buy|announc\w+|pending|subject to|expected|reported(?:ly)?|will|seeks?|files? (?:for|to)|filed (?:for|to))\b/i,
+};
+
+/** The role a crypto-news money figure has in its source, and the words that say that role. */
+export const FIGURE_ROLE_WORDS: Record<string, RegExp> = {
+	fine: /\b(?:fin(?:e|es|ed)|penalt(?:y|ies))\b/i,
+	settlement: /\b(?:settle\w*|agree(?:s|d) to pay)\b/i,
+	forfeiture: /\b(?:forfeit\w*|seiz\w+|recover\w*|freez\w+|frozen|froze)\b/i,
+	raise: /\b(?:rais(?:e|es|ed|ing)|round|funding)\b/i,
+	acquisition: /\b(?:acquir\w+|acquisition|buys?|buying|bought|deal|takeover|merger)\b/i,
+	loan: /\b(?:loans?|credit|debt|borrow\w*)\b/i,
+	'fund-size': /\b(?:funds?|program(?:me)?)\b/i,
+};
+/** How firm the source makes a figure: the script keeps it. */
+export const FIGURE_QUALIFIER_WORDS: Record<string, RegExp> = {
+	sought: /\b(?:seek(?:s|ing)?|sought|asks?|asking|asked|demand(?:s|ed|ing)?|wants?)\b/i,
+	proposed: /\b(?:propos\w+|would|plans?|planned|could)\b/i,
+	agreed: /\b(?:agree(?:s|d)|settle\w*|will pay)\b/i,
+	ordered: /\b(?:order(?:s|ed)|ruled|judge?ment)\b/i,
+};
+/** How exact the source makes a figure: "nearly $100 million" is never "$100 million". */
+export const FIGURE_BOUND_WORDS: Record<string, RegExp> = {
+	'up to': /\b(?:up to|as much as|at most|a maximum of|no more than)\b/i,
+	'at least': /\b(?:at least|a minimum of|no less than)\b/i,
+	'more than': /\b(?:more than|over|above|exceed\w*|upwards of)\b/i,
+	nearly: /\b(?:nearly|almost|close to|just under)\b/i,
+	'less than': /\b(?:less than|under|below|fewer than)\b/i,
+	about: /\b(?:about|around|roughly|approximately|some|an estimated)\b/i,
+};
+
+/** R9 additions. scope "all": every storyboard; "news-lane": the units of a crypto-news story only (narrowed after review). */
+export type ScopedPattern = Pattern & {scope: 'all' | 'news-lane'; fix: string; skipAfter?: RegExp};
+const sp = (code: string, label: string, scope: ScopedPattern['scope'], fix: string, re: RegExp, skipAfter?: RegExp): ScopedPattern => ({...p(code, label, re), scope, fix, ...(skipAfter ? {skipAfter} : {})});
+const FAKE_BEFORE = /\b(?:fake|phishing|malicious|bogus|scam|fraudulent|counterfeit|spoofed|cloned|attackers?|scammers?|hackers?)\b[^.!?]{0,30}$/i;
+export const PRICE_ADDED: ScopedPattern[] = [
+	sp('fund-flows', 'fund or ETF flows', 'all', 'Fund and ETF flows are market talk. Cut it.', /\b(?:ETFs?|ETPs?|(?:spot|index|exchange-traded|crypto|bitcoin|ether|investment) (?:funds?|products?))\b[^.!?]{0,40}?\b(?:saw|recorded|posted|drew|attracted|had|logged|shed|lost|bled|pulled in|took in)\b[^.!?]{0,40}?\b(?:in|out)flows?\b|\bnet (?:in|out)flows?\b|\b(?:ETF|fund) (?:in|out)flows?\b|\bassets under management\b/i),
+	sp('fund-flows', 'fund or ETF flows', 'all', 'Fund and ETF flows are market talk. Cut it.', /\bAUM\b/),
+	sp('token-sale', 'sale, listing or airdrop details', 'all', 'Sale, listing and airdrop details promote a token. Cut them; report the launch or the rule instead.', /\b(?:goes? on sale|went on sale|token sale|pre-?sale|public sale|will (?:be )?list(?:ed)? on|lists? on (?:binance|coinbase|kraken|okx|bybit|upbit|bithumb|gemini|bitstamp|kucoin|htx|mexc|robinhood|an exchange|exchanges|major exchanges)|listing on|new listings?|airdrop (?:date|starts?|begins?|goes live|claims?|snapshot)|early (?:buyers|investors|adopters)|get in early|(?:token|sale|presale|mint|airdrop) whitelist|whitelist (?:spots?|sale))\b/i, FAKE_BEFORE),
+	sp('market-reaction', 'market reaction', 'all', 'How an asset or the market reacted is market talk. Say what was decided, filed, launched or announced.', /\b(?:bitcoin|btc|ether|ethereum|eth|solana|sol|xrp|bnb|doge(?:coin)?|altcoins?|memecoins?|majors|crypto (?:markets?|prices?)|the market|markets)\b[^.!?]{0,25}?\b(?:held steady|holds steady|hold steady|steadied|was steady|is steady|led (?:the )?(?:majors|market|gains|losses|altcoins|way)|lagged|lags|outperform(?:s|ed)|underperform(?:s|ed)|edged (?:up|down|higher|lower)|hovered|hovers|traded (?:flat|sideways|higher|lower))\b|\bpriced in\b|\b(?:traders|investors|markets?) (?:bet|brace|eye|price|react|cheer|shrug|pile|flee|await|weigh)(?:s|d|ed|ing)?\b|\b(?:market|investor|trader) sentiment\b|\brisk appetite\b/i),
+	sp('legal-advice', 'legal or tax advice to the viewer', 'all', 'Never tell viewers what the law requires of them. Say what the source says the rule does, attributed.', /\byou (?:(?:do not|don'?t|will|now|must|may|still|no longer|will not|won'?t) )?(?:have to|need to|must|are required to|aren'?t required to|are not required to|are now required to)\s+(?:(?:report|declare|disclose) (?:your |any |all |the )?(?:crypto|gains|holdings|income|transactions|trades|wallets?|assets|tokens|coins|taxes)|pay (?:(?:any|more|less|no) )?(?:tax|taxes|capital gains|vat|duty)|register (?:with|as|your)|file (?:a |an |your )?(?:tax|return|form))\b|\bit is (?:now )?(?:legal|illegal|lawful|unlawful|allowed|permitted) for you\b|\byou (?:owe|won'?t owe|do not owe|don'?t owe)\b[^.!?]{0,20}\btax/i),
+	sp('financial-metrics', 'valuation, revenue or market metrics', 'news-lane', 'Valuations, revenue and market metrics are investment talk. Say what the company did.', /\b(?:valuation|valued at|values? [\w ]{1,30} at \$?\d|revenue|earnings|quarterly results|total value locked|TVL|market share|share price|stock price)\b/i),
+	sp('market-value', 'a value, volume or deposit level', 'news-lane', 'Values, volumes and deposit levels are market talk. Cut it.', /\b(?:fully diluted|FDV|trading volume|daily volume|open interest)\b|\b(?:deposits|TVL|total value locked|volume|supply|market cap)\b[^.!?]{0,30}?\b(?:cross(?:es|ed)?|top(?:s|ped)?|hits?|surpass(?:es|ed)?|exceed(?:s|ed)?|pass(?:es|ed)?|reach(?:es|ed)?)\b[^.!?]{0,20}?\$?\d|\b(?:is|are|now|stake|company|firm|startup|token|business) worth \$?\d/i),
+	sp('token-launch', 'a token launch', 'news-lane', 'A token going live is promotion, not news for this channel. Report the product, the rule or the company event, or cut it.', /\b(?:launch(?:es|ed|ing)?|debut(?:s|ed)?|unveil(?:s|ed)?|releas(?:es|ed)|introduc(?:es|ed))\b[^.!?]{0,25}?\b(?:its|a|the|their|new|own|native|governance)\s+(?:\w+\s+){0,2}?(?:tokens?|coins?|memecoins?|NFT collection|NFTs?)\b|\b(?:tokens?|coins?)\b[^.!?]{0,15}?\b(?:is|goes|went|now|are) live\b|\btoken generation event\b|\bTGE\b|\$[A-Z]{2,6}\b[^.!?]{0,20}?\b(?:launch|debut|goes live|went live)/i, FAKE_BEFORE),
+];
+
+/** Time words a crypto-news sentence may use only when the cited text has the same one (an old story never becomes "new"). */
+export const TIME_WORDS =
+	/\b(?:today|yesterday|tonight|this (?:week|morning|afternoon|evening)|earlier this week|(?:mon|tues|wednes|thurs|fri|satur|sun)day|just (?=announced|passed|approved|launched|filed|signed|issued|released|ruled)|new(?:ly)?(?!\s+(?:york|zealand|jersey|hampshire|mexico|delhi|south|orleans)))\b/gi;
+
+/** A company's own performance, safety or backing claims: only as "<company> says", and only in the source's word. */
+export const OWN_CLAIM =
+	/\b(?:fastest|largest|biggest|safest|most secure|most (?:advanced|scalable|decentrali[sz]ed|trusted)|(?:the|its|a|world['’]s|industry['’]s) first\b|first (?:ever|of its kind)|(?:the |a |world['’]s |industry[- ])leading|audited|fully (?:backed|collaterali[sz]ed|audited|compliant)|zero[- ]fees?|no fees|\d[\d,.]*\s?(?:k|m|million|thousand)?\s?TPS|transactions per second|bank-grade|military-grade|unhackable|guaranteed)\b/gi;
+/** "<the company> says": a generic speaker for an own claim. */
+export const COMPANY_SPEAKS = /\b(?:the (?:company|team|project|firm|protocol|foundation|developers?|exchange|issuer|startup)|it|they|its (?:developers|team|founders))\s+(?:says?|said|claims?|claimed|states?|stated|describes?|described|calls?|called|bills?|billed)\b/i;
+
+/** Lines of a story scene that state no fact: the label, a transition, the sign-off. */
+export const NON_FACTUAL =
+	/^(?:this is a developing story|next(?: up)?|now|moving on|on to|story (?:one|two|three|four|five|six|seven|eight|\d)|here is what (?:we know|happened|it changes)|that is (?:it|all)|what happened|what it changes|what we know|zoo['’]s one fix|badger['’]s red flag|our check|scam of the week|one more thing|and (?:finally|last))\b/i;
+/** Scenes whose lines are the show's own (a fix, a red flag, a beat, the sources card, a correction, the sign-off). */
+export const OWN_SEGMENTS = new Set(['zooOneFix', 'badgerRedFlag', 'beat', 'sources', 'correction', 'outroEndScreen']);
+
+/** Legal verbs in a headline: an unknown capitalised word next to one is treated as a person's name (R4). */
+export const LEGAL_TITLE_VERB =
+	/^(?:charged|charges|sued|sues|suing|arrested|arrests|sentenced|convicted|indicted|pleads|pleaded|pardoned|acquitted|appeals|appealed|extradited|faces|denies|jailed|accused|v|vs|against|guilty|testifies|testified|conviction|trial)$/i;

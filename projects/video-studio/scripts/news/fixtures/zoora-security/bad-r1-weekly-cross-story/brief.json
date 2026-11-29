@@ -1,0 +1,385 @@
+{
+  "schema": "zoora-security/weekly-brief@1",
+  "slug": "bad-r1-weekly-cross-story",
+  "week": "2026-W48",
+  "generatedAt": "2026-11-29T10:00:00Z",
+  "status": "confirmed",
+  "format": "weekly-roundup",
+  "incidents": [
+    {
+      "id": "2026-11-23-fixtureswap",
+      "name": "FixtureSwap",
+      "status": "confirmed",
+      "date": "2026-11-23",
+      "lane": "crypto",
+      "slot": "lead"
+    },
+    {
+      "id": "g-2026-11-25-fixturelend-enforcement",
+      "name": "FixtureLend",
+      "status": "confirmed",
+      "date": "2026-11-25",
+      "lane": "general",
+      "category": "enforcement",
+      "stage": "settled",
+      "stageLabel": "settled (no finding)",
+      "stageClass": "final",
+      "outcome": "settled",
+      "actors": [
+        "FixtureLend"
+      ],
+      "slot": "story-2"
+    },
+    {
+      "id": "g-2026-11-26-northland-regulation",
+      "name": "Northland",
+      "status": "confirmed",
+      "date": "2026-11-26",
+      "lane": "general",
+      "category": "regulation",
+      "stage": "proposed",
+      "stageLabel": "proposed (not passed)",
+      "stageClass": "provisional",
+      "actors": [
+        "Northland"
+      ],
+      "slot": "story-3"
+    }
+  ],
+  "sources": [
+    {
+      "id": "s1-wire",
+      "url": "https://news.example.com/2026/11/23/s1-wire",
+      "title": "FixtureSwap says attackers drained $4.2 million from its pools",
+      "publisher": "Example Wire",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-23T09:00:00Z",
+      "excerpt": "FixtureSwap says attackers drained $4.2 million from its liquidity pools, the company said in a statement.",
+      "lane": "crypto",
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-lab",
+      "url": "https://lab.example.org/2026/11/23/s1-lab",
+      "title": "Alert: FixtureSwap outflows",
+      "publisher": "Example Security Lab",
+      "kind": "security-firm",
+      "tier": "A",
+      "publishedAt": "2026-11-23T09:00:00Z",
+      "excerpt": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address.",
+      "lane": "crypto",
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-rpc",
+      "url": "https://rpc.example.net/trace/fixtureswap",
+      "title": "Transfer rows for the published address",
+      "publisher": "Example RPC",
+      "kind": "on-chain",
+      "tier": "A",
+      "publishedAt": "2026-11-27T12:00:00Z",
+      "excerpts": [
+        "transfer row 1 · 2026-11-23 · out of the pools",
+        "transfer row 2 · 2026-11-23 · out of the pools",
+        "transfer row 3 · 2026-11-23 · out of the pools"
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s2-wire",
+      "url": "https://news.example.com/2026/11/25/s2-wire",
+      "title": "Regulator sues FixtureLend over reserve statements",
+      "publisher": "Example Wire",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-25T09:00:00Z",
+      "excerpt": "The Example Markets Authority alleges FixtureLend misled customers about its reserves, according to a complaint filed on Friday.",
+      "lane": "general",
+      "citeAs": "Example Wire article, 2026-11-25",
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s2-ledger",
+      "url": "https://ledger.example.org/2026/11/27/s2-ledger",
+      "title": "FixtureLend settles with regulator",
+      "publisher": "Example Ledger",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-27T09:00:00Z",
+      "excerpt": "FixtureLend agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
+      "lane": "general",
+      "citeAs": "Example Ledger article, 2026-11-27",
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s3-dispatch",
+      "url": "https://dispatch.example.net/2026/11/26/s3-dispatch",
+      "title": "Northland ministry proposes licensing bill for exchanges",
+      "publisher": "Example Dispatch",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-26T09:00:00Z",
+      "excerpt": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence.",
+      "lane": "general",
+      "citeAs": "Example Dispatch article, 2026-11-26",
+      "incidentId": "g-2026-11-26-northland-regulation"
+    },
+    {
+      "id": "s3-ledger",
+      "url": "https://ledger.example.org/2026/11/27/s3-ledger",
+      "title": "Northland drafts exchange licensing rules",
+      "publisher": "Example Ledger",
+      "kind": "news",
+      "tier": "B",
+      "publishedAt": "2026-11-27T09:00:00Z",
+      "excerpt": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.",
+      "lane": "general",
+      "citeAs": "Example Ledger article, 2026-11-27",
+      "incidentId": "g-2026-11-26-northland-regulation"
+    }
+  ],
+  "facts": [
+    {
+      "id": "s1-f1",
+      "text": "Example Wire reports: \"FixtureSwap says attackers drained $4.2 million from its pools\"",
+      "sourceIds": [
+        "s1-wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-wire",
+          "text": "FixtureSwap says attackers drained $4.2 million from its pools"
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-e1",
+      "text": "FixtureSwap says attackers drained $4.2 million from its liquidity pools, the company said in a statement.",
+      "sourceIds": [
+        "s1-wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-wire",
+          "text": "FixtureSwap says attackers drained $4.2 million from its liquidity pools, the company said in a statement."
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-f2",
+      "text": "Example Security Lab reports: \"Alert: FixtureSwap outflows\"",
+      "sourceIds": [
+        "s1-lab"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-lab",
+          "text": "Alert: FixtureSwap outflows"
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-e2",
+      "text": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address.",
+      "sourceIds": [
+        "s1-lab"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-lab",
+          "text": "Example Security Lab flagged outflows of about 1,400 ETH from FixtureSwap pools to a newly funded address."
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-t1",
+      "text": "transfer row 1 · 2026-11-23 · out of the pools",
+      "sourceIds": [
+        "s1-rpc"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-rpc",
+          "text": "transfer row 1 · 2026-11-23 · out of the pools"
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-t2",
+      "text": "transfer row 2 · 2026-11-23 · out of the pools",
+      "sourceIds": [
+        "s1-rpc"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-rpc",
+          "text": "transfer row 2 · 2026-11-23 · out of the pools"
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s1-t3",
+      "text": "transfer row 3 · 2026-11-23 · out of the pools",
+      "sourceIds": [
+        "s1-rpc"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s1-rpc",
+          "text": "transfer row 3 · 2026-11-23 · out of the pools"
+        }
+      ],
+      "incidentId": "2026-11-23-fixtureswap"
+    },
+    {
+      "id": "s2-f1",
+      "text": "Example Wire reports: \"Regulator sues FixtureLend over reserve statements\"",
+      "sourceIds": [
+        "s2-wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s2-wire",
+          "text": "Regulator sues FixtureLend over reserve statements"
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s2-e1",
+      "text": "The Example Markets Authority alleges FixtureLend misled customers about its reserves, according to a complaint filed on Friday.",
+      "sourceIds": [
+        "s2-wire"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s2-wire",
+          "text": "The Example Markets Authority alleges FixtureLend misled customers about its reserves, according to a complaint filed on Friday."
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s2-f2",
+      "text": "Example Ledger reports: \"FixtureLend settles with regulator\"",
+      "sourceIds": [
+        "s2-ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s2-ledger",
+          "text": "FixtureLend settles with regulator"
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s2-e2",
+      "text": "FixtureLend agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said.",
+      "sourceIds": [
+        "s2-ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s2-ledger",
+          "text": "FixtureLend agreed to pay a $12 million fine to settle the case without admitting or denying the allegations, the Example Markets Authority said."
+        }
+      ],
+      "incidentId": "g-2026-11-25-fixturelend-enforcement"
+    },
+    {
+      "id": "s3-f1",
+      "text": "Example Dispatch reports: \"Northland ministry proposes licensing bill for exchanges\"",
+      "sourceIds": [
+        "s3-dispatch"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s3-dispatch",
+          "text": "Northland ministry proposes licensing bill for exchanges"
+        }
+      ],
+      "incidentId": "g-2026-11-26-northland-regulation"
+    },
+    {
+      "id": "s3-e1",
+      "text": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence.",
+      "sourceIds": [
+        "s3-dispatch"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s3-dispatch",
+          "text": "Northland's finance ministry proposed a licensing bill for crypto exchanges on Thursday; the draft would require exchanges to hold a licence."
+        }
+      ],
+      "incidentId": "g-2026-11-26-northland-regulation"
+    },
+    {
+      "id": "s3-f2",
+      "text": "Example Ledger reports: \"Northland drafts exchange licensing rules\"",
+      "sourceIds": [
+        "s3-ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s3-ledger",
+          "text": "Northland drafts exchange licensing rules"
+        }
+      ],
+      "incidentId": "g-2026-11-26-northland-regulation"
+    },
+    {
+      "id": "s3-e2",
+      "text": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement.",
+      "sourceIds": [
+        "s3-ledger"
+      ],
+      "excerpts": [
+        {
+          "sourceId": "s3-ledger",
+          "text": "The draft bill would require every crypto exchange in Northland to apply for a licence, the ministry said in a statement."
+        }
+      ],
+      "incidentId": "g-2026-11-26-northland-regulation"
+    }
+  ],
+  "figures": [
+    {
+      "incidentId": "g-2026-11-25-fixturelend-enforcement",
+      "sourceId": "s2-ledger",
+      "publisher": "Example Ledger",
+      "role": "fine",
+      "amount": 12000000,
+      "currency": "USD",
+      "qualifier": "agreed",
+      "quote": "agreed to pay a $12 million fine"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Example Markets Authority",
+      "kind": "org"
+    }
+  ],
+  "analysisOpportunities": [
+    {
+      "id": "s1-fund-flow",
+      "kind": "fund-flow",
+      "basis": "own-data",
+      "available": true,
+      "numbers": {
+        "transfers": 3,
+        "addresses": 1
+      }
+    }
+  ],
+  "mustNotSay": []
+}

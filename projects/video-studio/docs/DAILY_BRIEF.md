@@ -1,13 +1,20 @@
 # Daily brief: the morning runbook for channel 2
 
-The step-by-step run a scheduled cloud Claude session follows each morning for **The Zoo & Badger Show** (channel 2, working slug `zoora-security`, display name TBD): one daily Short, about 45–60 seconds, on one confirmed security story, approved by the owner on his phone before anything goes out.
+The step-by-step run a scheduled cloud Claude session follows each morning for **Zoodger News** (channel 2, code id `zoora-security`; the show name in `channel.json` is still "The Zoo & Badger Show" until the rename lands). Since the owner's decisions of 2026-11-28 the channel covers **all crypto news plus OPSEC** in three radar lanes (crypto security, AI security, crypto news), and its formats are:
 
-Binding rules, in this order: `docs/PROJECT_INSTRUCTIONS.md`, `CLAUDE.md` (section "Channel 2", owner rules of 2026-11-24), then this file.
+- **a Short of 45 to 60 seconds only on days when a story is worth it**: confirmed, sourced by two independent outlets, with real analysis. `prepare` exit 3 ("no video today") is the normal outcome;
+- **one weekly broadcast of 5 to 8 minutes** with several stories: see "The weekly broadcast" below. Its preparation and both gates are built; its voice, render, approval packet and approve steps are not, so nothing weekly is published yet.
+
+Everything is approved by the owner on his phone before anything goes out.
+
+Binding rules, in this order: `docs/PROJECT_INSTRUCTIONS.md`, `CLAUDE.md` (section "Channel 2", owner rules of 2026-11-24 and 2026-11-28), then this file.
 
 - Label developing stories "developing" and pin corrections.
 - Don't redraw or speculate about others' material; attribute every fact.
 - Don't publish daily unless each video adds real analysis.
 - A strike on either channel endangers both, so accuracy comes first.
+- No price, market or investment talk in any lane; no names of private individuals or suspects; no exploit how-tos; no income claims.
+- Never weaken a gate, a redaction rule or a test to make something pass (owner, 2026-11-28).
 - **Never upload, never publish, never post** before the owner's `APPROVE`. Even after it, the upload stays a manual YouTube Studio step (PROJECT_INSTRUCTIONS: "Do not upload or publish the video unless I request that separately").
 
 Everything runs from `projects/video-studio`. The tool is `node scripts/daily/run.ts` (no build step; Node ≥ 22.18 runs the TypeScript directly).
@@ -32,7 +39,7 @@ npm ci                      # Remotion and fonts (pinned)
 scripts/voice/setup.sh      # Kokoro (kokoro-onnx) venv and model files, about 15 s
 ```
 
-Needed: Node ≥ 22.18, Python 3, ffmpeg/ffprobe, the preinstalled headless Chromium (see CLAUDE.md, "Environment facts"). Network: the radar's hosts (api.llama.fi, the news feeds, rekt.news, hacked.slowmist.io, the security-firm blogs, and for the AI lane unit42.paloaltonetworks.com, www.microsoft.com, embracethered.com, www.bleepingcomputer.com, therecord.media, www.securityweek.com, www.darkreading.com, krebsonsecurity.com and incidentdatabase.ai) and api.mainnet-beta.solana.com for fund-flow traces. X/Twitter and Telegram are not reachable and are never used.
+Needed: Node ≥ 22.18, Python 3, ffmpeg/ffprobe, the preinstalled headless Chromium (see CLAUDE.md, "Environment facts"). Network: the radar's hosts (protos.com for the crypto-news lane, api.llama.fi, the news feeds, rekt.news, hacked.slowmist.io, the security-firm blogs, and for the AI lane unit42.paloaltonetworks.com, www.microsoft.com, embracethered.com, www.bleepingcomputer.com, therecord.media, www.securityweek.com, www.darkreading.com, krebsonsecurity.com and incidentdatabase.ai) and api.mainnet-beta.solana.com for fund-flow traces. X/Twitter and Telegram are not reachable and are never used.
 
 The general claim gate checks a private names list, `data/private/names.txt` (gitignored, so a fresh cloud checkout never has it). Without it the daily runs that gate with `--no-names`, explicitly, and the packet says so at the top; the news gate's name rule (R4) still refuses every personal name it does not know.
 
@@ -213,6 +220,39 @@ The drafts use only approved text, plus source names and links.
 
 `node scripts/daily/run.ts status <date-slug>` shows where an episode stands at any time.
 
+### 8. Commit the radar files, every day
+
+Commit `content/zoora-security/radar/<date>.json` and `.md` every day, video or not. The weekly broadcast reads the week's daily files from the checkout, and a scheduled cloud session's files exist only once they are committed. A week with fewer than 5 of them is "thin" and gets no broadcast without the owner's flag.
+
+## Crypto-news stories (the radar's lane "general")
+
+Regulation and policy, enforcement and court actions, launches and protocol upgrades, company and industry events. The lane id `general` is the radar's; it is not the general claim gate (`scripts/claims`).
+
+- The radar writes them to the `general` block of its daily file, never to `top` or `alsoSeen`. Stories about a person, from one aggregator or from a rumour are **held**: the block lists only their category, stage, outlet and reason; their headlines and links stay in the gitignored cache of the machine that ran the radar. The daily and the weekly never offer a held story.
+- `prepare` ranks all three lanes by score (ties go to the security lanes). A crypto-news story is worth a Short only when it is confirmed (a primary document, or two outlets that do not credit each other), passes the lane's bar (two independent outlet groups, no disagreement on the stage, a known organisation as the actor, a source that says who is affected), was not covered in the last 14 days (the same document, a shared article or a related id; never the name), and has real analysis.
+- Its analyses: `general-pattern-30d` (other stories of the category about the same actor in 7 or more daily files with the lane), `stage-timeline` (the stages our radar logged on different days) and `outlet-count` (a template). **The owner has not yet accepted the first two as real analysis** (`GENERAL_ANALYSIS_ACCEPTED = false` in `scripts/daily/lib/opportunities.ts`), so a crypto-news story becomes a Short only by `--pick`, and the packet then blocks until `brief.json` records `selection.ownerOverride`.
+- The brief carries the category, the **stage** ("proposed (not passed)", "alleged", "announced (not live)" ...), the outcome of a legal story, `figures` with a role (fine, settlement, raise ...; never a loss), and must-not-say entries for stage, legal status, identification by details, figures, market talk, public figures by role, a company's own claims, time words and possible duplicates (`relatedIds`: reports the radar could not merge; they never confirm each other and are never counted as separate stories).
+- The news gate (1.2.0) enforces it: a final word needs the same word in the cited text; an allegation keeps its verb and its owner; a settlement is not a finding; every factual line of a story scene is sourced and says who reports it; "this week", "today" and "new" need the cited text; sources are listed as "<Publisher> article, <date>". Codes and examples: `scripts/news/README.md`.
+- The Short's skeleton has no Rekt Meter and no diagram: cold open (kicker "Zoodger News"), a headline with the stage word, "What happened", "Our check", an optional One Fix, the sign-off.
+
+## The weekly broadcast
+
+```bash
+node scripts/daily/run.ts weekly prepare --week 2026-W48 [--radar live|reuse|offline] [--lead <id>] [--include <id,id>] [--exclude <id,id>] [--allow-thin] [--force]
+node scripts/daily/run.ts weekly check 2026-11-29-weekly
+```
+
+- **Inputs.** The week's daily radar files in the checkout (Monday to Sunday, live files only) and one 7-day sweep the command runs through the radar (`content/zoora-security/radar/weekly/<date>.json`; the subfolder is never read as daily history). Feeds keep one to three days, so only daily runs cover a week: **commit `content/zoora-security/radar/<date>.json` and `.md` every day, video or not.**
+- **Thin week.** With fewer than 5 daily files that carry the crypto-news block the rundown opens with "Thin week: <n> of 7 daily radar files ..." and `prepare` exits 3: a walk-back published on a missing day would not be seen. `--allow-thin` prepares one anyway and the brief records it; publishing it is the owner's decision.
+- **A story is in the week** when a tier-A/B source that votes for its status was published inside it. Its state is the latest file's; its score is the best one any file gave it without the recency and novelty factors; two ids that share an article or a document are one story.
+- **Eligible:** in the week; confirmed (a developing story only through `--include`, then labelled DEVELOPING everywhere); two independent sources or outlet groups; for an incident a mechanism a source states (the weekly waives only the explainer link; the lead and the Scam of the Week keep the radar's full bar); no unrecorded correction open on it; its sources read by the radar within the last 48 hours.
+- **Rundown:** the lead (three stored articles where possible), the best story of each lane group, then by score to 4 stories (5 with six or more eligible), at most 3 crypto-news stories, 2 of one category and 3 incidents of one type. A crypto-news story about a picked incident is told in that incident's slot and keeps its own status. Possible duplicates never take a second slot. The Scam of the Week is the best confirmed user-facing scam that is not the lead, never invented. Zoo's One Fix comes from a picked incident's evergreen topic, else from a standing OPSEC tip in `channel.json` (wording from The Crypto Security Checklist).
+- **Words come from the stored text.** 3.0 words a second; 900 to 1,400 words; the plan stops at 1,330 so beats and the sources card fit in 480 seconds. A slot's maximum is 1.5 spoken words per stored word of its story. When four stories cannot carry 900 words, more short stories are added (up to 8); when that is not possible, or fewer than 3 stories are eligible, `prepare` exits 3: "no broadcast this week". Never pad.
+- **Outputs:** `content/zoora-security/<Sunday>-weekly/brief.json` (schema `zoora-security/weekly-brief@1`: every source and fact id carries its slot prefix, every fact names its incident, each incident has its own status), `WRITER.md`, `research.md`, and `out/daily/<week>/rundown.{md,json}` with every candidate and why.
+- **`weekly check`** fails while: a TODO is left; a rundown story has no scenes in `news.stories`; there is no sources scene before the last scene; the narration is under 900 words ("add a story or publish nothing", never longer sentences) or over 1,400, or the estimate is over 480 seconds; a developing story is not in the title and every thumbnail; a correction candidate is unrecorded or a recorded correction has no correction scene; the storyboard presents no real analysis; or either gate fails. `build` and `approve` refuse a weekly folder.
+- **Fund flow.** As the rules stand, a weekly round-up fails the news gate without an analysis of kind fund-flow (R7.roundup-needs-fund-flow). None is available automatically: it needs a Solana incident whose addresses a tier-A source published. Never relabel another analysis as fund-flow. If none is possible, finish the storyboard, run `weekly check`, and report that single blocker to the owner.
+- **Proof run, 2026-11-29 (week 2026-W48):** thin week (1 of 7 daily files with the lane), exit 3. With `--allow-thin`: 4 stories, all crypto security, planned 902 to 1,330 words; no crypto-news story was eligible (none confirmed), no Scam of the Week, no real analysis available. No storyboard was written.
+
 ## Failure handling
 
 | Situation | What to do |
@@ -243,7 +283,10 @@ The drafts use only approved text, plus source names and links.
 | Path | Written by | What |
 | --- | --- | --- |
 | `content/zoora-security/channel.json` | owner / this tool | Channel settings:<br>• display name (TBD, the show name stands in), voice `im_nicola`, Badger;<br>• segments and cadence: a daily Short only with real analysis, a weekly long-form with fund flow;<br>• CTA and evergreen explainers (no URLs yet), offers `[]`, publish settings, rule references |
-| `content/zoora-security/radar/<date>.json` | radar | The day's candidates in both lanes, each with its `lane` (schema `zoora-security/radar@1`) |
+| `content/zoora-security/radar/<date>.json` | radar | The day's candidates in the two security lanes, each with its `lane` (schema `zoora-security/radar@1`), and the crypto-news lane in its `general` block (schema `zoora-security/radar-general@1`). **Commit it every day: the weekly reads it** |
+| `content/zoora-security/radar/weekly/<date>.json` | weekly prepare (radar) | The 7-day sweep; never daily history |
+| `content/zoora-security/<Sunday>-weekly/brief.json`, `WRITER.md`, `research.md` | weekly prepare | The weekly broadcast's brief (schema `zoora-security/weekly-brief@1`) and writer guide |
+| `out/daily/<ISO week>/rundown.{md,json}` | weekly prepare | Coverage, corrections to pin, every candidate and why (gitignored) |
 | `content/zoora-security/<date-slug>/brief.json` | prepare | Schema `zoora-security/daily-brief@1`, readable by the news gate |
 | `…/WRITER.md`, `…/research.md` | prepare | The writer's instructions; the must-not-say list for the general claim gate |
 | `…/storyboard.json` | the writer | The episode, in the show's format |
@@ -266,6 +309,8 @@ Every `out/` path is gitignored. Content files are committed, and this repositor
 | `node scripts/daily/run.ts approve <date-slug> --reply "APPROVE <date-slug>" [--by owner]` | 0 approved · 1 refused · 2 usage |
 | `node scripts/daily/run.ts approve <date-slug> --youtube-id <id>` | 0 recorded · 1 refused |
 | `node scripts/daily/run.ts status <date-slug>` | 0 |
+| `node scripts/daily/run.ts weekly prepare [--week] [--radar] [--lead] [--include] [--exclude] [--allow-thin] [--force]` | 0 brief ready · 3 no broadcast this week · 1 error · 2 usage |
+| `node scripts/daily/run.ts weekly check <Sunday>-weekly` | 0 pass · 1 findings · 2 usage |
 | `node --test scripts/daily/tests/*.test.ts` | The test suite. Every step is mocked except one end-to-end test that runs the real news gate. |
 
 Add `--json` for machine output, and `--root <dir>` to run against another checkout.
@@ -280,4 +325,12 @@ Add `--json` for machine output, and `--root <dir>` to run against another check
 - The announcer's credentials and the opt-in to post (`--apply` in `DAILY_ANNOUNCER_CMD`); `KIT_API_KEY` and `THREAT_BRIEF_KIT_FILTER` for the Threat Brief's Kit draft.
 - Whether the scheduled session should get the private names list (`data/private/names.txt`) for the general claim gate, or keep running it with `--no-names` (R4 still checks names).
 - An approval the session cannot relay on its own (for example a one-tap approval page that records who approved): today `approve` trusts the reply text the session passes.
-- The weekly long-form day.
+- The weekly broadcast's day and time, and whether a developing story may be in it at all.
+- The weekly and fund flow: keep news gate rule R7.roundup-needs-fund-flow, or replace it for the broadcast with "at least one real analysis"? With today's tools most weeks have no fund-flow trace, so most weeks have no broadcast.
+- Real analysis for crypto news: may the radar-history pattern and the stage timeline count? Until then a crypto-news story is a Short only by hand pick.
+- The weekly's bar for incidents: the weekly waives only the explainer link; the mechanism must be stated by a source. Keep that?
+- Where "no investment talk" ends for crypto news (funding rounds in with the amount as "raised", ETF approvals in and their flows out, listings, yields, airdrops, token launches, treasury moves, earnings out), and prediction markets (out today).
+- People in court stories: held for the owner every time, told by role only. Keep, or leave such stories out?
+- Sources: none of these hosts is read today and none was fetched: www.sec.gov, www.cftc.gov, www.justice.gov, home.treasury.gov, www.fincen.gov, www.federalreserve.gov, www.congress.gov, www.courtlistener.com, www.esma.europa.eu, www.fca.org.uk, www.europol.europa.eu, www.mas.gov.sg, www.sfc.hk, www.fsc.go.kr, blog.ethereum.org, bitcoincore.org, blockworks.com. Without a primary document the lane confirms a story only through two independent outlets.
+- The weekly voice, render (ShowEpisode), chapters, 1280x720 thumbnails, approval packet and approve step: not built.
+- The sign-off line ("Subscribe for the next broadcast." is a placeholder), the Saturday Scam of the Week video of the batch calendar, and the name of the Threat Brief email.

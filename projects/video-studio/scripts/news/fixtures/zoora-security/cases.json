@@ -437,6 +437,316 @@
       "codes": [
         "INPUT.brief"
       ]
+    },
+    {
+      "slug": "bad-r4-source-legal-name",
+      "about": "R4: a source title in storyboard.sources puts an unknown capitalised word next to a legal verb (a possible surname).",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.source-legal-name"
+      ]
+    },
+    {
+      "slug": "good-news-court",
+      "about": "Crypto-news lane, passes: a regulator's allegation kept as one, a settlement told as a settlement, each figure with its role, \"sought\" and \"up to\" kept.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "bad-r3-legal-status-dropped",
+      "about": "R3: the source reports an allegation; the script states the conduct as fact (\"misled customers\").",
+      "expect": [
+        "R3"
+      ],
+      "codes": [
+        "R3.legal-status-dropped"
+      ]
+    },
+    {
+      "slug": "bad-r3-verdict-language",
+      "about": "R3: \"broke the law\" although the cited text reports a settlement without admission.",
+      "expect": [
+        "R3"
+      ],
+      "codes": [
+        "R3.verdict-language"
+      ]
+    },
+    {
+      "slug": "bad-r1-general-figure-role",
+      "about": "R1: a fine told as a loss.",
+      "expect": [
+        "R1",
+        "R3"
+      ],
+      "codes": [
+        "R1.general-figure-role"
+      ]
+    },
+    {
+      "slug": "bad-r1-figure-qualifier-dropped",
+      "about": "R1: the source says \"sought ... up to $20 million\"; the script drops \"up to\".",
+      "expect": [
+        "R1"
+      ],
+      "codes": [
+        "R1.figure-qualifier-dropped"
+      ]
+    },
+    {
+      "slug": "bad-r4-general-source-form",
+      "about": "R4: a crypto-news source listed with its headline instead of \"<Publisher> article, <date>\".",
+      "expect": [
+        "R4"
+      ],
+      "codes": [
+        "R4.general-source-form"
+      ]
+    },
+    {
+      "slug": "good-news-dismissal",
+      "about": "Crypto-news lane, passes: a dismissed lawsuit told as what was alleged and how it ended.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "bad-r3-conduct-after-dismissal",
+      "about": "R3: the lawsuit was dismissed; the script says the court ruled the company committed fraud.",
+      "expect": [
+        "R3"
+      ],
+      "codes": [
+        "R3.conduct-after-dismissal",
+        "R3.verdict-language"
+      ]
+    },
+    {
+      "slug": "good-news-regulation",
+      "about": "Crypto-news lane, passes: a proposed bill told as a proposal in every line about the country.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "bad-r6-stage-upgraded",
+      "about": "R6: a proposal told as a rule in force (\"now requires\").",
+      "expect": [
+        "R6"
+      ],
+      "codes": [
+        "R6.stage-upgraded"
+      ]
+    },
+    {
+      "slug": "bad-r6-stage-marker-missing",
+      "about": "R6: a line about the country with no word that says the bill is only proposed (\"bill\" alone is not one).",
+      "expect": [
+        "R6"
+      ],
+      "codes": [
+        "R6.stage-marker-missing"
+      ]
+    },
+    {
+      "slug": "bad-r6-time-word",
+      "about": "R6: \"This week\" and \"new\" although no cited text says so.",
+      "expect": [
+        "R6"
+      ],
+      "codes": [
+        "R6.time-word"
+      ]
+    },
+    {
+      "slug": "bad-r1-story-sentence-unsourced",
+      "about": "R1: a factual line in a story scene with no source tag.",
+      "expect": [
+        "R1"
+      ],
+      "codes": [
+        "R1.story-sentence-unsourced"
+      ]
+    },
+    {
+      "slug": "bad-r3-story-unattributed",
+      "about": "R3: a tagged crypto-news claim that does not say who reports it.",
+      "expect": [
+        "R3"
+      ],
+      "codes": [
+        "R3.story-unattributed"
+      ]
+    },
+    {
+      "slug": "bad-r9-legal-advice",
+      "about": "R9: tells the viewer what the law requires of them.",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.legal-advice"
+      ]
+    },
+    {
+      "slug": "bad-r9-market-reaction",
+      "about": "R9: market reaction (\"Bitcoin held steady\").",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.market-reaction"
+      ]
+    },
+    {
+      "slug": "bad-r9-fund-flows",
+      "about": "R9: fund flows.",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.fund-flows"
+      ]
+    },
+    {
+      "slug": "bad-r9-token-sale",
+      "about": "R9: sale details (\"goes on sale\", \"early buyers\").",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.token-sale"
+      ]
+    },
+    {
+      "slug": "good-news-launch",
+      "about": "Crypto-news lane, passes: an announced upgrade told as a plan, the company's \"fastest\" claim as the company's.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "bad-r3-own-claim",
+      "about": "R3: the company's own \"fastest\" claim stated as fact.",
+      "expect": [
+        "R3"
+      ],
+      "codes": [
+        "R3.own-claim"
+      ]
+    },
+    {
+      "slug": "bad-r9-token-launch",
+      "about": "R9: a token going live told as news (and as live, which no source says).",
+      "expect": [
+        "R6",
+        "R9"
+      ],
+      "codes": [
+        "R9.token-launch"
+      ]
+    },
+    {
+      "slug": "bad-r9-financial-metrics",
+      "about": "R9: a valuation in a company story.",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.financial-metrics"
+      ]
+    },
+    {
+      "slug": "bad-r9-market-value",
+      "about": "R9: trading volume in a company story.",
+      "expect": [
+        "R9"
+      ],
+      "codes": [
+        "R9.market-value"
+      ]
+    },
+    {
+      "slug": "good-weekly-roundup",
+      "about": "Weekly round-up, passes: three stories with their own scenes and sources (prefixed ids), a fund-flow analysis from stored rows, a sources scene.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "good-weekly-correction",
+      "about": "Weekly round-up, passes: a recorded correction of the brief is said in a correction scene.",
+      "expect": [],
+      "codes": []
+    },
+    {
+      "slug": "bad-r8-correction-scene-missing",
+      "about": "R8: the brief carries a recorded correction, and no correction scene states it.",
+      "expect": [
+        "R8"
+      ],
+      "codes": [
+        "R8.correction-scene-missing"
+      ]
+    },
+    {
+      "slug": "bad-input-weekly-stories",
+      "about": "INPUT: a weekly round-up without news.stories.",
+      "expect": [
+        "INPUT"
+      ],
+      "codes": [
+        "INPUT.weekly-stories"
+      ]
+    },
+    {
+      "slug": "bad-r1-weekly-cross-story",
+      "about": "R1: story 2's scene cites story 1's source.",
+      "expect": [
+        "R1"
+      ],
+      "codes": [
+        "R1.weekly-cross-story"
+      ]
+    },
+    {
+      "slug": "bad-r1-weekly-story-unsourced",
+      "about": "R1: story 3 rests on tier-C sources only.",
+      "expect": [
+        "R1"
+      ],
+      "codes": [
+        "R1.weekly-story-unsourced",
+        "R1.tier-c-only"
+      ]
+    },
+    {
+      "slug": "bad-r2-weekly-story-label",
+      "about": "R2: story 3 is developing; the title, the thumbnail and the rundown say so, its own headline does not.",
+      "expect": [
+        "R2"
+      ],
+      "codes": [
+        "R2.weekly-story-label"
+      ]
+    },
+    {
+      "slug": "bad-r7-roundup-no-fund-flow",
+      "about": "R7 (existing rule, pinned): a weekly round-up whose only analysis is not a fund-flow analysis.",
+      "expect": [
+        "R7"
+      ],
+      "codes": [
+        "R7.roundup-needs-fund-flow"
+      ]
+    },
+    {
+      "slug": "bad-r7-fund-flow-unsupported",
+      "about": "R7: an analysis relabelled fund-flow: no on-chain or tracker source, no trace offered by the brief.",
+      "expect": [
+        "R7"
+      ],
+      "codes": [
+        "R7.fund-flow-unsupported"
+      ]
     }
   ]
 }
