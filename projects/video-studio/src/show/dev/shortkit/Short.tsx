@@ -3,7 +3,7 @@
  * furniture drawn over them (nothing here draws text of its own except the sources card's rows, which use the
  * engine's card and fitted text):
  *  - furniture/TagRow: topic tag + DEVELOPING (with its as-of line) at the vertical header row (V_TAG_ROW)
- *  - furniture/LowerThird: headline plate + source line at V_LOWER_THIRD (glides in when the headline changes)
+ *  - furniture/LowerThird: headline plate + source line at V_LOWER_THIRD (on the first frame of every shot)
  *  - the detail tier (onScreen.detail, optional): a second slate tier under the source tier, in the source tier's own
  *    colours and padding, up to two lines, gliding in with the plate (layout.ts DETAIL)
  *  - furniture/ChannelBug: the channel mark, right edge at x 950, on the desk front
@@ -19,7 +19,7 @@ import type {KitProps, KitShot} from './types';
 import {TagRow} from '../../furniture/TagRow';
 import {LowerThird} from '../../furniture/LowerThird';
 import {ChannelBug, bugWidth} from '../../furniture/ChannelBug';
-import {FURNITURE_ROWS, PLATE_IN, PLATE_WIPE} from '../../furniture/rules';
+import {FURNITURE_ROWS, PLATE_WIPE} from '../../furniture/rules';
 import {PLATE, PLATE_PAD} from '../../furniture/headlineFit';
 import {useFits} from '../../furniture/trialFit';
 import {sourceColors} from '../../furniture/SourceTier';
@@ -61,7 +61,7 @@ const Clip: React.FC<{src: string; frames: number; window: number}> = ({src, fra
 
 /**
  * The detail tier: under the source tier of THIS shot's plate (one or two lines, decided exactly as LowerThird decides
- * it), the source tier's colours, outline and padding, up to two lines; it glides in with the plate.
+ * it), the source tier's colours, outline and padding, up to two lines; it shows with the plate.
  */
 const DetailTier: React.FC<{text: string; headline: string; enterAt: number | null; local: number; lang: KitProps['lang']}> = ({text, headline, enterAt, local, lang}) => {
 	const rows = FURNITURE_ROWS.vertical;
@@ -110,6 +110,11 @@ const ShotFurniture: React.FC<{shot: KitShot; enterAt: number | null; lang: KitP
 	);
 };
 
+/** The card's footer. The description lists each outlet with its site, not an article link, so it says "Sources". */
+const CARD_FOOTER = 'Sources in the description';
+/** The flat layer between the held picture and the sources card. */
+const CARD_DIM = 'rgba(11, 12, 15, 0.78)';
+
 const SourcesCard: React.FC<{rows: KitProps['card']['rows']; lang: KitProps['lang']}> = ({rows, lang}) => {
 	const box = cardBox(rows.length);
 	const pad = 26;
@@ -129,7 +134,7 @@ const SourcesCard: React.FC<{rows: KitProps['card']['rows']; lang: KitProps['lan
 					</React.Fragment>
 				);
 			})}
-			<FitText text={EN_SHOW_UI.linksBelow} spec={t('body', 700, 30, 24, 1, 1.0)} lang={lang} box={{x: box.x + pad, y: box.y + box.h - pad - foot + 8, w: box.w - 2 * pad, h: foot - 8}} color={G.inkMuted} align="right" valign="center" what="sources footer" />
+			<FitText text={CARD_FOOTER} spec={t('body', 700, 30, 24, 1, 1.0)} lang={lang} box={{x: box.x + pad, y: box.y + box.h - pad - foot + 8, w: box.w - 2 * pad, h: foot - 8}} color={G.inkMuted} align="right" valign="center" what="sources footer" />
 		</PanelCard>
 	);
 };
@@ -171,12 +176,15 @@ export const KitShort: React.FC<KitProps> = (p) => {
 						<Freeze frame={Math.min(last.clipFrames, last.durationInFrames) - 1}>
 							<OffthreadVideo src={staticFile(last.clip)} muted style={{width: '100%', height: '100%', objectFit: 'cover'}} />
 						</Freeze>
+						{/* one flat dark layer, so no piece of the hosts shows around the card */}
+						<AbsoluteFill style={{backgroundColor: CARD_DIM}} />
 					</Sequence>
 					{ready ? (
 						<>
-							{p.shots.map((s, i) => {
-								const prev = p.shots[i - 1];
-								const enterAt = i === 0 || (prev && prev.headline === s.headline) ? null : PLATE_IN;
+							{p.shots.map((s) => {
+								// The plate is on the first frame of every shot. With hard cuts between shots, a plate that entered
+								// PLATE_IN frames late read as the headline blinking off and on at each cut (final review, 2026-11-30).
+								const enterAt: number | null = null;
 								return (
 									<Sequence key={`f-${s.id}`} from={s.from} durationInFrames={s.durationInFrames} name={`furniture ${s.id}`}>
 										<ShotFurniture shot={s} enterAt={enterAt} lang={p.lang} />

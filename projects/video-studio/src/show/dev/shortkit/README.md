@@ -73,8 +73,8 @@ Warned: estSeconds outside 4-9 s. This tool does NOT check facts: the script mus
    Measured on Kokoro stand-in audio against Kokoro's true word times: start error median 137 ms, 90% under 345 ms,
    worst 805 ms (75 words). Expect the same order of error on another voice; look at the result.
 4. **Graphics** (`Short.tsx`, `layout.ts`): the engine's `TagRow` (topic tag, DEVELOPING with its as-of line) at
-   y 204, `LowerThird` (headline plate and source line; glides in when the headline changes) at y 300-506, an optional
-   detail tier (`onScreen.detail`: the source tier's colours, up to two lines, gliding in with the plate) right under
+   y 204, `LowerThird` (headline plate and source line, on the first frame of every shot) at y 300-506, an optional
+   detail tier (`onScreen.detail`: the source tier's colours, up to two lines, shown with the plate) right under
    the source tier, worst case y 506-596, all above the faces; `ChannelBug` (the channel mark) at y 1337-1381, right edge x 950; captions at y 1397-1536 (inside the
    Shorts safe area, left of the buttons column); the sources card (`PanelCard`) sized to its rows. `layoutIssues`
    checks every box against the safe area, the faces band and the buttons column before anything renders.
