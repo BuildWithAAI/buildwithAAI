@@ -27,6 +27,20 @@ PRONUNCIATIONS: dict[str, dict[str, str]] = {
         "aml": "Ay M L",
         "degen": "dee jen",
         "degens": "dee jens",
+        # 2026-11-29 (weekly pilot, voice producer): espeak keeps the dot inside "rekt.news", Kokoro reads it as a
+        # sentence mark, and the take adds a 250 ms sentence pause mid-name (as with Pump.fun);
+        # "DefiLlama" came out "dih-fee llama" (the house reading of DeFi is "dee fye"); "SAFU" came out "SAH-foo"
+        # (Binance's fund name is said "safe-oo"). "THORChain" was already read "thor chain"; spelling it as two words
+        # only lets the word aligner see both words (a coincidental 1:1 token count had shifted six captions).
+        "rekt.news": "rekt dot news",
+        "defillama": "dee fye llama",
+        "defillama's": "dee fye llama's",
+        "safu": "say foo",
+        "thorchain": "thor chain",
+        # 2026-11-29 (weekly pilot r4 voice): espeak already reads "CoinDesk" as two words (kˈɔɪn dˈɛsk); spelling it so
+        # keeps the audio the same and stops a coincidental 1:1 token count in s14 ("do not" and "of a" merge, CoinDesk
+        # splits twice) that shifted about 30 captions by one word.
+        "coindesk": "coin desk",
     },
     # es / pt-br: the dub glossary's single-word respellings (scripts/dub/lib/glossary.ts RESPELL), so a dub that forgets
     # the {term|spoken} markup is still read the same way (espeak es said "memecoins" as me-ME-coins).

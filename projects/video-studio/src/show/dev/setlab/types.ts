@@ -140,6 +140,8 @@ export type SetLabProps = {
 	cast?: boolean;
 	/** false: no HTML furniture at all (used by the measure step). */
 	furniture?: boolean;
+	/** false: hide the DEV FIXTURE badge (clean reference frames only; default true, so every lab frame keeps it). */
+	badge?: boolean;
 	/** true: a 4-second clip (120 frames) with a slow push-in from 1 to `pushTo`. */
 	clip?: boolean;
 	pushTo?: number;

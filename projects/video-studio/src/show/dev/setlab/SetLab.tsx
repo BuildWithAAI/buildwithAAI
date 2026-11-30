@@ -54,7 +54,7 @@ export const SetLab: React.FC<SetLabProps> = (props) => (
 	</FontGate>
 );
 
-const LabBody: React.FC<SetLabProps> = ({design: key, camera, story = true, lowerThird = true, tags = true, channelMark = true, onAir = true, card, cast = true, furniture = true, clip = false, pushTo = PUSH_TO}) => {
+const LabBody: React.FC<SetLabProps> = ({design: key, camera, story = true, lowerThird = true, tags = true, channelMark = true, onAir = true, card, cast = true, furniture = true, badge = true, clip = false, pushTo = PUSH_TO}) => {
 	const frame = useCurrentFrame();
 	const d = DESIGNS[key];
 	const def = d.cameras[camera];
@@ -125,7 +125,7 @@ const LabBody: React.FC<SetLabProps> = ({design: key, camera, story = true, lowe
 					{channelMark && markBox ? <ChannelBug box={markBox} name={LAB_COPY.channelName} lang="en" /> : null}
 				</>
 			) : null}
-			<ReviewBadges items={[LAB_COPY.badge]} right={REVIEW_NEWS[cam.format].right} bottom={REVIEW_NEWS[cam.format].bottom} frameWidth={width} row={REVIEW_NEWS[cam.format].row} />
+			{badge ? <ReviewBadges items={[LAB_COPY.badge]} right={REVIEW_NEWS[cam.format].right} bottom={REVIEW_NEWS[cam.format].bottom} frameWidth={width} row={REVIEW_NEWS[cam.format].row} /> : null}
 		</AbsoluteFill>
 	);
 };

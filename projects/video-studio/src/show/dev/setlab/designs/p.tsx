@@ -220,7 +220,7 @@ const makeDesign = (t: Treatment, name: string): SetDesign => {
 	const Back: React.FC<LabFrame> = (f) => (
 		<g data-part="plateBack">
 			<PlateImage file={files.back} />
-			{f.cam.storyBox ? <WallStory box={f.cam.storyBox} story={f.story} /> : null}
+			{f.cam.storyBox && f.story ? <WallStory box={f.cam.storyBox} story={f.story} /> : null}
 			{t === 't1' ? null : <ChairShadows badger={f.cam.badgerSeat} cast={f.cam.cast} />}
 		</g>
 	);
