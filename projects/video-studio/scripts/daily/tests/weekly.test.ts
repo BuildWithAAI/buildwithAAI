@@ -205,6 +205,14 @@ describe('weekly prepare and weekly check', () => {
 			assert.ok(!writer.includes('"shorts"'));
 			// studio team (repair round 7): card bullets keep the source's modality
 			assert.ok(writer.includes('- **Card bullets keep the source\'s modality** ("ordered", "proposed", "says", "alleges"): a bullet never states as done what the source only orders, proposes or alleges'), 'the modality line');
+			// owner rule, 2026-12-01: plain words, before the skeleton, and the writer's check in the hand-over list
+			const plainAt = writer.indexOf('## Plain words (owner rule, 2026-12-01)');
+			assert.ok(plainAt > writer.indexOf('## Rules for every story') && plainAt < writer.indexOf('## Storyboard skeleton'), 'the plain-words section sits with the rules, before the skeleton');
+			for (const part of ['scripts/plain/glossary.json', 'aim for eight words', '"Why it matters" is not advice', 'never advice to buy, sell, move money, report or register', '18 words at most', 'why it matters to an ordinary person', 'cut a fact, never the explanation', 'Nothing here loosens another rule', 'A comparison must not add a fact', 'must not become a claim that needs a source', 'Never round or merge figures', 'drop a fact']) assert.ok(writer.includes(part), part);
+			assert.ok(!writer.includes('a digital dollar'), 'not the central-bank-sounding wording');
+			assert.ok(writer.includes('`<Outlet>` says they could not since the hack.'), 'the attributed example');
+			assert.ok(writer.includes(`2. Run \`node scripts/plain/check.ts content/zoora-security/${r.slug}\` and fix every error; read the warnings`), 'the hand-over step');
+			assert.ok(writer.indexOf('node scripts/plain/check.ts content/zoora-security/') < writer.indexOf(`Run \`node scripts/daily/run.ts weekly check ${r.slug}\``), 'the plain check comes before weekly check');
 		} finally {
 			cleanup();
 		}

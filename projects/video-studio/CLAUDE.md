@@ -60,6 +60,14 @@ Stop for owner review at the end of every phase.
   - Don't redraw or speculate about others' material; attribute every fact.
   - Don't publish daily unless each video adds real analysis.
   - A strike on either channel endangers both, so accuracy comes first.
+- **Plain words (owner, 2026-12-01, binding).** The owner's words: "explanations of the video of what's going on need to be simple and enough people can understand ... you gotta give them ways to understand it." Every script, daily or weekly, is written for an adult who has never used crypto and hears each line once:
+  1. Say what happened in everyday words. A technical word appears only if the viewer needs it, and is explained where the viewer first hears it (the same sentence or the next), as briefly as stays true (aim for eight words: "USDC, a company's dollar coin").
+  2. Give ways to understand: at most one everyday comparison per hard idea, worded as a comparison ("like", "think of it as"). A comparison never adds a fact and never changes what a source said.
+  3. One idea per sentence, 18 words at most.
+  4. Say once why it matters to an ordinary person.
+  5. Fewer facts, explained, beat more facts, unexplained: when time is short, cut a fact, never the explanation.
+  6. Nothing here loosens another rule: attribution, stage words, DEVELOPING, exact figures, no price talk, no names and no how-tos all stay.
+  The writer's check is `node scripts/plain/check.ts <content folder | script.json>`; its reviewed word list is `scripts/plain/glossary.json` (see `scripts/plain/README.md`). It is a writer's check, not a build gate yet.
 - **Zoora AI channel cadence (written 2026-11-24; see the 2026-11-28 block above: the news channel is the focus and the story video was dropped):** 2 long story episodes a week plus daily Shorts cut from them. The best security stories later become Zoora AI "POV" episodes, so the two channels feed each other.
 
 ## Art quality rules (owner, 2026-11-24) — binding

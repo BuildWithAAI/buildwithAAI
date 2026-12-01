@@ -213,6 +213,44 @@ export const NEWS_LANE_RULES = [
 	'**Traps the gate already had:** "dropped 30 percent" trips the price-move rule (say "cut fees by 30 percent" only when the source does, or leave the number out); "connect a wallet" outside a never/don\'t sentence trips the call-to-action rule; the word "price" is refused; a card with a cause word such as "phishing" needs a cited source that uses the word.',
 ];
 
+/**
+ * The owner's plain-words rule (2026-12-01, binding; CLAUDE.md "Channel 2"), as WRITER.md lines for the daily and the
+ * weekly. The writer's check is scripts/plain/check.ts; it lives outside scripts/daily and is named here as text only.
+ */
+export const PLAIN_WORDS_HEADING = '## Plain words (owner rule, 2026-12-01)';
+export const PLAIN_WORDS_CHECK = 'node scripts/plain/check.ts';
+export const plainWordsSection = (): string[] => [
+	PLAIN_WORDS_HEADING,
+	'',
+	'The owner\'s words: "explanations of the video of what\'s going on need to be simple and enough people can understand ... you gotta give them ways to understand it." Write every line for an adult who has never used crypto and hears it once.',
+	'',
+	'1. **Say what happened in everyday words.** Use a technical word only if the viewer needs it, and explain it where the viewer first hears it, in the same sentence or the next one, as briefly as stays true (aim for eight words: "USDC, a company\'s dollar coin"). Look each one up in `scripts/plain/glossary.json`: say its `short` wording (or its `plain` wording when there is no `short`); `plain` and `note` say what the word means and how not to misuse it.',
+	'2. **Give ways to understand.** At most one everyday comparison per hard idea, worded as a comparison ("like", "think of it as"). It never adds a fact and never changes what a source said.',
+	'3. **One idea per sentence, 18 words at most.** A figure such as "$6.36 billion" counts as two words.',
+	'4. **Say once why it matters to an ordinary person** ("If you keep crypto on an app, ..."). Make it a safety habit or a fact the source states, never advice to buy, sell, move money, report or register, and never a judgement about a company.',
+	'5. **Fewer facts, explained, beat more facts, unexplained.** When the word budget is tight, cut a fact, never the explanation.',
+	'6. **Nothing here loosens another rule.** Attribution, stage words, DEVELOPING, exact figures, no price talk, no names and no how-tos all stay.',
+	'',
+	'Two examples (invented facts; `<Outlet>` stands for the cited outlet):',
+	'',
+	'- Before: "`<Outlet>` reports the exchange has lifted the withdrawal suspensions imposed after the hack." After: "Customers of the exchange, a company that holds people\'s crypto, can take their money out again, `<Outlet>` reports. `<Outlet>` says they could not since the hack."',
+	'- Before: "Prosecutors are seeking forfeiture of $12 million in USDC tied to the hack, `<Outlet>` reports." After: "Prosecutors are seeking to keep $12 million in USDC, a company\'s dollar coin, `<Outlet>` reports. That is a request; a court decides."',
+	'',
+	'Every factual sentence in an After line still names its outlet and still carries its `[src:<id>]` tag in the storyboard; the speaker stays whoever the source says spoke.',
+	'',
+	'Traps:',
+	'',
+	'- A comparison must not add a fact ("like a bank robbery" says how it was done; say only what the source says).',
+	'- An explanation must not become a claim that needs a source. Explain the word ("a mixer, a service that hides where crypto came from"), never the case ("the mixer hid the money") unless the cited text says so.',
+	'- Never round or merge figures to make a line simpler. Keep each figure exactly as the source gives it, with its own outlet.',
+	'- When the word budget is tight, drop a fact; never drop the explanation or the attribution.',
+	'- "Why it matters" is not advice: no "you should move/sell/buy", no "you have to report/pay/register", no "X is not safe".',
+	'- An explanation of a legal word keeps the stage: "seeking to keep" is a request, "forfeited" only when the source says a court ordered it; a freeze is a court\'s only when the source says so.',
+	'',
+	`Check it: \`${PLAIN_WORDS_CHECK} <episode folder>\` lists every unexplained term (error), long sentence, crowded figures, reading level and a missing "why it matters to you" (warnings). It is a writer's check, not a build gate yet. How it decides: \`scripts/plain/README.md\`.`,
+	'',
+];
+
 /** WRITER.md guidance for a crypto-news story (the radar's lane "general"). */
 export const generalStoryBlock = (b: DailyBrief): string[] => {
 	const g = b.incident.general;
@@ -409,6 +447,7 @@ export const renderWriterMd = (b: DailyBrief, ch: ChannelConfig): string => {
 		'- Adults only; nothing child-directed.',
 		'',
 	);
+	out.push(...plainWordsSection());
 	out.push('## Claim tags and markup', '');
 	out.push(
 		'- `[src:<id>]` right after each factual claim (several ids: `[src:a,b]`). Ids come from the Sources table.',
@@ -450,9 +489,10 @@ export const renderWriterMd = (b: DailyBrief, ch: ChannelConfig): string => {
 	out.push(
 		`1. Re-read every sentence against its excerpt above. Fix or cut anything that is not in it.`,
 		`2. Count the words: ${minW}–${maxW}.`,
-		`3. Run \`node scripts/daily/run.ts build ${b.slug} --only gates\` until both gates pass, then the full \`node scripts/daily/run.ts build ${b.slug}\`. It runs the general claim gate (\`scripts/claims/check.ts\`, which also reads research.md's "Must not say"), the news gate (\`node scripts/news/gate.ts ${b.slug}\`), the voice (im_nicola), the render, the thumbnails and the publish kit, then writes the approval packet.`,
-		'4. A gate failure lists the fix for each finding. Fix and rebuild, or switch to an alternate (`prepare --pick <incident id>`).',
-		'5. Never upload or post anything. The owner approves on his phone; uploads stay manual in YouTube Studio.',
+		`3. Run \`${PLAIN_WORDS_CHECK} content/zoora-security/${b.slug}\` and fix every error; read the warnings (owner rule, 2026-12-01).`,
+		`4. Run \`node scripts/daily/run.ts build ${b.slug} --only gates\` until both gates pass, then the full \`node scripts/daily/run.ts build ${b.slug}\`. It runs the general claim gate (\`scripts/claims/check.ts\`, which also reads research.md's "Must not say"), the news gate (\`node scripts/news/gate.ts ${b.slug}\`), the voice (im_nicola), the render, the thumbnails and the publish kit, then writes the approval packet.`,
+		'5. A gate failure lists the fix for each finding. Fix and rebuild, or switch to an alternate (`prepare --pick <incident id>`).',
+		'6. Never upload or post anything. The owner approves on his phone; uploads stay manual in YouTube Studio.',
 		'',
 	);
 	if (b.alternates.length) {

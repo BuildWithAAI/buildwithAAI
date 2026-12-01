@@ -1,0 +1,15 @@
+{
+	"version": 1,
+	"channel": "zoora-security",
+	"slug": "fixture-plain-story",
+	"lang": "en",
+	"title": "Invented fixture: a plain-words show storyboard",
+	"fiction": false,
+	"scenes": [
+		{"id": "s01", "type": "hook", "segment": "coldOpen", "narration": "Example Wire reports that Northwind Exchange has lifted its withdrawal suspension [src:examplewire].", "onScreen": {"kicker": "Threat Brief", "title": "Customers can take their money out again", "bullets": ["Northwind: a company that holds people's crypto"]}},
+		{"id": "s02", "type": "talk", "segment": "headline", "narration": "The exchange says the hack hit its hot wallet [src:examplewire]. That is the part of its crypto kept online.", "onScreen": {"title": "What was hit"}},
+		{"id": "s03", "type": "talk", "segment": "desk", "narration": "The exchange says {$4.2 million|four point two million dollars} in USDC, a company's dollar coin, was taken [src:examplewire].", "onScreen": {"title": "Reported loss", "bullets": ["$4.2 million, per Example Wire"]}},
+		{"id": "s04", "type": "talk", "segment": "zooOneFix", "narration": "If you keep crypto on an app, turn on every alert it offers.", "onScreen": {"fix": "Turn on every alert"}}
+	],
+	"sources": [{"id": "examplewire", "title": "Example Wire article, 2026-11-20", "url": "https://example.com", "publisher": "Example Wire", "publishedAt": "2026-11-20", "accessed": "2026-11-21", "status": "verified"}]
+}

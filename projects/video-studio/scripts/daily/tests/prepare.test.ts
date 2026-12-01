@@ -165,6 +165,22 @@ describe('WRITER.md and research.md', () => {
 		assert.equal(sk.scenes[0].onScreen.kicker, 'Threat Brief');
 		assert.deepEqual(sk, skeleton(b, channel()));
 	});
+	it('carries the owner\'s plain-words rule (2026-12-01) before the writer writes, and the check in the hand-over list', () => {
+		const b = briefFor(fixtureSwap());
+		const md = renderWriterMd(b, channel());
+		const at = md.indexOf('## Plain words (owner rule, 2026-12-01)');
+		assert.ok(at > md.indexOf('## Tone') && at < md.indexOf('## Claim tags and markup') && at < md.indexOf('## Storyboard skeleton'), 'right after Tone, before the skeleton');
+		for (const part of ['never used crypto', 'scripts/plain/glossary.json', 'aim for eight words', '"USDC, a company\'s dollar coin"', 'in the same sentence or the next one', 'never advice to buy, sell, move money, report or register', '"Why it matters" is not advice', '"like", "think of it as"', '18 words at most', 'why it matters to an ordinary person', 'cut a fact, never the explanation', 'Nothing here loosens another rule', 'Before:', 'After:', 'A comparison must not add a fact', 'must not become a claim that needs a source', 'Never round or merge figures', 'drop a fact', 'scripts/plain/README.md'])
+			assert.ok(md.includes(part), part);
+		assert.ok(!md.includes('a digital dollar'), 'not the central-bank-sounding wording');
+		// every After sentence of the examples names the outlet (attribution is never dropped to make a line simpler)
+		const afters = [...md.matchAll(/After: "([^"]+)"$/gm)].map((m) => m[1]);
+		assert.equal(afters.length, 2, 'two examples');
+		for (const a of afters) for (const sentence of a.split(/(?<=\.) /)) assert.ok(sentence.includes('`<Outlet>`') || /^That is a request/.test(sentence), `After sentence without the outlet: ${sentence}`);
+		assert.ok(md.includes(`3. Run \`node scripts/plain/check.ts content/zoora-security/${b.slug}\` and fix every error; read the warnings`), 'the hand-over step');
+		assert.ok(md.indexOf('node scripts/plain/check.ts content/zoora-security/') < md.indexOf(`--only gates`), 'the plain check comes before the gates');
+		for (const kept of ['1. Re-read every sentence against its excerpt above.', '2. Count the words:', '5. A gate failure lists the fix for each finding.', '6. Never upload or post anything.']) assert.ok(md.includes(kept), kept);
+	});
 	it('prefills the Rekt Meter from the brief: a tier-A figure and a different outlet beside it', () => {
 		const r = rektFor(briefFor(fixtureSwap()));
 		assert.deepEqual(r, {loss: '$4,200,000', usd: 4200000, source: 'defillama-hacks', alt: {loss: '$4.5 million', usd: 4500000, source: 'examplewire'}});

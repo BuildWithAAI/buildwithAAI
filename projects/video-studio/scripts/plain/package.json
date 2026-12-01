@@ -1,0 +1,6 @@
+{
+	"name": "zoora-plain-words",
+	"private": true,
+	"type": "module",
+	"description": "Plain-words check for channel 2 scripts (owner rule, 2026-12-01). Run with node directly; see README.md."
+}

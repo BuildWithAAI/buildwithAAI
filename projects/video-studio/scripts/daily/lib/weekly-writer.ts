@@ -13,7 +13,7 @@ import {citableLosses, incidentName, incidentTitle, sourceKey} from './radar.ts'
 import type {BriefFact, BriefFigure, BriefIncident, BriefSource, MustNotSay, Opportunity} from './types.ts';
 import {clip, shortDate, usdExact} from './util.ts';
 import {PLAN_MAX_WORDS, WEEKLY_SECONDS, WEEKLY_WORDS, WEEKLY_WORDS_PER_SECOND, knownNames, weekNumbers, type Budget, type Coverage, type Rundown, type Slot, type WeekEntry, type WeekRange} from './weekly.ts';
-import {cell, isRealAnalysis, NEWS_KICKER, NEWS_LANE_RULES, OWN_DATA_WAIVER_REASON} from './writer.ts';
+import {cell, isRealAnalysis, NEWS_KICKER, NEWS_LANE_RULES, OWN_DATA_WAIVER_REASON, PLAIN_WORDS_CHECK, plainWordsSection} from './writer.ts';
 
 /** @2: every source carries citeAs and urlPublic (spec "public copy" 6.2). Readers accept @1 and @2. */
 export const WEEKLY_SCHEMA = 'zoora-security/weekly-brief@2';
@@ -375,13 +375,15 @@ export const renderWeeklyWriterMd = (b: WeeklyBrief, ch: ChannelConfig): string 
 		'- **Title and thumbnails:** title 70 characters or fewer, neutral, no accusation, no figure; exactly 3 thumbnails (1280x720), 4 words or fewer each, sentence case.',
 		'',
 	);
+	out.push(...plainWordsSection());
 	out.push('## Storyboard skeleton', '', 'Start from this. Replace every TODO, keep only the sources you cite, keep `news.stories` in step with your scenes, and keep `fiction: false`. There is no `shorts` key: the broadcast is the whole storyboard.', '');
 	out.push('```json', JSON.stringify(weeklySkeleton(b, ch), null, 2), '```', '');
 	out.push('## Before you hand over', '');
 	out.push(
 		'1. Re-read every sentence against its excerpt. Fix or cut anything that is not in it.',
-		`2. Run \`node scripts/daily/run.ts weekly check ${b.slug}\` until only the owner's open decisions are left. It runs the pre-checks (length, labels, corrections, analysis), the general claim gate and the news gate, and writes out/claims/news-${b.slug}.md.`,
-		'3. The weekly voice, render, approval packet and approve steps are not built yet: nothing weekly is voiced, rendered, approved or published. Report the result of `weekly check` to the owner.',
+		`2. Run \`${PLAIN_WORDS_CHECK} content/zoora-security/${b.slug}\` and fix every error; read the warnings (owner rule, 2026-12-01).`,
+		`3. Run \`node scripts/daily/run.ts weekly check ${b.slug}\` until only the owner's open decisions are left. It runs the pre-checks (length, labels, corrections, analysis), the general claim gate and the news gate, and writes out/claims/news-${b.slug}.md.`,
+		'4. The weekly voice, render, approval packet and approve steps are not built yet: nothing weekly is voiced, rendered, approved or published. Report the result of `weekly check` to the owner.',
 		'',
 	);
 	if (b.alternates.length) out.push('## Alternates', '', ...b.alternates.map((a) => `- \`${cell(a.id)}\` (${cell(a.lane)}, ${a.status}, weekly score ${a.weeklyScore}): ${cell(a.title)}`), '');
