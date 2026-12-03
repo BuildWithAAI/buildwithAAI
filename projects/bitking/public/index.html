@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120d2b">
+<title>BitKing</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="menu" class="screen active">
+    <header class="topbar">
+      <span class="pill" id="goldPill">🪙 0</span>
+      <span class="pill" id="gemPill">💎 —</span>
+      <button class="pill btn-wallet" id="walletBtn">Connect Wallet</button>
+    </header>
+    <div class="logo">
+      <div class="crown">♛</div>
+      <h1>BIT<span>KING</span></h1>
+      <p class="tag">Two lanes. Three towers. One king.</p>
+    </div>
+    <div id="tierBox" class="tierbox hidden"></div>
+    <div class="menu-actions">
+      <button class="btn big" id="battleBtn">⚔️ BATTLE</button>
+      <button class="btn" id="deckBtn">🃏 Deck & Upgrades</button>
+      <button class="btn" id="storeBtn">🏪 Store</button>
+    </div>
+    <p class="record" id="record"></p>
+  </section>
+
+  <section id="battle" class="screen">
+    <div class="hud">
+      <span id="enemyCrowns">👑 0</span>
+      <span id="timer">3:00</span>
+      <span id="playerCrowns">👑 0</span>
+    </div>
+    <canvas id="arena" width="360" height="560"></canvas>
+    <div class="handbar">
+      <div class="next"><small>Next</small><div id="nextCard" class="card mini"></div></div>
+      <div id="hand" class="hand"></div>
+    </div>
+    <div class="bitsbar"><div id="bitsFill"></div><span id="bitsText">0</span></div>
+  </section>
+
+  <section id="deck" class="screen">
+    <header class="subbar"><button class="back">◀</button><h2>Deck & Upgrades</h2><span class="pill" id="goldPill2">🪙 0</span></header>
+    <div id="deckList" class="list"></div>
+  </section>
+
+  <section id="store" class="screen">
+    <header class="subbar"><button class="back">◀</button><h2>Store</h2><span class="pill" id="gemPill2">💎 —</span></header>
+    <div class="list">
+      <div id="perks"></div>
+      <h3>Gem packs <small>(paid with the token)</small></h3>
+      <div id="tokenItems" class="grid"></div>
+      <h3>Spend gems</h3>
+      <div id="gemItems" class="grid"></div>
+      <h3>Holder tiers</h3>
+      <div id="tierTable"></div>
+      <p class="fine">Purchases are final and settle on Solana. Gems and items have no cash value and cannot be withdrawn as tokens.</p>
+    </div>
+  </section>
+
+  <div id="result" class="overlay hidden">
+    <div class="panel"><h2 id="resultTitle"></h2><p id="resultText"></p><button class="btn" id="resultBtn">Continue</button></div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

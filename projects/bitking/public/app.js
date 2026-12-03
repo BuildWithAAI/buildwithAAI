@@ -1,0 +1,215 @@
+import { startBattle, CARDS, DEFAULT_DECK } from './game.js';
+
+const $ = (id) => document.getElementById(id);
+const KEY = 'bitking.save.v1';
+const MAX_LVL = 10;
+const save = Object.assign({ gold: 200, levels: {}, deck: DEFAULT_DECK.slice(), wins: 0, losses: 0, draws: 0, skin: null }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const persist = () => localStorage.setItem(KEY, JSON.stringify(save));
+
+let cfg = null, session = null, profile = null;
+
+// ---------- screens ----------
+function show(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+  if (id === 'menu') renderMenu();
+  if (id === 'deck') renderDeck();
+  if (id === 'store') renderStore();
+}
+document.querySelectorAll('.back').forEach((b) => (b.onclick = () => show('menu')));
+let toastT;
+function toast(msg, ms = 2200) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms); }
+
+function renderMenu() {
+  $('goldPill').textContent = `🪙 ${save.gold}`;
+  $('gemPill').textContent = `💎 ${profile ? profile.gems : '—'}`;
+  $('walletBtn').textContent = session ? short(profile.wallet) : 'Connect Wallet';
+  $('record').textContent = `W ${save.wins} · L ${save.losses} · D ${save.draws}`;
+  const tb = $('tierBox');
+  if (profile) {
+    tb.classList.remove('hidden');
+    tb.innerHTML = `Tier: <b>${profile.tier}</b>${profile.early ? ' · <b>⭐ Early Buyer</b>' : ''} · Gem bonus +${Math.round((profile.gemMultiplier - 1) * 100)}%`;
+  } else tb.classList.add('hidden');
+}
+const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
+
+// ---------- battle ----------
+$('battleBtn').onclick = () => {
+  show('battle');
+  const skin = save.skin && profile?.entitlements.includes(save.skin) ? save.skin : null;
+  startBattle({
+    canvas: $('arena'),
+    ui: { hand: $('hand'), next: $('nextCard'), timer: $('timer'), pc: $('playerCrowns'), ec: $('enemyCrowns'), bitsFill: $('bitsFill'), bitsText: $('bitsText'), toast },
+    deck: save.deck, levels: save.levels, skin,
+    onEnd: ({ result, crowns }) => {
+      const reward = { win: 100, draw: 30, loss: 10 }[result];
+      save.gold += reward; save[{ win: 'wins', loss: 'losses', draw: 'draws' }[result]]++; persist();
+      $('resultTitle').textContent = { win: '🏆 VICTORY', loss: '💀 DEFEAT', draw: '🤝 DRAW' }[result];
+      $('resultText').textContent = `Crowns ${crowns.p} – ${crowns.e}  ·  +${reward} gold`;
+      $('result').classList.remove('hidden');
+    },
+  });
+};
+$('resultBtn').onclick = () => { $('result').classList.add('hidden'); show('menu'); };
+
+// ---------- deck ----------
+$('deckBtn').onclick = () => show('deck');
+const upgradeCost = (lvl) => 100 * 2 ** (lvl - 1);
+function owned(key) { return !CARDS[key].exclusive || profile?.entitlements.includes('card_' + key); }
+function renderDeck() {
+  $('goldPill2').textContent = `🪙 ${save.gold}`;
+  save.deck = save.deck.filter(owned);
+  const list = $('deckList');
+  list.innerHTML = `<p style="opacity:.7;font-size:13px">Deck: ${save.deck.length}/8 — tap a card to add/remove.</p>`;
+  for (const [key, c] of Object.entries(CARDS)) {
+    const lvl = save.levels[key] || 1, has = owned(key), inDeck = save.deck.includes(key);
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<div class="ic">${c.icon}</div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}</div>`;
+    if (!has) { row.innerHTML += `<span style="font-size:12px;opacity:.7">🔒 Store / Early buyers</span>`; list.appendChild(row); continue; }
+    row.querySelector('.info').onclick = () => {
+      if (inDeck) save.deck = save.deck.filter((k) => k !== key);
+      else if (save.deck.length < 8) save.deck.push(key); else return toast('Deck full — remove a card first');
+      persist(); renderDeck();
+    };
+    const up = document.createElement('button');
+    up.className = 'btn gold';
+    if (lvl >= MAX_LVL) { up.textContent = 'MAX'; up.disabled = true; }
+    else {
+      up.textContent = `⬆ ${upgradeCost(lvl)}🪙`; up.disabled = save.gold < upgradeCost(lvl);
+      up.onclick = () => { save.gold -= upgradeCost(lvl); save.levels[key] = lvl + 1; persist(); renderDeck(); };
+    }
+    row.appendChild(up); list.appendChild(row);
+  }
+  if (save.deck.length < 8) list.insertAdjacentHTML('afterbegin', '<p style="color:#ffd23f">Add cards until your deck has 8.</p>');
+  $('battleBtn').disabled = save.deck.length !== 8;
+}
+
+// ---------- API ----------
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(session ? { authorization: `Bearer ${session}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `http_${r.status}`), { status: r.status });
+  return j;
+}
+const provider = () => window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
+
+$('walletBtn').onclick = async () => {
+  if (session) return show('store');
+  const p = provider();
+  if (!p) {
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      location.href = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`;
+    } else toast('Install the Phantom wallet to connect', 3000);
+    return;
+  }
+  try {
+    const { publicKey } = await p.connect();
+    const wallet = publicKey.toString();
+    const { message } = await api('POST', '/api/nonce', { wallet });
+    const { signature } = await p.signMessage(new TextEncoder().encode(message), 'utf8');
+    const res = await api('POST', '/api/login', { wallet, signature: btoa(String.fromCharCode(...signature)) });
+    session = res.token; profile = res.profile;
+    await pullGold();
+    toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : `Connected · Tier ${profile.tier}`);
+    renderMenu();
+  } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
+};
+async function pullGold() {
+  const r = await api('POST', '/api/withdraw-gold');
+  if (r.gold) { save.gold += r.gold; persist(); }
+  profile = r.profile;
+}
+
+// ---------- store ----------
+$('storeBtn').onclick = () => show('store');
+function renderStore() {
+  $('gemPill2').textContent = `💎 ${profile ? profile.gems : '—'}`;
+  const perks = $('perks'), ti = $('tokenItems'), gi = $('gemItems');
+  perks.innerHTML = ''; ti.innerHTML = ''; gi.innerHTML = '';
+  if (!cfg) { perks.innerHTML = '<div class="perk">Store server offline. Battles still work.</div>'; return; }
+  if (!session) perks.innerHTML = '<div class="perk">Connect your wallet to buy with the token and unlock holder perks.</div>';
+  else {
+    perks.innerHTML = `<div class="perk">Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? '<br>⭐ <b>Early Buyer</b>: Genesis skin + Bit Champion card unlocked' : ''}</div>`;
+    if (profile.canClaimEarly) perks.appendChild(claimBtn(`Claim ${cfg.earlyBuyer.welcomeGems} early-buyer gems`, 'early'));
+    if (profile.canClaimDaily) perks.appendChild(claimBtn(`Claim daily ${profile.dailyGems} gems`, 'daily'));
+    const skins = profile.entitlements.filter((e) => e.startsWith('skin_'));
+    if (skins.length) {
+      const d = document.createElement('div'); d.className = 'perk'; d.innerHTML = 'Tower skin: ';
+      for (const s of [null, ...skins]) {
+        const b = document.createElement('button'); b.className = 'pill'; b.style.marginRight = '6px';
+        b.textContent = (save.skin === s ? '✓ ' : '') + (s ? s.replace('skin_', '') : 'default');
+        b.onclick = () => { save.skin = s; persist(); renderStore(); };
+        d.appendChild(b);
+      }
+      perks.appendChild(d);
+    }
+  }
+  for (const [id, it] of Object.entries(cfg.tokenItems)) {
+    const mult = profile?.gemMultiplier || 1;
+    ti.appendChild(item(it.name, `${it.gems} gems${mult > 1 ? ` → <b>${Math.floor(it.gems * mult)}</b> with your bonus` : ''}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled, () => buyWithToken(id, it)));
+  }
+  if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Token payments are not configured on this server yet.</p>');
+  for (const [id, it] of Object.entries(cfg.gemItems)) {
+    const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
+    gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost, () => spendGems(id)));
+  }
+  $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile?.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${cfg.earlyBuyer.bonus * 100}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
+}
+function item(title, desc, price, disabled, onBuy) {
+  const d = document.createElement('div'); d.className = 'item';
+  d.innerHTML = `<div class="t">${title}</div><div class="d">${desc}</div>`;
+  const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = price; b.disabled = disabled; b.onclick = onBuy;
+  d.appendChild(b); return d;
+}
+function claimBtn(label, kind) {
+  const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = label;
+  b.onclick = async () => { try { profile = (await api('POST', '/api/claim', { kind })).profile; toast('Claimed!'); renderStore(); } catch (e) { toast(e.message); } };
+  const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
+}
+async function spendGems(itemId) {
+  try { profile = (await api('POST', '/api/spend', { itemId })).profile; await pullGold(); toast('Purchased!'); renderStore(); }
+  catch (e) { toast(e.message); }
+}
+
+let solana = null;
+async function loadSolana() {
+  if (!solana) {
+    const [web3, spl] = await Promise.all([import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.9')]);
+    solana = { web3, spl };
+  }
+  return solana;
+}
+async function buyWithToken(itemId, it) {
+  const p = provider(); if (!p) return toast('Phantom not found');
+  try {
+    toast('Preparing transaction…', 10000);
+    const { web3, spl } = await loadSolana();
+    const conn = new web3.Connection(cfg.clientRpc, 'confirmed');
+    const mint = new web3.PublicKey(cfg.mint), treasury = new web3.PublicKey(cfg.treasury), owner = p.publicKey;
+    const mintAcc = await conn.getParsedAccountInfo(mint);
+    const programId = mintAcc.value.owner; // legacy SPL Token or Token-2022
+    const decimals = mintAcc.value.data.parsed.info.decimals;
+    const amount = BigInt(it.priceTokens) * 10n ** BigInt(decimals);
+    const from = spl.getAssociatedTokenAddressSync(mint, owner, false, programId);
+    const to = spl.getAssociatedTokenAddressSync(mint, treasury, false, programId);
+    const tx = new web3.Transaction().add(
+      spl.createAssociatedTokenAccountIdempotentInstruction(owner, to, treasury, mint, programId),
+      spl.createTransferCheckedInstruction(from, mint, to, owner, amount, decimals, [], programId),
+    );
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
+    tx.recentBlockhash = blockhash; tx.feePayer = owner;
+    toast('Approve in your wallet…', 30000);
+    const { signature } = await p.signAndSendTransaction(tx);
+    toast('Confirming on Solana…', 60000);
+    await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed');
+    const res = await api('POST', '/api/purchase', { itemId, signature });
+    profile = res.profile;
+    toast(`+${res.credited} gems credited 💎`, 3500);
+    renderStore();
+  } catch (e) { toast(`Purchase failed: ${e.message}`, 4000); }
+}
+
+// ---------- boot ----------
+api('GET', '/api/config').then((c) => { cfg = c; }).catch(() => { cfg = null; });
+renderDeck();
+show('menu');
