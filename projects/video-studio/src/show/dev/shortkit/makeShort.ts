@@ -24,7 +24,7 @@ import {renderMedia, selectComposition} from '@remotion/renderer';
 import {browserExecutable} from '../../../../scripts/qa/lib/bundle.ts';
 import {parseScript, splitSourceLine, developingText, sourceRowText} from './script.ts';
 import {layoutIssues, FACES_DEFAULT} from './layout.ts';
-import {timeShotWords} from './words.ts';
+import {timeShotWords, pauseCuts, type PauseCut} from './words.ts';
 import {planShortAudio, gainProbe, type ShowMood} from './audioPlan.ts';
 import {buildPages, type CaptionPage} from '../../../episode/captions/pages.ts';
 import {asManifest} from '../../../../scripts/audio/sfx/sfx.ts';
@@ -122,6 +122,7 @@ const main = async () => {
 		const captions: CaptionPage[] = [];
 		const audioShots: Array<{id: string; from: number; frames: number; speech: Array<{start: number; end: number}>}> = [];
 		const notes: string[] = [];
+		const pauses: Array<PauseCut & {shot: string}> = [];
 		s.shots.forEach((sh, i) => {
 			const n = byId.get(sh.id)!;
 			const frames = Math.ceil((n.durationSec + BREATH_SEC) * FPS);
@@ -148,11 +149,14 @@ const main = async () => {
 			});
 			const runs = n.speech.map(([a, b]) => ({start: a, end: b}));
 			const words = timeShotWords(sh.text, sh.spoken, runs, (at / FPS) * 1000);
+			for (const c of pauseCuts(sh.spoken.trim().split(/\s+/).filter(Boolean), runs)) pauses.push({shot: sh.id, ...c});
 			const endMs = ((at + frames) / FPS) * 1000;
 			for (const p of buildPages(words, {lang: 'en'})) captions.push({...p, endMs: Math.min(endMs, p.endMs), startMs: Math.max((at / FPS) * 1000, p.startMs)});
 			audioShots.push({id: sh.id, from: at, frames, speech: runs.map((r) => ({start: at / FPS + r.start, end: at / FPS + r.end}))});
 			at += frames;
 		});
+		const inside = pauses.filter((x) => x.at === 'inside');
+		if (inside.length) notes.push(`captions: ${inside.length} of ${pauses.length} pauses were placed inside a clause, by run lengths alone; look at the captions there: ${inside.map((x) => `${x.shot} "${x.after} | ${x.before}"`).join(', ')}`);
 		const card = {from: at, durationInFrames: Math.round(CARD_SEC * FPS), rows: s.sources.map((x) => sourceRowText(x.label, x.publishedAt, 'en'))};
 		const durationInFrames = at + card.durationInFrames;
 
@@ -229,7 +233,11 @@ const main = async () => {
 			durationSec: +(durationInFrames / FPS).toFixed(3),
 			shots: shots.map((x, i) => ({id: x.id, fromSec: +(x.from / FPS).toFixed(3), sec: +(x.durationInFrames / FPS).toFixed(3), narrationSec: prep.files[i].durationSec, speechSec: prep.files[i].speechSec, narrationLufsIn: prep.files[i].inputLufs, developing: !!x.developing})),
 			sourcesCard: {fromSec: +(card.from / FPS).toFixed(3), sec: CARD_SEC},
-			captions: {pages: captions.length, method: 'spread: no aligner works on outside audio; spoken words share each file\'s measured speech by estimated syllables, written words take their spoken words\' time (words.ts)'},
+			captions: {
+				pages: captions.length,
+				method: 'spread, anchored at the pauses: no aligner works on outside audio; the spoken words are dealt to each file\'s measured speech runs (a pause goes to a full stop or a comma when the run lengths allow), share each run by their letters, and written words take their spoken words\' time (words.ts)',
+				pauses: {total: pauses.length, afterFullStop: pauses.filter((x) => x.at === 'sentence').length, afterComma: pauses.filter((x) => x.at === 'clause').length, insideClause: pauses.filter((x) => x.at === 'inside')},
+			},
 			music: music ? {mood, bed: plan?.beds[0].cue, effects: plan?.sfx.map((c) => c.id)} : null,
 			master: existsSync(`${O}.master.json`) ? `${O}.master.json` : null,
 			gate: plan ? `${O}.audio.json` : null,
