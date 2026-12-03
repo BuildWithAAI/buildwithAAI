@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-12-02",
   "about": "Names the news claim gate (scripts/news/gate.ts, rule R4) may treat as NOT a private person: the show's own names, organisations, publishers, security firms, protocols, chains, agencies, courts, places and technical terms. Names are matched case-insensitively, but only where the text capitalises them (or, for entries that start lower-case such as crypto.news or stETH, exactly as written). 'officials' may be named only when a cited law-enforcement or regulator source names them (see README). 'attributedGroups' are threat-group names: R3 requires an attribution in every sentence that names one. 'blocked' lists handles and nicknames of individuals that are always flagged; listing them implies nothing about anyone. Never add a private individual to any list.",
   "show": [
     "Zoo", "Badger", "Zoora", "Zoora AI", "Zoora Technologies", "ZooraTechnologies",
@@ -79,7 +79,7 @@
     "Claude Opus", "Claude Sonnet", "Claude Haiku", "ChatGPT Atlas", "ChatGPT Operator", "OpenAI Sora",
     "Perplexity Comet", "OpenClaw", "Clawdbot", "Moltbot", "Cline extension", "Roo Code", "LangGraph", "Fireworks AI",
     "Together AI", "Cohere", "Google Gemma", "Gemma model", "Gemma models", "Google Veo", "Manus AI", "Epoch AI", "Trajectory Labs", "123 Reg",
-    "Hugging Face Hub", "Docker Hub"
+    "Hugging Face Hub", "Docker Hub", "Yuga Labs"
   ],
   "protocols": [
     "Uniswap", "Curve", "Curve Finance", "Aave", "Compound", "MakerDAO", "Maker", "Sky", "Lido", "EigenLayer", "Pendle",
@@ -97,7 +97,7 @@
     "Ether.fi", "Swell", "Rocket Pool", "Stader", "Jito", "Sanctum", "Raydium LaunchLab", "Bonk.fun", "Moonshot",
     "Four.meme", "Spark", "Spark Protocol", "Fluid", "Instadapp", "Silo", "Silo Finance", "Gearbox", "Notional",
     "Synthetix", "Derive", "Aevo", "Vertex", "Zeta", "Parcl", "Ostium", "Gains Network", "gTrade", "Lens", "Farcaster",
-    "Friend.tech", "Virtuals"
+    "Friend.tech", "Virtuals", "ApeCoin"
   ],
   "chains": [
     "Bitcoin", "Ethereum", "Solana", "BNB Chain", "BNB Smart Chain", "BSC", "Arbitrum", "Optimism", "OP Mainnet", "Base",
@@ -107,7 +107,7 @@
     "Abstract", "Unichain", "Ink", "Zora", "Bitcoin Cash", "Litecoin", "Dogecoin", "Monero", "Zcash", "Stellar",
     "Algorand", "Polkadot", "Kusama", "Moonbeam", "Astar", "Osmosis", "Hedera", "HyperEVM", "Plasma", "Katana",
     "Soneium", "World Chain", "Taiko", "Manta", "Merlin", "Bitlayer", "Cronos", "Klaytn", "Kaia", "Tezos", "EOS",
-    "Ethereum Classic", "Lightning Network", "Rootstock", "Stacks", "Ordinals", "Runes"
+    "Ethereum Classic", "Lightning Network", "Rootstock", "Stacks", "Ordinals", "Runes", "ApeChain"
   ],
   "agencies": [
     "FBI", "Federal Bureau of Investigation", "DOJ", "Department of Justice", "Justice Department",
@@ -162,7 +162,7 @@
     "ezETH", "rsETH", "JitoSOL", "mSOL", "bSOL", "JUP", "RAY", "BONK", "WIF", "HYPE", "LTC", "BCH", "XMR", "ZEC", "XLM",
     "ALGO", "HBAR", "ATOM", "FTM", "BERA", "TAO", "RUNE", "CRV", "CVX", "MKR", "ENA", "ether", "Ether",
     "AIID", "MCP server", "MCP servers", "GenAI", "LLMOps",
-    "MiCA", "OPSEC", "CBDC"
+    "MiCA", "OPSEC", "CBDC", "APE"
   ],
   "attributedGroups": [
     "Lazarus Group", "Lazarus", "TraderTraitor", "APT38", "BlueNoroff", "Kimsuky", "Andariel", "Famous Chollima",
@@ -218,7 +218,8 @@
     ["SEAL", "SEAL 911", "Security Alliance"],
     ["TRM", "TRM Labs"],
     ["Huione", "Huione Group"],
-    ["Lazarus", "Lazarus Group"]
+    ["Lazarus", "Lazarus Group"],
+    ["APE", "ApeCoin"]
   ],
   "officials": []
 }
