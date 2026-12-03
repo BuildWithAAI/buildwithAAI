@@ -1,4 +1,5 @@
-import { startBattle, CARDS, DEFAULT_DECK } from './game.js';
+import { startBattle, loadAssets, CARDS, DEFAULT_DECK } from './game.js';
+const assetsReady = loadAssets();
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'bitking.save.v1';
@@ -33,7 +34,8 @@ function renderMenu() {
 const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 
 // ---------- battle ----------
-$('battleBtn').onclick = () => {
+$('battleBtn').onclick = async () => {
+  await assetsReady;
   show('battle');
   const skin = save.skin && profile?.entitlements.includes(save.skin) ? save.skin : null;
   startBattle({
@@ -64,7 +66,7 @@ function renderDeck() {
     const lvl = save.levels[key] || 1, has = owned(key), inDeck = save.deck.includes(key);
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = `<div class="ic">${c.icon}</div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}</div>`;
+    row.innerHTML = `<div class="ic"><img src="assets/${key}.webp" alt=""></div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}</div>`;
     if (!has) { row.innerHTML += `<span style="font-size:12px;opacity:.7">🔒 Store / Early buyers</span>`; list.appendChild(row); continue; }
     row.querySelector('.info').onclick = () => {
       if (inDeck) save.deck = save.deck.filter((k) => k !== key);
@@ -129,7 +131,7 @@ function renderStore() {
   if (!cfg) { perks.innerHTML = '<div class="perk">Store server offline. Battles still work.</div>'; return; }
   if (!session) perks.innerHTML = '<div class="perk">Connect your wallet to buy with the token and unlock holder perks.</div>';
   else {
-    perks.innerHTML = `<div class="perk">Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? '<br>⭐ <b>Early Buyer</b>: Genesis skin + Bit Champion card unlocked' : ''}</div>`;
+    perks.innerHTML = `<div class="perk">Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? '<br>⭐ <b>Early Buyer</b>: Genesis tower aura + Bull Champion card unlocked' : ''}</div>`;
     if (profile.canClaimEarly) perks.appendChild(claimBtn(`Claim ${cfg.earlyBuyer.welcomeGems} early-buyer gems`, 'early'));
     if (profile.canClaimDaily) perks.appendChild(claimBtn(`Claim daily ${profile.dailyGems} gems`, 'daily'));
     const skins = profile.entitlements.filter((e) => e.startsWith('skin_'));
@@ -137,7 +139,7 @@ function renderStore() {
       const d = document.createElement('div'); d.className = 'perk'; d.innerHTML = 'Tower skin: ';
       for (const s of [null, ...skins]) {
         const b = document.createElement('button'); b.className = 'pill'; b.style.marginRight = '6px';
-        b.textContent = (save.skin === s ? '✓ ' : '') + (s ? s.replace('skin_', '') : 'default');
+        b.textContent = (save.skin === s ? '✓ ' : '') + (s ? { skin_royal: 'Golden Bull', skin_genesis: 'Genesis' }[s] || s : 'Default');
         b.onclick = () => { save.skin = s; persist(); renderStore(); };
         d.appendChild(b);
       }

@@ -9,8 +9,8 @@ export const TOKEN_ITEMS = {
 // Items bought with gems (server ledger).
 export const GEM_ITEMS = {
   gold_chest: { name: 'Gold Chest', cost: 50, grants: { gold: 1000 } },
-  royal_skin: { name: 'Royal Tower Skin', cost: 200, grants: { entitlement: 'skin_royal' } },
-  champion_card: { name: 'Bit Champion Card', cost: 600, grants: { entitlement: 'card_champion' } },
+  royal_skin: { name: 'Golden Bull Tower Aura', cost: 200, grants: { entitlement: 'skin_royal' } },
+  champion_card: { name: 'Bull Champion Card', cost: 600, grants: { entitlement: 'card_champion' } },
 };
 
 // Holder tiers by CURRENT token balance (whole tokens). Thresholds are placeholders.

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#120d2b">
+<meta name="theme-color" content="#12122B">
+<link rel="preload" as="image" href="assets/arena.webp">
 <title>BitKing</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,13 +13,17 @@
   <section id="menu" class="screen active">
     <header class="topbar">
       <span class="pill" id="goldPill">🪙 0</span>
-      <span class="pill" id="gemPill">💎 —</span>
+      <span class="pill gem" id="gemPill">💎 —</span>
       <button class="pill btn-wallet" id="walletBtn">Connect Wallet</button>
     </header>
     <div class="logo">
-      <div class="crown">♛</div>
-      <h1>BIT<span>KING</span></h1>
-      <p class="tag">Two lanes. Three towers. One king.</p>
+      <img src="assets/logo.webp" alt="BitKing" class="logo-img">
+      <p class="tag">Bull Kingdom vs Bear Empire</p>
+    </div>
+    <div class="showcase">
+      <img src="assets/mage.webp" class="hero h1" alt="">
+      <img src="assets/champion.webp" class="hero h2" alt="">
+      <img src="assets/knight.webp" class="hero h3" alt="">
     </div>
     <div id="tierBox" class="tierbox hidden"></div>
     <div class="menu-actions">
@@ -35,7 +40,7 @@
       <span id="timer">3:00</span>
       <span id="playerCrowns">👑 0</span>
     </div>
-    <canvas id="arena" width="360" height="560"></canvas>
+    <canvas id="arena" width="360" height="640"></canvas>
     <div class="handbar">
       <div class="next"><small>Next</small><div id="nextCard" class="card mini"></div></div>
       <div id="hand" class="hand"></div>

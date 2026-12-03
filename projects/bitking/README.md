@@ -13,8 +13,24 @@ No dependencies. Node 20+.
 ## Game
 - 3-minute match vs AI. Destroy the enemy King tower (3 crowns) or have more crowns when time ends.
 - **Bits** = energy (max 10, ×2 in the last 60s). Tap a card, tap your side of the arena.
-- 8 starter cards + **Bit Champion** (exclusive: early buyers or 600 gems).
+- 8 starter cards + **Bull Champion** (exclusive: early buyers or 600 gems).
 - Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level).
+
+## Art & characters
+Original crypto-themed art in `public/assets/` (generated for this project). Theme: **Bull Kingdom** (you, orange/gold) vs **Bear Empire** (enemy, purple/crimson).
+Palette: navy `#12122B`, royal purple `#4B1E8C`, Bitcoin orange `#F7931A`, gold `#FFC93C`, mint `#2EE6A6`, bear crimson `#E0344B`.
+
+| Card | Character |
+|---|---|
+| HODL Knight | Diamond-hands armored knight |
+| Laser Eyes | Archers with laser eyes |
+| The Whale | Giant whale brute; attacks towers only |
+| Degen Gremlins | Rocket-pack swarm of 4 |
+| Anon Sage | Faceless hooded wizard, splash damage |
+| Mining Rig | GPU-rig cannon (building) |
+| Liquidation | Red-candle fireball spell |
+| Pump Bolt | Green-candle lightning spell |
+| Bull Champion | Exclusive golden bull warrior |
 
 ## Token store
 | Setting | Env var |
@@ -30,7 +46,7 @@ Flow: Phantom sign-in (message signature, moves no funds) → player buys a gem 
 Supports legacy SPL Token and Token-2022 mints (Pump.fun uses both). Tokens with a transfer fee would fail the "treasury received ≥ price" check.
 
 ### Early-buyer & holder perks
-- **Early buyers**: put their wallet addresses in `server/early-buyers.json` (a snapshot you take from your token's holder/trade history). They get +50% gems on every purchase, 500 welcome gems, Genesis tower skin and the Bit Champion card.
+- **Early buyers**: put their wallet addresses in `server/early-buyers.json` (a snapshot you take from your token's holder/trade history). They get +50% gems on every purchase, 500 welcome gems, Genesis tower aura and the Bull Champion card.
 - **Holder tiers** (live balance): Squire / Knight / Lord / BitKing → +10–60% gems and 10–100 daily gems.
 - All prices, thresholds and bonuses: `server/catalog.js`. **Current token prices are placeholders** — set them from your token's real price.
 
