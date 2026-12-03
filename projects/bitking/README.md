@@ -13,7 +13,7 @@ No dependencies. Node 20+.
 ## Game
 - 3-minute match vs AI. Destroy the enemy King tower (3 crowns) or have more crowns when time ends.
 - **Bits** = energy (max 10, ×2 in the last 60s). Tap a card, tap your side of the arena.
-- 8 starter cards + **Bull Champion** (exclusive: early buyers or 600 gems).
+- 12 cards + **Bull Champion** (exclusive: early buyers or 600 gems).
 - Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level).
 
 ## Art & characters
@@ -31,6 +31,12 @@ Palette: navy `#12122B`, royal purple `#4B1E8C`, Bitcoin orange `#F7931A`, gold 
 | Liquidation | Red-candle fireball spell |
 | Pump Bolt | Green-candle lightning spell |
 | Bull Champion | Exclusive golden bull warrior |
+| Shiba Ronin | Moon Pack samurai shiba, fast melee |
+| Moon Pups | 3 rocket shiba puppies |
+| Ribbit Oracle | Marsh Clan frog shaman, heals nearby allies |
+| Swamp Sniper | Marsh Clan dart frog, longest range |
+
+Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 
 ## Token store
 | Setting | Env var |

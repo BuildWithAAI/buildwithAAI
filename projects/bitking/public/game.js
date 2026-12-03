@@ -12,6 +12,10 @@ export const CARDS = {
   cannon:   { name: 'Mining Rig', size: 50, cost: 3, type: 'building', hp: 550, dmg: 70, hit: 0.9, range: 105, r: 13, lifetime: 30 },
   fireball: { name: 'Liquidation', size: 40, cost: 4, type: 'spell', dmg: 320, radius: 45, towerMult: 0.35 },
   bolt:     { name: 'Pump Bolt', size: 40, cost: 2, type: 'spell', dmg: 170, radius: 30, towerMult: 0.35 },
+  ronin:    { name: 'Shiba Ronin', size: 48, cost: 4, type: 'unit', hp: 620, dmg: 140, hit: 1.0, range: 14, speed: 62, r: 10, sight: 120 },
+  pups:     { name: 'Moon Pups', size: 32, cost: 3, type: 'unit', count: 3, hp: 170, dmg: 55, hit: 0.8, range: 10, speed: 82, r: 7, sight: 110 },
+  oracle:   { name: 'Ribbit Oracle', size: 44, cost: 4, type: 'unit', hp: 420, dmg: 35, hit: 1.2, range: 70, speed: 40, r: 9, sight: 110, ranged: true, heal: { amount: 45, radius: 65, every: 1.5 } },
+  sniper:   { name: 'Swamp Sniper', size: 42, cost: 4, type: 'unit', hp: 260, dmg: 170, hit: 2.0, range: 135, speed: 40, r: 9, sight: 145, ranged: true },
   champion: { name: 'Bull Champion', size: 58, cost: 5, type: 'unit', hp: 1500, dmg: 180, hit: 1.2, range: 16, speed: 44, r: 12, sight: 120, splash: 24, exclusive: true },
 };
 export const DEFAULT_DECK = ['knight', 'archers', 'golem', 'swarm', 'mage', 'cannon', 'fireball', 'bolt'];
@@ -42,7 +46,8 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
   const crowns = { p: 0, e: 0 };
   const bits = { p: 5, e: 5 };
   const avgLvl = Math.round(deck.reduce((s, c) => s + (levels[c] || 1), 0) / deck.length);
-  const aiDeck = DEFAULT_DECK.slice();
+  const pool = shuffle(Object.keys(CARDS).filter((k) => !CARDS[k].exclusive && CARDS[k].type !== 'spell'));
+  const aiDeck = [...pool.slice(0, 6), 'fireball', 'bolt'];
   const aiCycle = shuffle(aiDeck.slice());
   let aiThink = 2;
 
@@ -71,7 +76,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
       ents.push({
         id: nextId++, team, kind: c.type, key, size: c.size, walkT: Math.random() * 6, hitT: 0, atkT: 9, spawnT: 0.35, x: clamp(x + Math.cos(a) * off, 8, W - 8), y: y + Math.sin(a) * off,
         hp: c.hp * m, maxHp: c.hp * m, dmg: c.dmg * m, hit: c.hit, range: c.range, speed: c.speed || 0, r: c.r, sight: c.sight || 0,
-        ranged: c.ranged, splash: c.splash || 0, buildingsOnly: c.buildingsOnly, lifetime: c.lifetime, cd: 0.6, target: null, retarget: 0,
+        ranged: c.ranged, splash: c.splash || 0, heal: c.heal, healCd: c.heal ? c.heal.every : 0, buildingsOnly: c.buildingsOnly, lifetime: c.lifetime, cd: 0.6, target: null, retarget: 0,
       });
     }
   }
@@ -118,7 +123,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
   function attack(u, t) {
     u.atkT = 0;
     if (u.ranged || u.kind === 'tower' || u.kind === 'building') {
-      projs.push({ x: u.x, y: u.y - (u.kind === 'tower' ? u.size * 0.45 : 10), target: t, speed: u.kind === 'unit' ? 340 : 300, dmg: u.dmg, splash: u.splash, team: u.team, style: u.key === 'mage' ? 'orb' : u.key === 'archers' ? 'laser' : 'ball' });
+      projs.push({ x: u.x, y: u.y - (u.kind === 'tower' ? u.size * 0.45 : 10), target: t, speed: u.kind === 'unit' ? 340 : 300, dmg: u.dmg, splash: u.splash, team: u.team, style: u.key === 'mage' || u.key === 'oracle' ? 'orb' : u.key === 'archers' ? 'laser' : u.key === 'sniper' ? 'dart' : 'ball' });
     } else if (u.splash) areaDamage(t.x, t.y, u.splash, u.dmg, u.team);
     else damage(t, u.dmg, u.team);
   }
@@ -153,6 +158,18 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
         continue;
       }
       // mobile unit
+      if (u.heal && (u.healCd -= dt) <= 0) {
+        u.healCd = u.heal.every;
+        let healed = false;
+        for (const a of ents) {
+          if (a.team !== u.team || a.kind !== 'unit' || a.hp <= 0 || a.hp >= a.maxHp) continue;
+          if (dist(a, u) > u.heal.radius) continue;
+          const amt = Math.min(u.heal.amount * (u.maxHp / CARDS[u.key].hp), a.maxHp - a.hp);
+          a.hp += amt; healed = true;
+          floats.push({ x: a.x, y: a.y - (a.size || 30) * 0.6, t: 0.7, txt: '+' + Math.round(amt), team: 'heal' });
+        }
+        if (healed) fx.push({ x: u.x, y: u.y, t: 0.5, max: 0.5, kind: 'heal', r: u.heal.radius });
+      }
       u.retarget -= dt;
       if (!alive(u.target) || u.retarget <= 0) { u.target = pickTarget(u); u.retarget = 0.5; }
       const t = u.target; if (!t) continue;
@@ -348,6 +365,10 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
         const tx = p.target?.x ?? p.x, ty = p.target?.y ?? p.y, ang = Math.atan2(ty - p.y, tx - p.x);
         ctx.translate(p.x, p.y); ctx.rotate(ang); ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 8;
         ctx.fillStyle = '#ff5050'; ctx.fillRect(-10, -1.5, 20, 3); ctx.fillStyle = '#fff'; ctx.fillRect(-6, -0.6, 12, 1.2);
+      } else if (p.style === 'dart') {
+        const tx = p.target?.x ?? p.x, ty = p.target?.y ?? p.y;
+        ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(ty - p.y, tx - p.x)); ctx.shadowColor = '#F7931A'; ctx.shadowBlur = 6;
+        ctx.fillStyle = '#c6ff3d'; ctx.fillRect(-7, -1.2, 14, 2.4); ctx.fillStyle = '#F7931A'; ctx.fillRect(4, -1.6, 4, 3.2);
       } else if (p.style === 'orb') {
         ctx.shadowColor = '#2EE6A6'; ctx.shadowBlur = 12; ctx.fillStyle = '#9fffdc'; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
       } else {
@@ -360,7 +381,8 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
     for (const f of fx) {
       const k = f.t / f.max, r = f.r * (1.15 - k * 0.4);
       const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
-      if (f.kind === 'zap') { g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.4, `rgba(46,230,166,${k * 0.8})`); g.addColorStop(1, 'rgba(46,230,166,0)'); }
+      if (f.kind === 'heal') { g.addColorStop(0, `rgba(46,230,166,${k * 0.15})`); g.addColorStop(0.85, `rgba(46,230,166,${k * 0.45})`); g.addColorStop(1, 'rgba(46,230,166,0)'); }
+      else if (f.kind === 'zap') { g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(0.4, `rgba(46,230,166,${k * 0.8})`); g.addColorStop(1, 'rgba(46,230,166,0)'); }
       else if (f.kind === 'orb') { g.addColorStop(0, `rgba(200,255,235,${k})`); g.addColorStop(1, 'rgba(46,230,166,0)'); }
       else { g.addColorStop(0, `rgba(255,240,180,${k})`); g.addColorStop(0.45, `rgba(247,147,26,${k * 0.85})`); g.addColorStop(1, 'rgba(224,52,75,0)'); }
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
@@ -372,7 +394,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, onEnd }) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 11px system-ui';
     for (const t of floats) {
       ctx.globalAlpha = Math.min(1, t.t * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#1a0f33';
-      ctx.strokeText(t.txt, t.x, t.y); ctx.fillStyle = t.team === 'p' ? '#FFC93C' : '#ff8a98'; ctx.fillText(t.txt, t.x, t.y);
+      ctx.strokeText(t.txt, t.x, t.y); ctx.fillStyle = t.team === 'heal' ? '#2EE6A6' : t.team === 'p' ? '#FFC93C' : '#ff8a98'; ctx.fillText(t.txt, t.x, t.y);
     }
     ctx.globalAlpha = 1;
   }

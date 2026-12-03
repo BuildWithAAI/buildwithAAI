@@ -15,6 +15,7 @@ function show(id) {
   if (id === 'menu') renderMenu();
   if (id === 'deck') renderDeck();
   if (id === 'store') renderStore();
+  if (id === 'lore') renderLore();
 }
 document.querySelectorAll('.back').forEach((b) => (b.onclick = () => show('menu')));
 let toastT;
@@ -121,6 +122,40 @@ async function pullGold() {
   if (r.gold) { save.gold += r.gold; persist(); }
   profile = r.profile;
 }
+
+// ---------- lore ----------
+const TRIBES = [
+  { name: '🐂 Bull Kingdom', note: 'the BitKing\'s army', cards: {
+    knight: ['Tank', 'Gauntlets of solid diamond that cannot be pried open. Once he grabs a bridge, he does not let go.', 'Hold the line.'],
+    archers: ['Ranged', 'Trained to stare at the Genesis Block until their eyes glowed red. They do not blink. Ever.', 'Target acquired.'],
+    golem: ['Tower breaker', 'A colossal sea brute carrying a treasure chest. When he walks into a tower, the tower moves.', 'Make way.'],
+    cannon: ['Building', 'A cannon built from humming crystal engines. Loud, hot, and powered entirely by Bits.', null],
+    champion: ['Legendary', 'The BitKing\'s personal guard. Appears only for the Kingdom\'s oldest allies.', 'For the Genesis!'] } },
+  { name: '🐸 Marsh Clans', note: 'frogs of the Liquidity Swamp', cards: {
+    oracle: ['Healer', 'A tree-frog shaman who heals allies with glowing swamp water. Speaks only in riddles.', 'The pond remembers.'],
+    sniper: ['Long range', 'A poison-dart frog who never misses and never explains. She has been aiming at the same target for three seasons.', '...'] } },
+  { name: '🐕 Moon Pack', note: 'shibas of the Rocket Peaks', cards: {
+    ronin: ['Fast melee', 'A wandering samurai with a notched ear and a jade blade. Serves no king, only the Pack.', 'The moon is gold. I will see it.'],
+    pups: ['Swarm', 'Rocket-strapped puppies in tiny helmets. Nobody has ever successfully told them to wait.', 'Wen launch?'] } },
+  { name: '🌀 Wanderers', note: 'free agents of Blockhaven', cards: {
+    mage: ['Splash', 'Hooded scholars of the unknown script left on the Genesis Block. No one has seen their faces.', 'We are all Anon.'],
+    swarm: ['Swarm', 'Mischief-makers who strap rockets to their backs and charge anything shiny. Nobody hired them.', 'Send it!'] } },
+  { name: '✨ Spells', note: 'Genesis magic', cards: {
+    fireball: ['Area damage', 'A falling red candle of fire, the meteors of the Bear Season.', null],
+    bolt: ['Quick strike', 'A green lightning bolt shaped like a rising arrow. Bull Season energy, all at once.', null] } },
+];
+function renderLore() {
+  const el = $('loreList');
+  el.innerHTML = `<div class="lore-intro">Long ago the <b>Genesis Block</b> fell from the sky and the land of <b>Blockhaven</b> grew around it, one block at a time. Its power, <b>Bits</b>, rises from every arena. Each cycle the <b>Bull Kingdom</b> and the <b>Bear Empire</b> fight for it, and the free <b>Meme Tribes</b> fight for whoever brings the best snacks.</div>`;
+  for (const t of TRIBES) {
+    el.insertAdjacentHTML('beforeend', `<div class="tribe">${t.name} <small>${t.note}</small></div>`);
+    for (const [key, [role, bio, quote]] of Object.entries(t.cards)) {
+      el.insertAdjacentHTML('beforeend', `<div class="lore-card"><img src="assets/${key}.webp" alt=""><div><b>${CARDS[key].name}</b> <span class="role">${role} · ${CARDS[key].cost} Bits</span><p>${bio}</p>${quote ? `<q>${quote}</q>` : ''}</div></div>`);
+    }
+  }
+  el.insertAdjacentHTML('beforeend', `<div class="tribe">🐻 Bear Empire <small>the rivals</small></div><div class="lore-card"><img src="assets/king_e.webp" alt=""><div><b>Ursa Grimm, the Bear King</b> <span class="role">Rival ruler</span><p>A grumpy giant who has seen a hundred cycles. Not evil, just certain that everything that rises, falls.</p><q>Everything that rises, falls.</q></div></div>`);
+}
+$('loreBtn').onclick = () => show('lore');
 
 // ---------- store ----------
 $('storeBtn').onclick = () => show('store');

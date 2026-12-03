@@ -31,7 +31,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 @keyframes float { 50% { transform: translateY(-6px); } }
 
 .tierbox { margin: 6px auto 0; padding: 8px 16px; border-radius: 14px; background: linear-gradient(90deg, #F7931A33, #4B1E8C66); border: 2px solid #FFC93C88; text-align: center; font-size: 14px; max-width: 92%; }
-.menu-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 18px 8px; }
+.menu-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 14px 18px 8px; }
 .menu-actions .big { grid-column: 1 / -1; }
 .btn { background: linear-gradient(#7d4ee0, var(--purple)); border-radius: 16px; padding: 13px 10px; font-weight: 900; font-size: 15px; box-shadow: 0 5px 0 #1e0b45, inset 0 2px 0 #ffffff33; border: 2px solid #ffffff22; }
 .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #1e0b45; }
@@ -79,3 +79,11 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { padd
 .panel { background: linear-gradient(#4B1E8C, #1a0f3a); border: 3px solid var(--gold); border-radius: 22px; padding: 26px; text-align: center; width: 82%; box-shadow: 0 0 40px #F7931A55; }
 .panel h2 { font-size: 34px; margin: 0 0 8px; color: var(--gold); }
 .toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: #12122Bee; border: 2px solid var(--gold); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 20; max-width: 90%; text-align: center; }
+
+.lore-intro { font-size: 14px; line-height: 1.45; opacity: .9; background: linear-gradient(135deg, #F7931A22, #4B1E8C66); border: 2px solid #FFC93C55; border-radius: 16px; padding: 12px 14px; margin-top: 10px; }
+.tribe { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; color: var(--gold); font-size: 17px; }
+.tribe small { color: #fff; opacity: .65; font-size: 12px; font-weight: 400; }
+.lore-card { display: flex; gap: 12px; background: linear-gradient(90deg, #3a1f7a, #1f1048); border: 2px solid #ffffff18; border-radius: 16px; padding: 10px; margin-bottom: 8px; }
+.lore-card img { width: 76px; height: 76px; object-fit: contain; flex: none; border-radius: 12px; background: radial-gradient(circle, #7d4ee0, #2a1458); border: 2px solid var(--gold); }
+.lore-card b { font-size: 16px; } .lore-card .role { font-size: 11px; color: var(--mint); text-transform: uppercase; letter-spacing: .5px; }
+.lore-card p { margin: 4px 0 0; font-size: 13px; line-height: 1.35; opacity: .88; } .lore-card q { display: block; margin-top: 4px; font-size: 12px; color: var(--gold); font-style: italic; }
