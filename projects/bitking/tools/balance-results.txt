@@ -1,0 +1,17 @@
+matches 3000 | p 1490 e 1495 draw 15 | overtime 75% | decided by tiebreak 47% | 3-crown 0% | avg length 252s
+crowns per side: 0=4400 1=1543 2=56 3=1
+
+card            win%   games  plays/game
+Bull Champion    54.1   3574     2.2
+Laser Eyes       54.1   3527     8.9
+Anon Sage        53.9   3538     3.9
+Shiba Ronin      51.8   3564     2.7
+The Whale        51.4   3572     2.3
+Liquidation      51.0   4457     6.6
+Swamp Sniper     49.9   3602     3.9
+HODL Knight      49.6   3582     8.6
+Pump Bolt        49.2   4466     9.5
+Mining Rig       49.0   3509     2.7
+Degen Gremlins   46.3   3526     9.5
+Moon Pups        45.2   3493     8.1
+Ribbit Oracle    44.5   3590     8.7  ▼ weak

@@ -67,7 +67,7 @@ function renderDeck() {
     const lvl = save.levels[key] || 1, has = owned(key), inDeck = save.deck.includes(key);
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = `<div class="ic"><img src="assets/${key}.webp" alt=""></div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}</div>`;
+    row.innerHTML = `<div class="ic"><img src="assets/${key}.webp" alt=""></div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}<br><small class="abil">${c.role} · ${c.ability}</small></div>`;
     if (!has) { row.innerHTML += `<span style="font-size:12px;opacity:.7">🔒 Store / Early buyers</span>`; list.appendChild(row); continue; }
     row.querySelector('.info').onclick = () => {
       if (inDeck) save.deck = save.deck.filter((k) => k !== key);
@@ -150,7 +150,7 @@ function renderLore() {
   for (const t of TRIBES) {
     el.insertAdjacentHTML('beforeend', `<div class="tribe">${t.name} <small>${t.note}</small></div>`);
     for (const [key, [role, bio, quote]] of Object.entries(t.cards)) {
-      el.insertAdjacentHTML('beforeend', `<div class="lore-card"><img src="assets/${key}.webp" alt=""><div><b>${CARDS[key].name}</b> <span class="role">${role} · ${CARDS[key].cost} Bits</span><p>${bio}</p>${quote ? `<q>${quote}</q>` : ''}</div></div>`);
+      el.insertAdjacentHTML('beforeend', `<div class="lore-card"><img src="assets/${key}.webp" alt=""><div><b>${CARDS[key].name}</b> <span class="role">${role} · ${CARDS[key].cost} Bits</span><p>${bio}</p><p class="abil">⚡ ${CARDS[key].ability}</p>${quote ? `<q>${quote}</q>` : ''}</div></div>`);
     }
   }
   el.insertAdjacentHTML('beforeend', `<div class="tribe">🐻 Bear Empire <small>the rivals</small></div><div class="lore-card"><img src="assets/king_e.webp" alt=""><div><b>Ursa Grimm, the Bear King</b> <span class="role">Rival ruler</span><p>A grumpy giant who has seen a hundred cycles. Not evil, just certain that everything that rises, falls.</p><q>Everything that rises, falls.</q></div></div>`);

@@ -14,27 +14,38 @@ No dependencies. Node 20+.
 - 3-minute match vs AI. Destroy the enemy King tower (3 crowns) or have more crowns when time ends.
 - **Bits** = energy (max 10, ×2 in the last 60s). Tap a card, tap your side of the arena.
 - 12 cards + **Bull Champion** (exclusive: early buyers or 600 gems).
-- Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level).
+- Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level). Tower and AI levels match your top-4 card average, so upgrades never make a match one-sided.
+- Overtime: 2 extra minutes at ×3 Bits for the first tower; if still tied, the side with the lowest-HP tower loses.
+- Pocket: once you destroy an enemy guard tower, you can deploy on that side of their half.
+
+## Balance
+`public/sim.js` is the single rules engine used by the game and by the simulator.
+```bash
+node tools/balance-sim.mjs 3000 7   # AI vs AI, random decks; target 45–55% win rate per card
+```
+Latest run: `tools/balance-results.txt`.
 
 ## Art & characters
 Original crypto-themed art in `public/assets/` (generated for this project). Theme: **Bull Kingdom** (you, orange/gold) vs **Bear Empire** (enemy, purple/crimson).
 Palette: navy `#12122B`, royal purple `#4B1E8C`, Bitcoin orange `#F7931A`, gold `#FFC93C`, mint `#2EE6A6`, bear crimson `#E0344B`.
 
-| Card | Character |
-|---|---|
-| HODL Knight | Diamond-hands armored knight |
-| Laser Eyes | Archers with laser eyes |
-| The Whale | Giant whale brute; attacks towers only |
-| Degen Gremlins | Rocket-pack swarm of 4 |
-| Anon Sage | Faceless hooded wizard, splash damage |
-| Mining Rig | GPU-rig cannon (building) |
-| Liquidation | Red-candle fireball spell |
-| Pump Bolt | Green-candle lightning spell |
-| Bull Champion | Exclusive golden bull warrior |
-| Shiba Ronin | Moon Pack samurai shiba, fast melee |
-| Moon Pups | 3 rocket shiba puppies |
-| Ribbit Oracle | Marsh Clan frog shaman, heals nearby allies |
-| Swamp Sniper | Marsh Clan dart frog, longest range |
+Every card has one ability that gives it a job (stats live in `public/sim.js`):
+
+| Card | Bits | Role | Ability |
+|---|---|---|---|
+| HODL Knight | 3 | Mini-tank | Diamond Hands: below half HP, takes 25% less damage. |
+| Laser Eyes | 3 | Ranged support | Laser Focus: +10% damage per hit on the same target (max +30%). Hits air. |
+| The Whale | 5 | Win condition | Targets buildings only. Belly Flop: deals 140 area damage when it dies. |
+| Degen Gremlins | 2 | Swarm | Send It: each Gremlin's first hit deals double damage. |
+| Anon Sage | 4 | Splash support | Anonymous: cannot be targeted until its first attack (spells still hit). Splash, hits air. |
+| Mining Rig | 4 | Building · tank killer | Hashrate: damage doubles after 4 hits on the same target, and doubles again after 8. Ground only. Pulls buildings-only units. |
+| Liquidation | 4 | Big spell | Heavy area damage and knockback. 28% damage to towers. |
+| Pump Bolt | 2 | Small spell | Stuns for 0.5s and resets attacks. 20% damage to towers. |
+| Shiba Ronin | 4 | Assassin | Moon Dash: dashes to targets 2-4.5 tiles away, untouchable while dashing. |
+| Moon Pups | 3 | Air swarm | Flying: crosses the river anywhere. Only ranged units, towers and spells can hit them. |
+| Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
+| Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s. Hits air. |
+| Bull Champion | 5 | Champion | Stampede: after 2 tiles of running, charges at double speed; the next hit deals double damage and knocks back. |
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 

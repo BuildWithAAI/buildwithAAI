@@ -62,6 +62,9 @@ Mischief-makers from the bottom of the swamp who strap rockets to their backs an
 ## The Anon Sages
 Hooded wizards who study the unknown script left on the Genesis Block. No one has ever seen their faces. They serve whoever is closest to uncovering the truth of The Anon.
 
+## Abilities = character
+Each fighter's ability comes from its story: HODL Knight gets tougher when hurt (Diamond Hands), Anon Sage is untargetable until it acts, the Whale flops when it dies, Mining Rig ramps its hashrate, Shiba Ronin dashes, Bull Champion stampedes. Full list: README → Art & characters.
+
 ## Story Hooks (seasons / content)
 1. **Season 1: The Halving Moon.** Once every four years the moon splits in half and the Bits flow slower. Both kingdoms race to stockpile. (Event: slower energy, double rewards.)
 2. **Season 2: Rug of the Marsh.** Someone pulls the great rug that covers the Liquidity Swamp, and the frogs want it back. (Frog cards featured.)
