@@ -24,7 +24,7 @@ import {renderMedia, selectComposition} from '@remotion/renderer';
 import {browserExecutable} from '../../../../scripts/qa/lib/bundle.ts';
 import {parseScript, splitSourceLine, developingText, sourceRowText} from './script.ts';
 import {layoutIssues, FACES_DEFAULT} from './layout.ts';
-import {timeShotWords, pauseCuts, type PauseCut} from './words.ts';
+import {timeShotWords, pauseCuts, pagesInShot, type PauseCut} from './words.ts';
 import {planShortAudio, gainProbe, type ShowMood} from './audioPlan.ts';
 import {buildPages, type CaptionPage} from '../../../episode/captions/pages.ts';
 import {asManifest} from '../../../../scripts/audio/sfx/sfx.ts';
@@ -150,8 +150,7 @@ const main = async () => {
 			const runs = n.speech.map(([a, b]) => ({start: a, end: b}));
 			const words = timeShotWords(sh.text, sh.spoken, runs, (at / FPS) * 1000);
 			for (const c of pauseCuts(sh.spoken.trim().split(/\s+/).filter(Boolean), runs)) pauses.push({shot: sh.id, ...c});
-			const endMs = ((at + frames) / FPS) * 1000;
-			for (const p of buildPages(words, {lang: 'en'})) captions.push({...p, endMs: Math.min(endMs, p.endMs), startMs: Math.max((at / FPS) * 1000, p.startMs)});
+			captions.push(...pagesInShot(buildPages(words, {lang: 'en'}), (at / FPS) * 1000, ((at + frames) / FPS) * 1000, 1000 / FPS));
 			audioShots.push({id: sh.id, from: at, frames, speech: runs.map((r) => ({start: at / FPS + r.start, end: at / FPS + r.end}))});
 			at += frames;
 		});

@@ -18,8 +18,9 @@
  *     between two matches share the spoken words between them.
  * Until 2026-12-03 steps 2 and 3 did not exist: the words shared the whole file's speech by estimated syllables,
  * pauses or not, so a caption could run 0.7 s ahead of the voice after a slow phrase (found on a finished Short, in a
- * line with four pauses). Expect captions exact at a pause and within a few tenths of a second inside a phrase, not
- * to the phone; the README has the measurements and makeShort reports the method it used.
+ * line with four pauses). Expect a caption within about a tenth of a second where the voice starts again after a pause
+ * (when the pause went to the right word) and within a few tenths inside a phrase, not to the phone; the README has
+ * the measurements and makeShort reports the method it used.
  */
 import type {CaptionWord} from '../../../episode/captions/pages.ts';
 import {leansNext} from '../../../episode/text/phrasing.ts';
@@ -42,19 +43,34 @@ export const syllables = (w: string): number => {
 	return Math.max(1, n + digits);
 };
 
+/**
+ * A word whose last period belongs to the word, not to a sentence: letters with periods ("U.S.", "e.g.", "a.m.") and
+ * the titles and company forms below, spelled exactly so. A voice does not stop after "U.S." in "the U.S. office",
+ * and a full stop that is not one would draw a pause to it for nothing (found in review, 2026-12-03). So such a word
+ * is never taken as the end of a clause or a sentence, even where it happens to end one ("... in the U.S. The firm"):
+ * a pause that does fall after it is reported as inside a clause, which is where a person looks first.
+ */
+const DOTTED_LETTERS = /^(?:\p{L}\.){2,}$/u;
+const ABBREVIATIONS = new Set(['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.', 'Sr.', 'Jr.', 'St.', 'Gov.', 'Sen.', 'Rep.', 'Gen.', 'Inc.', 'Ltd.', 'Co.', 'Corp.', 'vs.']);
+export const isAbbreviation = (token: string): boolean => {
+	const core = token.replace(/^["'“‘(\[]+|["'”’)\]]+$/gu, '');
+	return DOTTED_LETTERS.test(core) || ABBREVIATIONS.has(core);
+};
+
 /** A spoken word that ends a clause or a sentence: the voice may pause after it ("alert," "follow." "said:" "so -"). */
 const CLAUSE_END = /[.,;:!?…—–-]["'”’)\]]*$/u;
 const SENTENCE_END = /[.!?…]["'”’)\]]*$/u;
-export const endsClause = (token: string): boolean => CLAUSE_END.test(token);
-export const endsSentence = (token: string): boolean => SENTENCE_END.test(token);
+export const endsClause = (token: string): boolean => CLAUSE_END.test(token) && !isAbbreviation(token);
+export const endsSentence = (token: string): boolean => SENTENCE_END.test(token) && !isAbbreviation(token);
 
 /**
  * What a word's pace weight is made of (no unit: only a word's weight against its neighbours' matters).
  * Every word costs `word` before its first letter; a letter costs `letter`; a written digit stands for a whole spoken
  * word (`digit`); a short all-capitals token the voice most likely reads letter by letter (two letters, no vowel, or
- * three consonants in a row: "US", "NFT", "USDC", but not "APE") costs `spelledLetter` a letter; the last word of a
- * clause is drawn out (`clauseEnd`). Measured 2026-12-03 on 653 words of the local voice against its true word times
- * and on 26 pauses of an outside voice: letters beat estimated syllables on both (README, section 3).
+ * three consonants in a row: "US", "NFT", "USDC", but not "APE") costs `spelledLetter` a letter, and so do letters
+ * written with periods ("U.S."); the last word of a clause is drawn out (`clauseEnd`). Measured 2026-12-03 on 653
+ * words of the local voice against its true word times and on 26 pauses of an outside voice: letters beat estimated
+ * syllables on both (README, section 3).
  */
 export const PACE = {word: 2, letter: 1, digit: 6, spelledLetter: 3, clauseEnd: 3} as const;
 
@@ -63,8 +79,9 @@ export const paceWeight = (token: string): number => {
 	const letters = (token.match(/\p{L}/gu) ?? []).length;
 	const digits = (token.match(/\p{N}/gu) ?? []).length;
 	if (!letters && !digits) return 0;
-	const core = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/['’]s$/u, '');
-	const spelled = /^[A-Z]{2,5}$/.test(core) && (core.length === 2 || !/[AEIOU]/.test(core) || /[^AEIOU]{3}/.test(core));
+	const core = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/['’]s$/u, '').replace(/\.$/u, '');
+	const dotted = /^(?:\p{L}\.)+\p{L}$/u.test(core); // "U.S." and "U.S.'s", once the last period and the 's are off
+	const spelled = dotted || (/^[A-Z]{2,5}$/.test(core) && (core.length === 2 || !/[AEIOU]/.test(core) || /[^AEIOU]{3}/.test(core)));
 	return PACE.word + (spelled ? PACE.spelledLetter : PACE.letter) * letters + PACE.digit * digits + (endsClause(token) ? PACE.clauseEnd : 0);
 };
 
@@ -263,4 +280,19 @@ export const timeShotWords = (text: string, spoken: string, runs: Span[], offset
 		const s = out[i] as Span;
 		return {text: w, startMs: Math.round(offsetMs + s.start * 1000), endMs: Math.round(offsetMs + s.end * 1000)};
 	});
+};
+
+/**
+ * A shot's caption pages, kept inside the shot (pure). A page ends with the shot at the latest. A page that would come
+ * up before the shot, or less than one frame into it, comes up on the shot's first frame: the voice starts a few
+ * hundredths of a second into its file, so a first page due 3 ms after a cut used to miss that frame and leave a
+ * one-frame hole in the captions at the cut (found in review, 2026-12-03). Both edges are whole milliseconds at or
+ * just under the frame's own time, so a rounding error in a frame's time can neither hide a page on its first frame
+ * nor hold it into the next shot. A page due exactly one frame in sits on the edge of the test: where a frame is not a
+ * whole number of milliseconds (30 fps), rounding decides, and the page may come up one frame early.
+ */
+export const pagesInShot = <P extends {startMs: number; endMs: number}>(pages: P[], shotStartMs: number, shotEndMs: number, frameMs: number): P[] => {
+	const from = Math.floor(shotStartMs);
+	const to = Math.floor(shotEndMs);
+	return pages.map((p) => ({...p, startMs: p.startMs - shotStartMs < frameMs ? from : p.startMs, endMs: Math.min(to, p.endMs)}));
 };

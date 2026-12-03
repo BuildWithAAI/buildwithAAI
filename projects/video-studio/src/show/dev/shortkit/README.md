@@ -72,38 +72,62 @@ Warned: estSeconds outside 4-9 s. This tool does NOT check facts: the script mus
    - the speech runs of step 1 are separated by the voice's pauses of 0.15 s or more;
    - the spoken words are dealt to the runs in order (`tokensPerRun`). A voice pauses at a full stop or a comma far
      more often than inside a clause, so a pause goes to a full stop first, then to a comma, and to a word boundary
-     inside a clause only when the run lengths rule the others out (and then not, if it can be helped, after "the");
+     inside a clause only when the run lengths rule the others out (and then not, if it can be helped, after "the").
+     The period of letters written with periods ("U.S.", "e.g.") and of the abbreviations listed in `words.ts`
+     (titles, company forms and "vs.": "Mr.", "Inc.", spelled exactly so) is not a full stop; any other
+     abbreviation with a period ("Jan.", "No.", "Ph.D.") still is;
    - inside a run each word takes a share of the run by its letters (`paceWeight`: more for the last word of a
      clause, for a written digit and for an abbreviation read letter by letter), so no word sits in a pause;
    - a written figure ("$4.2M") takes the time of the spoken words it stands for ("four point two million dollars").
 
-   Pages come from the episode's pager, drawn by the show's `ShowCaptions` in the news Short lane. The report
-   (`<out>.shortkit.json`, `captions.pauses`) lists every pause with the words around it. A pause placed inside a
-   clause is also printed as a note, because it rests on run lengths alone: look at the captions there first.
+   Pages come from the episode's pager, drawn by the show's `ShowCaptions` in the news Short lane. A page due less
+   than one frame into its shot comes up on the shot's first frame (`pagesInShot`): without that, such a cut shows
+   one frame with no caption. No page outlives its shot.
 
-   Measured 2026-12-03. Nobody has listened: every number comes from files.
+   The report (`<out>.shortkit.json`, `captions.pauses`) counts the pauses placed after a full stop (or "?", "!",
+   "…") and after a comma (or ":", ";", a dash), and lists the ones placed inside a clause with the words around
+   them. Those are also printed as a note, because they rest on run lengths alone: look at the captions there
+   first. (`pauseCuts` in `words.ts` returns every pause between two runs that each hold a word; a pause next to a
+   run left without a word is neither listed nor counted.)
+
+   Measured 2026-12-03. Nobody has listened: every number comes from files. The measuring scripts and the voice
+   timelines they read are kept outside the repository, so these numbers cannot be re-run from it.
 
    | What | Before (words shared the whole file by syllables) | Now |
    | --- | --- | --- |
    | Local voice (Kokoro im_nicola), lines the rule was NOT tuned on (949 words in 56 lines), against the voice step's true word times: error of each word's start | median 137 ms, 90% under 503 ms, worst 1580 ms | median 55 ms, 90% under 147 ms, worst 390 ms |
    | The same lines: error of each caption page's start | median 122 ms, 90% under 545 ms, worst 1580 ms; 117 of 326 pages more than 0.2 s off | median 40 ms, 90% under 130 ms, worst 319 ms; 11 of 324 pages more than 0.2 s off |
    | The same lines: pauses given to the right word boundary | not applicable | 97 of 97 |
+   | The same lines: error of the start of the word right after a pause (97 pauses) | median 172 ms, 90% under 698 ms, worst 1160 ms | median 25 ms, 90% under 90 ms, worst 140 ms |
    | Local voice, the 34 lines the rule's numbers were chosen on (653 words): error of each word's start | median 147 ms, 90% under 524 ms, worst 1076 ms | median 60 ms, 90% under 169 ms, worst 372 ms |
-   | Outside voice (two Shorts, 15 lines, 26 pauses): pauses given to the expected word boundary | not applicable | 26 of 26 |
+   | Outside voice (two Shorts, 15 lines, 26 pauses): pauses that agree with a hand check made on the rule's own principle, and with the hiss of an "s" before the pause. Agreement, not accuracy | not applicable | 26 of 26 |
 
    How to read it:
    - The lines not tuned on are five older scripts of this project (103 lines). 47 of them hold a written figure or
      symbol ("$1.17", "413"). The tool times a figure by its spoken form, which a voice-step timeline does not
      carry, so those lines are left out of the rows above. With them, each figure weighed by its digits: median 57 ms, 90%
-     under 182 ms, worst 912 ms over 1836 words, and 203 of 206 pauses on the right boundary.
+     under 181 ms, worst 912 ms over 1836 words, and 203 of 206 pauses on the right boundary.
    - The local voice pauses almost only at full stops (189 of those 206 pauses), so its rows mostly measure the
-     spread inside a phrase. The choices at a comma and inside a clause are tested by the outside voice's pauses
-     and by the unit tests.
-   - An outside voice has no true word times. "Expected" means: the full stop or comma the run lengths point to (24
-     pauses), or, for the two pauses inside a clause, the boundary the sound itself shows (where the hiss of a final
-     "s" sits against the pause). So on an outside voice a caption is exact at a pause and an estimate inside a
-     phrase. How good an estimate: with the pauses hidden, the word lengths alone missed those 26 boundaries by a
-     median of 98 ms (90% under 312 ms, worst 329 ms; by syllables it was 116, 341 and 444 ms). Look at the result.
+     spread inside a phrase. Of its other pauses, 12 of 13 after a comma and 2 of 4 inside a clause went to the
+     right boundary. What the rule does at a comma and inside a clause is fixed by the unit tests; how often that
+     is right on an outside voice cannot be measured here.
+   - An outside voice has no true word times, so no row above measures it. Its 26 pauses were checked two ways. By
+     hand: 24 sit at the full stop or comma the run lengths point to, which is the rule's own principle, so that row
+     shows agreement and not accuracy. By sound: a word that ends on an "s" sound ends in a hiss, and the speech
+     before a pause ends in one (5-11 kHz at least 10 dB over 0.2-3 kHz) at exactly the 9 pauses the rule put after
+     such a word ("reports", "dollars,", "coins?", "fix:") and at none of the other 17 (1.4 dB over at most). Of
+     the 2 pauses placed inside a clause, that confirms one (placed after "reports": a strong hiss). For the other
+     (placed right before "reports": no hiss) it shows only that the pause does not come after "reports"; that it
+     comes right before that word, and not a word earlier or after a later word, rests on the run lengths alone.
+     The check cannot tell two neighbouring words that end alike.
+   - A caption is not exact even at a pause: it is set to the measured start of the sound. On the local voice's
+     lines not tuned on, where every pause went to the right boundary, that was 25 ms from the word's true start
+     at the median and 140 ms at worst (97 pauses). On the 34 tuning lines 45 of 46 pauses went to the right
+     boundary; the other fell inside a word ("U.S." said with a gap), which has no right boundary, and that
+     word's caption came up 310 ms late. Inside a phrase it is an estimate. With the pauses hidden, the word
+     lengths alone missed the outside voice's 26 pause boundaries by a median of 98 ms (90% under 312 ms, worst
+     329 ms; by syllables 116, 341 and 444 ms); the pace weights were chosen on those same 26 pauses, so that
+     figure flatters them. Look at the result.
 4. **Graphics** (`Short.tsx`, `layout.ts`): the engine's `TagRow` (topic tag, DEVELOPING with its as-of line) at
    y 204, `LowerThird` (headline plate and source line, on the first frame of every shot) at y 300-506, an optional
    detail tier (`onScreen.detail`: the source tier's colours, up to two lines, shown with the plate) right under
@@ -119,7 +143,7 @@ Warned: estSeconds outside 4-9 s. This tool does NOT check facts: the script mus
 ## Tests
 
 ```
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "src/show/dev/shortkit/tests/*.test.ts"   # 17 tests
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "src/show/dev/shortkit/tests/*.test.ts"   # 22 tests
 ```
 
 End-to-end test (2026-11-30): four stand-in shots about a made-up "Example Exchange", clips made with ffmpeg from the
@@ -127,12 +151,18 @@ start still, narration from the voice step (Kokoro im_nicola). Result in `launch
 
 ## Known limits
 
-- Captions are spread, not aligned (above): exact at a pause, an estimate inside a phrase. A long phrase spoken at an
-  uneven pace drifts the most (a few tenths of a second at worst on the local voice; not measurable on another voice).
-- A pause is given to a word boundary by rule, and `captions.pauses` in the report shows every choice. What the rule
-  cannot see: a breath or a noise the voice-activity rule takes for speech gets a word; a pause inside a word (a voice
-  that says "U.S." with a gap) has no boundary; a pause inside a clause, in a line with a comma close by, may be given
-  to the comma.
+- Captions are spread, not aligned (above): within about a tenth of a second where the voice starts again after a
+  pause (when the pause went to the right word), an estimate inside a phrase. A long phrase spoken at an uneven pace
+  drifts the most (a few tenths of a second at worst on the local voice; not measurable on another voice).
+- A pause is given to a word boundary by rule; the report counts the choices and lists the ones inside a clause. What
+  the rule cannot see: a breath or a noise the voice-activity rule takes for speech gets a word; a pause inside a word
+  (a voice that says "U.S." with a gap) has no boundary; a pause inside a clause, in a line with a comma close by, may
+  be given to the comma.
+- Letters written with periods ("U.S.", "e.g.") and the abbreviations listed in `words.ts` ("Mr.", "Inc.", "vs.",
+  spelled exactly so) are never taken as the end of a sentence. When a sentence does end on one, its pause is charged
+  like a pause inside a clause and may go to a full stop or a comma close by: write "US" in `spoken`, or end the
+  sentence on another word. Any other abbreviation with a period ("Jan.", "No.", "Ph.D.") still counts as a full stop
+  and can draw a pause to itself: write it out in `spoken` ("January", "number").
 - An abbreviation read letter by letter is guessed from its spelling (two capitals, no vowel, or three consonants in a
   row: "US", "NFT", "USDC"). One the guess misses ("SEC", "CEO", "FBI") is timed as one short word: write it as
   separate letters in `spoken` ("S E C").
