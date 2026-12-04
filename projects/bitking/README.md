@@ -12,10 +12,12 @@ No dependencies. Node 20+.
 
 ## Game
 - 3-minute match vs AI. Destroy the enemy King tower (3 crowns) or have more crowns when time ends.
-- **Bits** = energy (max 10, ×2 in the last 60s). Tap a card, tap your side of the arena.
-- 12 cards + **Bull Champion** (exclusive: early buyers or 600 gems).
+- **Bits** = energy (max 10, ×2 in the last 60s). Drag a card onto the arena (or tap card, then tap arena). While aiming you see a ghost of the card, its range or spell radius (green = valid, red = invalid) and the enemy towers' reach.
+- Bull Champion has a **Stampede** button (appears when it is on the field, 14s cooldown).
+- 15 cards + **Bull Champion** (exclusive: early buyers or 600 gems).
 - Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level). Tower and AI levels match your top-4 card average, so upgrades never make a match one-sided.
-- Overtime: 2 extra minutes at ×3 Bits for the first tower; if still tied, the side with the lowest-HP tower loses.
+- Overtime: 2 extra minutes, ×2 then ×3 Bits; next tower wins. Side towers crumble 0.5% HP per second so overtime always ends. If still tied, the side with the lowest-HP tower loses.
+- A sleeping King wakes when hit or when a side tower falls (gold flash + alert).
 - Pocket: once you destroy an enemy guard tower, you can deploy on that side of their half.
 
 ## Balance
@@ -45,7 +47,10 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Moon Pups | 3 | Air swarm | Flying: crosses the river anywhere. Only ranged units, towers and spells can hit them. |
 | Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s. Hits air. |
-| Bull Champion | 5 | Champion | Stampede: after 2 tiles of running, charges at double speed; the next hit deals double damage and knocks back. |
+| Bull Champion | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
+| Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
+| Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
+| Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 

@@ -41,7 +41,7 @@ $('battleBtn').onclick = async () => {
   const skin = save.skin && profile?.entitlements.includes(save.skin) ? save.skin : null;
   startBattle({
     canvas: $('arena'),
-    ui: { hand: $('hand'), next: $('nextCard'), timer: $('timer'), pc: $('playerCrowns'), ec: $('enemyCrowns'), bitsFill: $('bitsFill'), bitsText: $('bitsText'), toast },
+    ui: { hand: $('hand'), next: $('nextCard'), ability: $('abilityBtn'), timer: $('timer'), pc: $('playerCrowns'), ec: $('enemyCrowns'), bitsFill: $('bitsFill'), bitsText: $('bitsText'), toast },
     deck: save.deck, levels: save.levels, skin,
     onEnd: ({ result, crowns }) => {
       const reward = { win: 100, draw: 30, loss: 10 }[result];
@@ -64,6 +64,7 @@ function renderDeck() {
   const list = $('deckList');
   list.innerHTML = `<p style="opacity:.7;font-size:13px">Deck: ${save.deck.length}/8 — tap a card to add/remove.</p>`;
   for (const [key, c] of Object.entries(CARDS)) {
+    if (c.token) continue;
     const lvl = save.levels[key] || 1, has = owned(key), inDeck = save.deck.includes(key);
     const row = document.createElement('div');
     row.className = 'row';
@@ -133,16 +134,19 @@ const TRIBES = [
     champion: ['Legendary', 'The BitKing\'s personal guard. Appears only for the Kingdom\'s oldest allies.', 'For the Genesis!'] } },
   { name: '🐸 Marsh Clans', note: 'frogs of the Liquidity Swamp', cards: {
     oracle: ['Healer', 'A tree-frog shaman who heals allies with glowing swamp water. Speaks only in riddles.', 'The pond remembers.'],
-    sniper: ['Long range', 'A poison-dart frog who never misses and never explains. She has been aiming at the same target for three seasons.', '...'] } },
+    sniper: ['Long range', 'A poison-dart frog who never misses and never explains. She has been aiming at the same target for three seasons.', '...'],
+    pond: ['Spawner', 'A sacred pond where the Clans raise their young. Every few breaths, another Froglet hops out ready to fight.', 'Ribbit. Ribbit. Ribbit.'] } },
   { name: '🐕 Moon Pack', note: 'shibas of the Rocket Peaks', cards: {
     ronin: ['Fast melee', 'A wandering samurai with a notched ear and a jade blade. Serves no king, only the Pack.', 'The moon is gold. I will see it.'],
-    pups: ['Swarm', 'Rocket-strapped puppies in tiny helmets. Nobody has ever successfully told them to wait.', 'Wen launch?'] } },
+    pups: ['Swarm', 'Rocket-strapped puppies in tiny helmets. Nobody has ever successfully told them to wait.', 'Wen launch?'],
+    rider: ['Tower rusher', 'The fastest shiba in the Peaks. Rides a rocket with a battering-ram nose straight over the river. Has never once used the brakes.', 'Full send!'] } },
   { name: '🌀 Wanderers', note: 'free agents of Blockhaven', cards: {
     mage: ['Splash', 'Hooded scholars of the unknown script left on the Genesis Block. No one has seen their faces.', 'We are all Anon.'],
     swarm: ['Swarm', 'Mischief-makers who strap rockets to their backs and charge anything shiny. Nobody hired them.', 'Send it!'] } },
   { name: '✨ Spells', note: 'Genesis magic', cards: {
     fireball: ['Area damage', 'A falling red candle of fire, the meteors of the Bear Season.', null],
-    bolt: ['Quick strike', 'A green lightning bolt shaped like a rising arrow. Bull Season energy, all at once.', null] } },
+    bolt: ['Quick strike', 'A green lightning bolt shaped like a rising arrow. Bull Season energy, all at once.', null],
+    rugpull: ['Control', 'A cursed carpet that yanks everything standing on it into one spot. Nobody sees it coming.', null] } },
 ];
 function renderLore() {
   const el = $('loreList');

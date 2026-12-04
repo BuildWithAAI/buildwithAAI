@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT } from '../public/sim.js';
+
+const deck = (first) => [first, ...DECK_CARDS.filter((k) => k !== first && !CARDS[k].exclusive)].slice(0, 8);
+function battle(pFirst, eFirst = 'knight', extra = {}) {
+  const b = createBattle({ decks: { p: deck(pFirst), e: deck(eFirst) }, seed: 1, ...extra });
+  b.bits.p = b.bits.e = 10;
+  return b;
+}
+const handIdx = (b, team, key) => { b.hands[team][0] = key; return 0; };
+const run = (b, s) => { for (let t = 0; t < s; t += 0.05) b.step(0.05); };
+
+test('token cards are not deckable', () => {
+  assert.ok(!DECK_CARDS.includes('froglet'));
+  assert.ok(DECK_CARDS.includes('rider') && DECK_CARDS.includes('pond') && DECK_CARDS.includes('rugpull'));
+});
+
+test('Stampede: needs a deployed champion, then goes on cooldown', () => {
+  const b = battle('knight');
+  assert.equal(b.ability('p'), 'no_champion');
+  b.play('p', handIdx(b, 'p', 'champion'), 180, 450);
+  assert.equal(b.ability('p'), 'not_ready'); // still deploying
+  run(b, 1.1);
+  assert.equal(b.ability('p'), null);
+  const c = b.champion('p');
+  assert.ok(c.charged && c.stampT > 0);
+  assert.equal(b.ability('p'), 'cooldown');
+});
+
+test('Rocket Shiba crosses the river away from the bridges', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'rider'), 180, 400); // centre lane, no bridge at x=180
+  const r = b.ents.find((u) => u.key === 'rider');
+  let crossedMid = false;
+  for (let i = 0; i < 200 && r.hp > 0; i++) { b.step(0.05); if (r.y < RIVER_TOP && Math.abs(r.x - 180) < 70) crossedMid = true; }
+  assert.ok(crossedMid, 'rider should jump the river near the centre');
+});
+
+test('Frog Pond spawns Froglets, and more on death', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'pond'), 180, 520);
+  run(b, 7);
+  const n = b.ents.filter((u) => u.key === 'froglet' && u.team === 'p').length;
+  assert.ok(n >= 1, 'spawned at least one froglet');
+  const pond = b.ents.find((u) => u.key === 'pond');
+  pond.hp = 0.01; run(b, 0.1);
+  assert.ok(b.ents.filter((u) => u.key === 'froglet' && u.team === 'p').length >= n + 2 - 1);
+});
+
+test('Rug Pull drags enemies toward its centre', () => {
+  const b = battle('knight');
+  b.play('e', handIdx(b, 'e', 'knight'), 130, 200);
+  b.play('e', handIdx(b, 'e', 'knight'), 190, 200);
+  run(b, 0.2);
+  const ks = b.ents.filter((u) => u.key === 'knight' && u.team === 'e');
+  const gap0 = Math.abs(ks[0].x - ks[1].x);
+  b.play('p', handIdx(b, 'p', 'rugpull'), 160, 200);
+  run(b, 1);
+  assert.ok(Math.abs(ks[0].x - ks[1].x) < gap0 * 0.5, 'units pulled together');
+});
+
+test('Overtime: guard towers crumble', () => {
+  const b = battle('knight');
+  b.time = 0.01; run(b, 0.1);
+  assert.ok(b.overtime);
+  const g = b.ents.find((u) => u.kind === 'tower' && !u.king);
+  const hp0 = g.hp; run(b, 10);
+  assert.ok(g.hp < hp0 * 0.96);
+});
+
+test('King wakes when hit and emits an event', () => {
+  const ev = [];
+  const b = battle('knight', 'knight', { onEvent: (e) => ev.push(e.type) });
+  const king = b.ents.find((u) => u.team === 'e' && u.king);
+  b.play('p', handIdx(b, 'p', 'fireball'), king.x, king.y);
+  run(b, 2);
+  assert.ok(king.active && ev.includes('kingAwake'));
+});

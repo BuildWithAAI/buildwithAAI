@@ -12,7 +12,9 @@ Goal: prove the battles are fun before adding more economy.
 - [ ] Analytics: day-1 / day-7 return rate, match length, card win/use rates
 - [ ] **Gate:** ≥35–40% of testers return next day, ≥12% after a week
 
-**Balance pass done:** shared rules engine (`public/sim.js`), one ability per card, level matching, overtime, pocket deploys, AI-vs-AI simulator. Watchlist: Ribbit Oracle (~44% vs bots), bot games run to overtime ~73% of the time (needs human playtests). Roles still missing: fast win condition, pull/pull-back spell, spawner building, more air.
+**Balance pass done:** shared rules engine (`public/sim.js`), one ability per card, level matching, overtime, pocket deploys, AI-vs-AI simulator. Watchlist: Ribbit Oracle (~44% vs bots).
+
+**Mechanics pass done:** side towers 1250 HP / 42 dmg, overtime tower decay, drag-to-deploy with range preview, 2-card preview, Champion Stampede button, King wake alert, new cards Rocket Shiba (fast win condition), Frog Pond (spawner), Rug Pull (pull spell). Bot games: overtime 75% → 57%, tiebreak 45% → 7%. Still missing: more air (an air tank or air win condition).
 
 ## Phase 2 — Real PvP
 - [ ] Move battle logic to a shared TypeScript simulation (fixed-point math, seeded randomness; no `Math.sin/cos` in game logic)
