@@ -70,3 +70,25 @@ paired test (1000 games each): same 7 cards + Champion vs + a normal 8th card
 #   505 seed: champion 50.9, astro 49.9, shogun 51.1 (n2000 each)
 #   404 seed: champion 51.5, astro 49.4, shogun 48.0 (n2000 each)
 # Pooled over 8 seeds (14,000 paired games each): Bull 50.7%, Astro 49.3%, Shogun 50.6%
+
+# After the bridge-crossing fix (round 13): 3000 matches, seeds 7 and 21, paired test 2000 games each
+== seed 7
+Frog Pond 61.4 | Degen Gremlins 60.8 | The Whale 56.0 | Anon Sage 55.7 | Laser Eyes 53.2 | Shiba Ronin 52.8
+Swamp Shogun 50.1 | Moon Pups 49.9 | Astro Alpha 49.7 | HODL Knight 49.2 | Pump Bolt 48.7 | Bull Champion 48.7
+Swamp Sniper 48.0 | Rug Pull 47.7 | Mining Rig 45.3 | Liquidation 44.7 | Rocket Shiba 39.2 | Ribbit Oracle 38.1
+any Champion vs no Champion: 47.3% (735 games)
+== seed 21
+Degen Gremlins 62.6 | Frog Pond 61.4 | Anon Sage 56.7 | The Whale 55.9 | Laser Eyes 54.1 | Moon Pups 51.4
+Shiba Ronin 50.9 | Astro Alpha 50.3 | HODL Knight 50.0 | Swamp Shogun 49.5 | Bull Champion 49.4 | Pump Bolt 49.3
+Swamp Sniper 47.1 | Liquidation 46.2 | Rug Pull 45.7 | Mining Rig 42.6 | Rocket Shiba 41.7 | Ribbit Oracle 35.4
+any Champion vs no Champion: 48.8% (773 games)
+# Paired Champion test (2000 pairs each): Bull / Astro / Shogun
+#     7: 51.1 / 46.2 / 50.4
+#    21: 49.5 / 46.3 / 47.8
+#   101: 49.1 / 48.0 / 49.6
+#   202: 53.2 / 50.3 / 47.5
+#   303: 51.9 / 47.2 / 51.7
+#   404: 51.5 / 47.8 / 48.1
+#   505: 49.9 / 49.9 / 50.4
+#   606: 52.9 / 46.6 / 50.1
+# Pooled over 8 seeds (16,000 paired games each, 95% CI ±0.8): Bull 51.1%, Astro 47.8%, Shogun 49.5%
