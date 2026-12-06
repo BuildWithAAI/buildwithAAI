@@ -60,7 +60,7 @@ const TXS = {
   [fakeSig('grace')]: burnTx(250_000),
   [fakeSig('rise')]: burnTx(250_000),
 };
-let supplyDelay = 0;
+let supplyDelay = 0, supplyNull = false;
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
 const rpcCalls = [];
@@ -77,7 +77,7 @@ test.before(async () => {
     if (method === 'getSignatureStatuses' && params[0].includes(POISON)) return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid param: WrongSize' } }));
     const result = method === 'getTransaction' ? (visible(params[0]) ? TXS[params[0]] : null)
       : method === 'getSignatureStatuses' ? { context: { slot: 1 }, value: params[0].map((s) => (visible(s) ? { slot: 1, confirmations: null, err: null, confirmationStatus: 'confirmed' } : null)) }
-      : method === 'getTokenSupply' ? { value: { amount: raw(999_500_000), decimals: 6 } }
+      : method === 'getTokenSupply' ? (supplyNull ? null : { value: { amount: raw(999_500_000), decimals: 6 } })
       : method === 'getTokenAccountsByOwner' ? { value: params[0] === WALLET ? [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 1_500_000 } } } } } }] : [] } : null;
     res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
   }).listen(0);
@@ -300,9 +300,15 @@ test('a forged tag with a non-ASCII character is refused (401/400), not a server
   assert.equal((await api('POST', '/api/login', { wallet: WALLET, nonce: `${issued}.${rand}.${tag}`, signature: 'x' })).status, 400);
 });
 
-test('the public burn tracker shares one supply lookup between concurrent requests', async () => {
+test('the public burn tracker survives a malformed supply answer and shares one lookup between concurrent requests', async () => {
   gameProc.kill(); await new Promise((r) => gameProc.once('exit', r));
   await startGame(); // empty supply cache
+  supplyNull = true; // a malformed answer: the tracker still works, without the supply
+  try {
+    for (let i = 0; i < 2; i++) { const r = await api('GET', '/api/burns'); assert.deepEqual([r.status, r.body.supply], [200, null]); }
+  } finally { supplyNull = false; }
+  gameProc.kill(); await new Promise((r) => gameProc.once('exit', r));
+  await startGame();
   supplyDelay = 300;
   try {
     const before = rpcCalls.filter((c) => c.method === 'getTokenSupply').length;

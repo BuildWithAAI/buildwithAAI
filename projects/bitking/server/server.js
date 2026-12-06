@@ -224,17 +224,20 @@ let supplyCache = { at: 0, promise: null };
 function mintSupply() {
   if (supplyCache.promise && Date.now() - supplyCache.at < 60_000) return supplyCache.promise;
   const promise = rpc('getTokenSupply', [MINT, { commitment: 'confirmed' }])
-    .then((r) => ({ tokens: rawToWhole(r.value.amount, r.value.decimals), decimals: r.value.decimals }), () => null);
+    .then((r) => ({ tokens: rawToWhole(r.value.amount, r.value.decimals), decimals: r.value.decimals }))
+    .catch(() => null); // also a malformed answer (no `value`)
   supplyCache = { at: Date.now(), promise };
   return promise;
 }
 // Holder balance (for tiers), cached per wallet so profile reads cannot drain the RPC quota.
 const balances = new Map(); // wallet -> { at, promise }
-function tokenBalanceWhole(wallet) {
+/** `minSlot`: read fresh, from RPC state at least as new as that slot (e.g. one that already includes a payment). */
+function tokenBalanceWhole(wallet, minSlot) {
   if (!BURN_ENABLED) return Promise.resolve(0); // needs only the mint
   const hit = balances.get(wallet);
-  if (hit && Date.now() - hit.at < BALANCE_TTL_MS) return hit.promise;
-  const promise = rpc('getTokenAccountsByOwner', [wallet, { mint: MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]).then((res) => {
+  if (hit && Date.now() - hit.at < BALANCE_TTL_MS && minSlot === undefined) return hit.promise;
+  const opts = { encoding: 'jsonParsed', commitment: 'confirmed', ...(Number.isSafeInteger(minSlot) && { minContextSlot: minSlot }) };
+  const promise = rpc('getTokenAccountsByOwner', [wallet, { mint: MINT }, opts]).then((res) => {
     let total = 0;
     for (const a of res.value) total += Number(a.account.data.parsed.info.tokenAmount.uiAmount || 0);
     return total;
@@ -246,10 +249,10 @@ function tokenBalanceWhole(wallet) {
 }
 const ownsEntitlement = (wallet, ent) => peekPlayer(wallet).entitlements.includes(ent) || (earlyBuyers.has(wallet) && EARLY_BUYER.entitlements.includes(ent));
 const nowSec = () => Date.now() / 1000;
-async function profileFor(wallet) {
+async function profileFor(wallet, minSlot) {
   const p = peekPlayer(wallet);
   let balance = 0, balanceError = null;
-  try { balance = await tokenBalanceWhole(wallet); } catch (e) { balanceError = 'balance_unavailable'; }
+  try { balance = await tokenBalanceWhole(wallet, minSlot); } catch (e) { balanceError = 'balance_unavailable'; }
   const tier = tierFor(balance);
   const early = earlyBuyers.has(wallet);
   const entitlements = new Set(p.entitlements);
@@ -446,11 +449,13 @@ const routes = {
         return [200, { ...result, profile: await profileFor(w) }];
       };
       if (check.ok && onSale) {
-        const prof = await profileFor(w);
+        const prof = await profileFor(w, tx.slot ?? 0); // a fresh balance that already includes this payment
         const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
         if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
-        // Tier as of the payment: the paying account's balance before it, or the live balance if higher (other accounts).
-        const mult = gemMultiplier(tierFor(Math.max(prof.balance, rawToWhole(check.preBalance, check.decimals))), prof.early);
+        // Tier as of the payment: the wallet's balance with this payment added back (all its token accounts),
+        // and never below what the paying account held just before it.
+        const before = Math.max(prof.balance + rawToWhole(check.paid, check.decimals), rawToWhole(check.preBalance, check.decimals));
+        const mult = gemMultiplier(tierFor(before), prof.early);
         return credit({ credited: Math.floor(item.gems * mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.

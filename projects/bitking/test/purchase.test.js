@@ -23,12 +23,12 @@ const WALLET = b58(publicKey.export({ format: 'der', type: 'spki' }).subarray(12
 const MINT = 'Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6';
 const TREASURY = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e';
 const raw = (whole) => String(BigInt(whole) * 10n ** 6n);
-function payTx(whole) {
+function payTx(whole, from = 2_000_000) { // `from`: the paying account's balance before the payment
   const bal = (idx, owner, w) => ({ accountIndex: idx, mint: MINT, owner, uiTokenAmount: { amount: raw(w), decimals: 6 } });
   return {
-    blockTime: Math.floor(Date.now() / 1000) - 5, version: 'legacy',
+    blockTime: Math.floor(Date.now() / 1000) - 5, slot: 777, version: 'legacy',
     transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: 'Vote111111111111111111111111111111111111111', signer: false }, { pubkey: 'Stake11111111111111111111111111111111111111', signer: false }], instructions: [] } },
-    meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, 2_000_000), bal(2, TREASURY, 0)], postTokenBalances: [bal(1, WALLET, 2_000_000 - whole), bal(2, TREASURY, whole)] },
+    meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, from), bal(2, TREASURY, 0)], postTokenBalances: [bal(1, WALLET, from - whole), bal(2, TREASURY, whole)] },
   };
 }
 const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - days * 86400 });
@@ -40,6 +40,7 @@ const TXS = {
   [fakeSig('inGrace')]: payTx(5_000), // gems_grace retired ~10 minutes ago (fixture)
   [fakeSig('rise')]: payTx(10_000), // gems_rise cost 10,000 until 5 minutes ago (fixture)
   [fakeSig('tier')]: payTx(50_000), // paid from 2,000,000 tokens (Knight); the live balance read later may be lower
+  [fakeSig('split')]: payTx(100_000, 600_000), // paid from an account holding 600,000 of the wallet's 1,050,000
 };
 let liveBalance = 6_000_000; // Lord
 let balanceDown = false, slowTx = false;
@@ -164,6 +165,17 @@ test('the tier bonus is the tier the wallet had when it paid, not after the paym
   try {
     const r = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('tier') }, { token });
     assert.deepEqual([r.status, r.body.credited], [200, Math.floor(550 * 1.25)]);
+  } finally { liveBalance = 6_000_000; }
+});
+
+test('the tier bonus counts all the wallet\'s token accounts as they were before the payment', async () => {
+  liveBalance = 950_000; // after paying 100,000: 500,000 in the paying account + 450,000 in another (Knight before, 1,050,000)
+  try {
+    const from = rpcCalls.length;
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_large', signature: fakeSig('split') }, { token });
+    assert.deepEqual([r.status, r.body.credited], [200, Math.floor(1200 * 1.25)]);
+    const read = rpcCalls.slice(from).find((c) => c.method === 'getTokenAccountsByOwner');
+    assert.equal(read?.params[2].minContextSlot, 777, 'the balance is read from RPC state that already includes the payment');
   } finally { liveBalance = 6_000_000; }
 });
 

@@ -6,6 +6,16 @@ const KEY = 'bitking.save.v1';
 const MAX_LVL = 10;
 const save = Object.assign({ gold: 200, levels: {}, deck: DEFAULT_DECK.slice(), wins: 0, losses: 0, draws: 0, skin: null }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const persist = () => localStorage.setItem(KEY, JSON.stringify(save));
+// Another tab may have changed the save (e.g. withdrawn bought gold): every change starts from the stored copy,
+// so one tab never writes back a stale one over the other's.
+const reloadSave = () => Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const editSave = (fn) => { reloadSave(); fn(); persist(); };
+addEventListener('storage', (e) => {
+  if (e.key !== KEY) return;
+  reloadSave();
+  if (activeScreen() === 'menu') renderMenu();
+  if (activeScreen() === 'deck') renderDeck();
+});
 
 let cfg = null, session = null, profile = null;
 
@@ -49,7 +59,7 @@ $('battleBtn').onclick = async () => {
     deck: save.deck, levels: save.levels, skin,
     onEnd: ({ result, crowns }) => {
       const reward = { win: 100, draw: 30, loss: 10 }[result];
-      save.gold += reward; save[{ win: 'wins', loss: 'losses', draw: 'draws' }[result]]++; persist();
+      editSave(() => { save.gold += reward; save[{ win: 'wins', loss: 'losses', draw: 'draws' }[result]]++; });
       $('resultTitle').textContent = { win: '🏆 VICTORY', loss: '💀 DEFEAT', draw: '🤝 DRAW' }[result];
       $('resultText').textContent = `Crowns ${crowns.p} – ${crowns.e}  ·  +${reward} gold`;
       $('result').classList.remove('hidden');
@@ -77,13 +87,14 @@ function renderDeck() {
     row.innerHTML = `<div class="ic"><img src="assets/${key}.webp" alt=""></div><div class="info"><b>${c.name}</b> ${inDeck ? '✅' : ''}<br>Cost ${c.cost} · Lv ${lvl}${c.exclusive ? ' · ⭐ Exclusive' : ''}<br><small class="abil">${c.role} · ${c.ability}</small></div>`;
     if (!has) {
       row.innerHTML += `<span style="font-size:12px;opacity:.7;text-align:center">${inDeck && !profile ? '🔒 Connect wallet<br>to use' : '🔒 Burn tokens<br>in the Store'}</span>`;
-      if (inDeck) row.querySelector('.info').onclick = () => { save.deck = save.deck.filter((k) => k !== key); persist(); renderDeck(); };
+      if (inDeck) row.querySelector('.info').onclick = () => { editSave(() => { save.deck = save.deck.filter((k) => k !== key); }); renderDeck(); };
       list.appendChild(row); continue;
     }
     row.querySelector('.info').onclick = () => {
-      if (inDeck) save.deck = save.deck.filter((k) => k !== key);
-      else if (c.active && save.deck.some((k) => CARDS[k].active)) return toast('Only 1 Champion per deck');
-      else if (save.deck.length < 8) save.deck.push(key); else return toast('Deck full — remove a card first');
+      reloadSave();
+      if (save.deck.includes(key)) save.deck = save.deck.filter((k) => k !== key);
+      else if (c.active && save.deck.some((k) => CARDS[k].active)) { renderDeck(); return toast('Only 1 Champion per deck'); }
+      else if (save.deck.length < 8) save.deck.push(key); else { renderDeck(); return toast('Deck full — remove a card first'); }
       persist(); renderDeck();
     };
     const up = document.createElement('button');
@@ -91,7 +102,12 @@ function renderDeck() {
     if (lvl >= MAX_LVL) { up.textContent = 'MAX'; up.disabled = true; }
     else {
       up.textContent = `⬆ ${upgradeCost(lvl)}🪙`; up.disabled = save.gold < upgradeCost(lvl);
-      up.onclick = () => { save.gold -= upgradeCost(lvl); save.levels[key] = lvl + 1; persist(); renderDeck(); };
+      up.onclick = () => {
+        reloadSave(); // charge what the stored save says now
+        const l = save.levels[key] || 1, cost = upgradeCost(l);
+        if (l < MAX_LVL && save.gold >= cost) { save.gold -= cost; save.levels[key] = l + 1; persist(); }
+        renderDeck();
+      };
     }
     row.appendChild(up); list.appendChild(row);
   }
@@ -150,17 +166,18 @@ $('walletBtn').onclick = async () => {
     const { signature } = await p.signMessage(new TextEncoder().encode(message), 'utf8');
     const res = await api('POST', '/api/login', { wallet, nonce, signature: btoa(String.fromCharCode(...signature)) });
     setSession(res.token, res.profile);
-    await pullGold();
+    try { await pullGold(); } catch { /* the gold stays on the server until the next pull */ }
+    if (session !== res.token) return;
     toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : `Connected · Tier ${profile.tier}`);
     renderMenu(); renderDeck();
-    await recoverClaims(wallet);
-    kickRetry(true);
+    kickRetry(true); // claims saved on this device first; recovery may take a while
+    recoverClaims(wallet).then((n) => { if (n && session === res.token) kickRetry(true); });
   } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
 };
 async function pullGold() {
   const t = session;
   const r = await api('POST', '/api/withdraw-gold', undefined, t);
-  if (r.gold) { save.gold += r.gold; persist(); } // already moved out of the server ledger: keep it either way
+  if (r.gold) editSave(() => { save.gold += r.gold; }); // already moved out of the server ledger: keep it either way
   adopt(t, r.profile);
 }
 
@@ -226,7 +243,7 @@ function renderStore() {
       for (const s of [null, ...skins]) {
         const b = document.createElement('button'); b.className = 'pill'; b.style.marginRight = '6px';
         b.textContent = (save.skin === s ? '✓ ' : '') + (s ? { skin_royal: 'Golden Bull', skin_genesis: 'Genesis' }[s] || s : 'Default');
-        b.onclick = () => { save.skin = s; persist(); renderStore(); };
+        b.onclick = () => { editSave(() => { save.skin = s; }); renderStore(); };
         d.appendChild(b);
       }
       perks.appendChild(d);
@@ -379,7 +396,7 @@ async function loadBurnStats() {
 }
 
 async function chainRpc(method, params) {
-  const r = await fetch(cfg.clientRpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const r = await fetch(cfg.clientRpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(15_000) });
   const j = await r.json();
   if (j.error) throw new Error(j.error.message);
   return j.result;
@@ -397,35 +414,52 @@ async function neverLanded(pb) {
 /**
  * Burns and gem-pack payments this wallet sent within the claim window, found on-chain by their memo, are added to the
  * pending list: a claim left pending on another device or browser, or whose saved entry was lost (site data cleared),
- * is still credited. Already-credited ones come back as `alreadyClaimed` (silently). Never throws.
+ * is still credited. Already-credited ones come back as `alreadyClaimed` (silently). Returns how many were added; never throws.
+ * The RPC lists every transaction that merely MENTIONS the wallet, and anyone can send one with a BitKing memo, so a
+ * candidate is kept only if this wallet paid its fee (the client always builds ours that way). Ones that are not ours
+ * are remembered, so a flood of fakes is worked through 100 per sign-in instead of hiding real claims for good.
  */
+const FOREIGN_KEY = 'bitking.foreignClaims.v1';
 async function recoverClaims(wallet) {
   try {
-    if (!(await loadConfig())) return;
-    const known = new Set([...pendingClaims().map((x) => x.signature), ...settledClaims()]);
+    if (!(await loadConfig())) return 0;
+    const foreign = JSON.parse(localStorage.getItem(FOREIGN_KEY) || '[]');
+    const known = new Set([...pendingClaims().map((x) => x.signature), ...settledClaims(), ...foreign]);
     const found = [];
     let before;
-    scan: for (let page = 0; page < 5; page++) { // newest first; up to 5,000 transactions back
+    scan: for (let page = 0; page < 20; page++) { // newest first, back to the start of the claim window (at most 20,000)
       const sigs = await chainRpc('getSignaturesForAddress', [wallet, { limit: 1000, commitment: 'confirmed', ...(before && { before }) }]);
       for (const s of sigs || []) {
         if (s.blockTime && Date.now() - s.blockTime * 1000 > CLAIM_WINDOW_MS) break scan;
         const m = /BitKing (burn|pack): ([A-Za-z0-9_]+)/.exec(s.memo || '');
-        if (m && s.err === null && !known.has(s.signature)) {
-          found.push({ kind: m[1] === 'burn' ? 'burn' : 'purchase', signature: s.signature, itemId: m[2], wallet, at: (s.blockTime || Date.now() / 1000) * 1000, recovered: true });
-        }
+        if (!m || s.err !== null || known.has(s.signature)) continue;
+        if (m[1] === 'burn' ? !cfg.burnEnabled : !cfg.tokenEnabled) continue; // this server does not sell that kind
+        found.push({ kind: m[1] === 'burn' ? 'burn' : 'purchase', signature: s.signature, itemId: m[2], wallet, at: (s.blockTime || Date.now() / 1000) * 1000, recovered: true });
       }
       if (!sigs || sigs.length < 1000) break;
       before = sigs.at(-1).signature;
     }
+    // Is it ours? Checked for the newest 100 candidates, 4 at a time.
+    const mine = [], notMine = [], queue = found.slice(0, 100);
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let x; (x = queue.shift());) {
+        const tx = await chainRpc('getTransaction', [x.signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).catch(() => null);
+        if (!tx) continue; // unknown: try again at the next sign-in
+        const payer = tx.transaction?.message?.accountKeys?.[0];
+        ((payer?.pubkey ?? payer) === wallet ? mine : notMine).push(x);
+      }
+    }));
+    if (notMine.length) localStorage.setItem(FOREIGN_KEY, JSON.stringify([...foreign, ...notMine.map((x) => x.signature)].slice(-3000)));
     const now = new Set(pendingClaims().map((x) => x.signature)); // may have changed while scanning
-    const add = found.filter((x) => !now.has(x.signature)).slice(0, 100); // the newest 100 (claims are rate-limited)
+    const add = mine.filter((x) => !now.has(x.signature));
     if (add.length) setPendingClaims([...pendingClaims(), ...add]);
-  } catch { /* the chain RPC is optional here: claims saved on this device still work */ }
+    return add.length;
+  } catch { return 0; /* the chain RPC is optional here: claims saved on this device still work */ }
 }
 
 const claiming = new Set(); // signatures a finishClaim() is working on right now (retryPending leaves them alone)
 
-/** Ask the server to credit one signed transaction. Returns true once settled (credited, or finally rejected). */
+/** Ask the server to credit one signed transaction. Returns true once settled (credited, or finally rejected); false to keep it; null when rate-limited. */
 async function settleClaim(pb) {
   const token = session;
   if (!token || sessionWallet() !== pb.wallet) return false; // only the wallet that sent it can claim it: keep it
@@ -453,10 +487,10 @@ async function settleClaim(pb) {
       return true;
     }
     if (Date.now() - pb.at > CLAIM_WINDOW_MS + 3600_000) { // past the claim window the server refuses it anyway
-      toast(`The ${burn ? 'burn' : 'payment'} for ${name} is older than 30 days and can no longer be claimed.`, 5000);
+      if (!pb.recovered) toast(`The ${burn ? 'burn' : 'payment'} for ${name} is older than 30 days and can no longer be claimed.`, 5000);
       return true;
     }
-    return false;
+    return e.status === 429 ? null : false; // null: rate-limited, the caller should stop this pass
   }
 }
 
@@ -477,18 +511,22 @@ function kickRetry(reset = false) {
 async function retryPending() {
   if (retrying || !session) return;
   retrying = true;
-  let settled = 0, left = 0;
+  let settled = 0;
   try {
-    if (!(await loadConfig())) left = pendingClaims().length;
-    else for (const pb of pendingClaims()) {
-      if (pb.wallet !== sessionWallet()) continue;
-      if (claiming.has(pb.signature)) { left++; continue; }
-      if (await settleClaim(pb)) { removePending(pb.signature); settled++; } else left++;
-      if (!session) break;
+    if (await loadConfig()) {
+      // this wallet's claims, the ones sent from this device before the ones recovered from the chain
+      const mine = pendingClaims().filter((x) => x.wallet === sessionWallet()).sort((a, b) => !!a.recovered - !!b.recovered);
+      for (const pb of mine) {
+        if (claiming.has(pb.signature)) continue;
+        const r = await settleClaim(pb);
+        if (r) { removePending(pb.signature); settled++; }
+        if (r === null || !session) break; // rate-limited: the rest waits for the next pass
+      }
     }
   } finally { retrying = false; }
   clearTimeout(retryTimer); retryTimer = null;
-  if (left && session) { retryTimer = setTimeout(() => { retryTimer = null; retryPending(); }, retryDelay); retryDelay = Math.min(retryDelay * 2, 120_000); }
+  const left = !!session && pendingClaims().some((x) => x.wallet === sessionWallet()); // incl. any added during this pass
+  if (left) { retryTimer = setTimeout(() => { retryTimer = null; retryPending(); }, retryDelay); retryDelay = Math.min(retryDelay * 2, 120_000); }
   else retryDelay = 5000;
   if (settled) { renderMenu(); if (activeScreen() === 'store') renderStore(); if (activeScreen() === 'deck') renderDeck(); }
 }
@@ -516,7 +554,9 @@ let burning = false;
 async function burnForExclusive(itemId) {
   const p = provider(); if (!p) return toast('Phantom not found');
   if (burning || isPending(itemId)) return;
-  const it = cfg.burnItems[itemId], name = it.name;
+  const it = cfg.burnItems[itemId];
+  if (!it) { if (activeScreen() === 'store') renderStore(); return toast('That character is no longer available', 3000); } // config refreshed meanwhile
+  const name = it.name;
   burning = true; renderStore();
   let pb = null;
   try {

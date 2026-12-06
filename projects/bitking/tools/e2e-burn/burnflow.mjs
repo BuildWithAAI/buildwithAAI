@@ -42,6 +42,7 @@ const rpc = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return res.end();
   let body = ''; for await (const c of req) body += c;
   const reqs = JSON.parse(body);
+  if (!Array.isArray(reqs) && reqs.method === 'getSignaturesForAddress' && sigsDelay) await new Promise((r) => setTimeout(r, sigsDelay));
   const one = ({ id, method, params }) => {
     rpcLog.push(method);
     const ctx = { context: { slot: 100 } };
@@ -69,6 +70,7 @@ const rpc = http.createServer(async (req, res) => {
   res.end(JSON.stringify(Array.isArray(reqs) ? reqs.map(one) : one(reqs)));
 }).listen(rpcPort);
 let burnedRaw = 0n;
+let sigsDelay = 0; // ms before getSignaturesForAddress answers (a slow RPC)
 // websocket on port+1 (web3.js derives it): confirm any subscribed signature we know about
 const wss = new WebSocketServer({ port: rpcPort + 1 });
 let subId = 1;
@@ -109,6 +111,18 @@ function parsedFromMessage(message, signature) {
     amount, burn, ixs,
   };
 }
+/** A burn that landed on the mock chain without this browser sending it (e.g. from another device). Returns its signature. */
+function landBurn(tokens, memo) {
+  const t = new web3.Transaction().add(
+    spl.createBurnCheckedInstruction(new web3.PublicKey(ATA), MINT, kp.publicKey, tokens * 10n ** 6n, DECIMALS, [], spl.TOKEN_PROGRAM_ID),
+    new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'), data: Buffer.from(memo) }),
+  );
+  t.recentBlockhash = BLOCKHASH; t.feePayer = kp.publicKey;
+  const sig = encodeB58(crypto.randomBytes(64));
+  const built = parsedFromMessage(t.compileMessage(), sig);
+  txs[sig] = built.tx; burnedRaw += built.amount;
+  return sig;
+}
 function encodeB58(buf) {
   const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   let n = BigInt('0x' + buf.toString('hex')), out = '';
@@ -137,7 +151,7 @@ let sendMode = 'land'; // 'land' | 'lag' (lands, RPC shows it later) | 'drop' (n
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); // a context, so a second tab can share its storage
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -417,14 +431,19 @@ try {
   // another device: a burn landed but was never claimed there, and this browser has no record of it.
   // Signing in finds it on-chain by its memo and claims it; burns already credited are not claimed again visibly.
   {
-    const lost = new web3.Transaction().add(
-      spl.createBurnCheckedInstruction(new web3.PublicKey(ATA), MINT, kp.publicKey, 5_000n * 10n ** 6n, DECIMALS, [], spl.TOKEN_PROGRAM_ID),
-      new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'), data: Buffer.from('BitKing burn: excl_astro') }),
-    );
-    lost.recentBlockhash = BLOCKHASH; lost.feePayer = kp.publicKey;
-    const lostSig = encodeB58(crypto.randomBytes(64));
-    const built = parsedFromMessage(lost.compileMessage(), lostSig);
-    txs[lostSig] = built.tx; burnedRaw += built.amount;
+    const lostSig = landBurn(5_000n, 'BitKing burn: excl_astro');
+    // newer than it: a transaction someone ELSE paid for that only mentions this wallet, with a BitKing memo (spam),
+    // and a gem-pack memo, which this burn-only server does not sell
+    const fakeSig = encodeB58(crypto.randomBytes(64));
+    txs[fakeSig] = structuredClone(txs[lostSig]);
+    txs[fakeSig].transaction.message.accountKeys[0] = { pubkey: web3.Keypair.generate().publicKey.toBase58(), signer: true, writable: true, source: 'transaction' };
+    txs[fakeSig].transaction.message.instructions.find((i) => i.program === 'spl-memo').parsed = 'BitKing burn: excl_champion';
+    const packSig = encodeB58(crypto.randomBytes(64));
+    txs[packSig] = structuredClone(txs[lostSig]);
+    txs[packSig].transaction.message.instructions.find((i) => i.program === 'spl-memo').parsed = 'BitKing pack: gems_small';
+    const claimPosts = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/(burn|purchase)$/.test(r.url())) claimPosts.push(JSON.parse(r.postData()).signature); });
+    await page.route('**/api/withdraw-gold', (r) => r.abort(), { times: 1 }); // the gold pull at sign-in fails once
     await page.click('#store .back');
     await page.evaluate(() => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); });
     await page.reload(); await page.waitForTimeout(400);
@@ -438,6 +457,41 @@ try {
     const dbNow = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
     check('lost claim from another device: recovered on sign-in and credited', dbNow.usedSignatures[lostSig] === WALLET && dbNow.players[WALLET].gems === gemsBefore + 55 && (await pending()).length === 0, `gems ${gemsBefore} -> ${dbNow.players[WALLET].gems}`);
     check('recovery: already-credited burns claimed again silently', !toasts.some((t) => /Already credited/.test(t)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.settledClaims.v1') || '[]').length)) === 4, JSON.stringify(toasts));
+    check('recovery ignores a memo transaction the wallet did not pay for (remembered, never claimed)', !claimPosts.includes(fakeSig) && (await page.evaluate((s) => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1') || '[]').includes(s), fakeSig)), JSON.stringify(claimPosts.length));
+    check('recovery skips gem-pack memos on a burn-only server', !claimPosts.includes(packSig) && !(await pending()).some((x) => x.signature === packSig));
+    check('a failed gold pull at sign-in does not undo the sign-in or skip recovery', !(await page.textContent('#walletBtn')).includes('Connect'));
+  }
+
+  // claims saved on this device are retried right after sign-in, even while the chain scan is slow
+  {
+    const sig = landBurn(1_000n, 'BitKing burn: excl_shogun');
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload(); await page.waitForTimeout(400);
+    await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_shogun', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+    sigsDelay = 12_000;
+    await signIn();
+    const t0 = Date.now();
+    await waitToast(/below the Swamp Shogun price: \+11 gems instead/, 8_000).catch(() => {});
+    check('slow chain scan: the saved claim settles right after sign-in', /Swamp Shogun/.test(await toastText()) && Date.now() - t0 < 8_000, await toastText());
+    sigsDelay = 0;
+  }
+
+  // two tabs: gold bought in one tab must survive a change made in the other (it once wrote back its old copy)
+  {
+    const tab2 = await page.context().newPage();
+    await tab2.goto(`http://127.0.0.1:${port}/`); await tab2.waitForTimeout(400);
+    await tab2.click('#deckBtn'); await tab2.waitForTimeout(200);
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    const goldBefore = await gold();
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await waitToast(/Purchased/, 10_000);
+    const up = tab2.locator('.row', { hasText: 'HODL Knight' }).locator('button');
+    const cost = Number((await up.textContent()).replace(/\D/g, ''));
+    await up.click(); await tab2.waitForTimeout(200);
+    check('two tabs: gold bought in one tab survives an upgrade in the other', await gold() === goldBefore + 1000 - cost, `${goldBefore} + 1000 - ${cost} -> ${await gold()}`);
+    await tab2.close();
+    await page.click('#store .back');
   }
 
   // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told
@@ -448,7 +502,7 @@ try {
   await page.click('#store .back');
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 4 && db.burns.unlocks === 3, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 5 && db.burns.unlocks === 3, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[14]|429|502)/.test(e)); // injected failures; expected 401/404 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
