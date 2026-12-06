@@ -722,6 +722,15 @@ try {
     const daily = page.locator('#perks button', { hasText: 'Claim daily' });
     await daily.waitFor({ timeout: 10000 });
     const before = server().gems;
+    { // first a gateway's error page (the request never reached the server): told to check, and the profile is read again
+      const reads = [], onReq = (r) => { if (r.method() === 'GET' && r.url().endsWith('/api/profile')) reads.push(1); };
+      await page.route('**/api/claim', (r) => r.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>502 Bad Gateway</body></html>' }), { times: 1 });
+      page.on('request', onReq);
+      await daily.click();
+      await waitToast(/No clear answer from the store\. Check your gems before claiming again/, 10000); await page.waitForTimeout(500);
+      page.off('request', onReq);
+      check('a 502 page instead of the claim reply: told to check, and the profile is read again', reads.length > 0 && server().gems === before && await daily.count() === 1, `${reads.length} profile reads, toast "${await toastText()}"`);
+    }
     await page.route('**/api/claim', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
     await daily.click();
     await waitToast(/Connection lost\. Check your gems before claiming again/, 10000);
@@ -843,14 +852,15 @@ try {
   }
 
   // the early-buyer bonus in the tier table is a whole percent, like every other percentage (0.55 * 100 is not 55 exactly)
-  {
-    await page.route('**/api/config', async (r) => { const res = await r.fetch(); const j = await res.json(); j.earlyBuyer.bonus = 0.55; await r.fulfill({ response: res, json: j }); });
-    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
-    await page.click('#storeBtn'); await page.waitForSelector('#tierTable tr');
-    const row = await page.locator('#tierTable tr', { hasText: 'Early buyer' }).innerText();
+  { // a visitor's tab (no wallet), so it costs this wallet's request budget nothing
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.route('**/api/config', async (r) => { const res = await r.fetch(); const j = await res.json(); j.earlyBuyer.bonus = 0.55; await r.fulfill({ response: res, json: j }); });
+    const p2 = await ctx.newPage();
+    await p2.goto(`http://127.0.0.1:${port}/`);
+    await p2.click('#storeBtn'); await p2.waitForSelector('#tierTable tr');
+    const row = await p2.locator('#tierTable tr', { hasText: 'Early buyer' }).innerText();
     check('the early-buyer bonus shows as a whole percent', /\+55% extra/.test(row), row);
-    await page.unroute('**/api/config');
-    await page.click('#store .back');
+    await ctx.close();
   }
 
   // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh
