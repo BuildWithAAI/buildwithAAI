@@ -565,7 +565,9 @@ try {
     check('a lost gold-pull reply: the gold arrives with the next pull', afterLoss === before && await gold() === before + 1000, `${before} -> ${afterLoss} -> ${await gold()}`);
   }
 
-  // two pulls with the same id, replies out of order: the first (0 gold, nothing recorded) must not use the id up
+  // two pulls with the same id, replies out of order: the first (0 gold, nothing recorded) must not use the id up. (Pulls
+  // take turns, so the second waits for the first; here the first is held until the second is sent, so the second goes
+  // ahead once its wait runs out.)
   {
     const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
     const before = await gold();
@@ -580,7 +582,8 @@ try {
     await page.locator('#gemItems .item', { hasText: 'Golden Bull' }).locator('button').click(); // no gold in it: its pull moves 0
     await page.waitForTimeout(1200); // the store takes the next purchase a second after a tap
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
-    await page.waitForTimeout(1500);
+    await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before + 1000, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(500);
     check('two gold pulls sharing an id, replies out of order: the gold still arrives', n === 2 && await gold() === before + 1000, `${n} pulls, ${before} -> ${await gold()}`);
     await page.unroute('**/api/withdraw-gold');
     await page.click('#store .back');
@@ -740,6 +743,13 @@ try {
       page.off('request', onReq);
       check('a 502 page instead of the claim reply: told to check, and the profile is read again', reads.length > 0 && server().gems === before && await daily.count() === 1, `${reads.length} profile reads, toast "${await toastText()}"`);
     }
+    { // a 200 page from a captive portal (the request never reached the server): not "Claimed!", the offer stays
+      await page.route('**/api/claim', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Sign in to the Wi-Fi</body></html>' }), { times: 1 });
+      await daily.click();
+      await waitToast(/Check your gems before claiming again|Claimed!/, 10000).catch(() => {}); await page.waitForTimeout(500);
+      check('a captive-portal page instead of the claim reply: not reported as claimed, the offer stays', /No clear answer from the store\. Check your gems before claiming again/.test(await toastText()) && server().gems === before && await daily.count() === 1 && !(await daily.isDisabled()),
+        `toast "${await toastText()}", server ${before} -> ${server().gems}, ${await daily.count()} claim buttons`);
+    }
     await page.route('**/api/claim', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
     await daily.click();
     await waitToast(/Connection lost\. Check your gems before claiming again/, 10000);
@@ -783,6 +793,27 @@ try {
       await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
       await page.click('#storeBtn'); await waitToast(/\+110 gems/, 20000); await page.click('#store .back');
     }
+    { // a 200 page from a captive portal instead of the purchase reply (the request never reached the server): not "Purchased!"
+      const goldNow = await gold(), gemsNow = server().gems;
+      await page.route('**/api/spend', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Sign in to the Wi-Fi</body></html>' }), { times: 1 });
+      await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+      await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+      await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+      await waitToast(/before buying again|Purchased/, 10000).catch(() => {}); await page.waitForTimeout(300);
+      check('a captive-portal page instead of the purchase reply: not reported as bought, nothing charged', /No clear answer from the store\. Check your gems and gold before buying again/.test(await toastText()) && server().gems === gemsNow && await gold() === goldNow && await page.textContent('#gemPill2') === `💎 ${gemsNow}`,
+        `toast "${await toastText()}", gems ${gemsNow} -> ${server().gems} (pill ${await page.textContent('#gemPill2')}), gold ${goldNow} -> ${await gold()}`);
+      await page.waitForTimeout(1000); // the store takes the next purchase a second after a tap
+      // bought, but a captive-portal page answers the gold pull: "arrives with the next pull" (not plain "Purchased!"), and it does
+      await page.route('**/api/withdraw-gold', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Sign in to the Wi-Fi</body></html>' }), { times: 1 });
+      await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+      await waitToast(/Purchased/, 10000).catch(() => {}); await page.waitForTimeout(300);
+      const pullToast = await toastText(), goldThen = await gold(), onServer = server().gold;
+      await page.click('#store .back');
+      await page.reload();
+      await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, goldNow + 1000, { timeout: 10000 }).catch(() => {});
+      check('a captive-portal page instead of the gold-pull reply: bought, the gold arrives with the next pull', /Purchased! Your gold arrives with the next/.test(pullToast) && goldThen === goldNow && onServer === 1000 && await gold() === goldNow + 1000 && server().gold === 0,
+        `toast "${pullToast}", gold ${goldNow} -> ${goldThen} (server ${onServer}) -> ${await gold()} after a reload (server ${server().gold})`);
+    }
     const before = await gold(), gemsBefore = server().gems;
     await page.route('**/api/spend', async (r) => { await r.fetch(); /* the reply never arrives */ });
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
@@ -794,6 +825,79 @@ try {
     await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before + 1000, { timeout: 10000 }).catch(() => {});
     check('a reload while a gem purchase is on its way: the restored session brings its gold', server().gems === gemsBefore - 50 && await gold() === before + 1000 && server().gold === 0, `gems ${gemsBefore} -> ${server().gems}, gold ${before} -> ${await gold()}, ${server().gold} left on the server`);
   }
+
+  // two tabs restore the session at the same moment and both pull gold bought on another device: it arrives once
+  // (they once made different pull ids, and the one holding the gold took it for "applied by the other tab")
+  await page.waitForTimeout(61_000); // the per-wallet limit (60 a minute) starts afresh: these blocks make many requests
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    { // gems for two more chests: a duplicate burn sent from another device, refunded in gems
+      const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+      await page.click('#storeBtn'); await waitToast(/\+110 gems/, 20000); await page.click('#store .back');
+    }
+    const token = await page.evaluate(() => sessionStorage.getItem('bitking.session.v1'));
+    const tabB = await page.context().newPage();
+    await tabB.goto(`http://127.0.0.1:${port}/`); await tabB.evaluate((t) => sessionStorage.setItem('bitking.session.v1', t), token);
+    const bought = await fetch(`http://127.0.0.1:${port}/api/spend`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }) });
+    const before = await gold();
+    let release; const gate = new Promise((x) => { release = x; }); let held = 0;
+    const hold = async (r) => { held++; await gate; await r.continue(); }; // both restores answer in the same moment
+    await page.route('**/api/profile', hold); await tabB.route('**/api/profile', hold);
+    const ids = [], onReq = (r) => { if (r.url().endsWith('/api/withdraw-gold')) ids.push(JSON.parse(r.postData()).id); };
+    page.on('request', onReq); tabB.on('request', onReq);
+    await Promise.all([page.reload(), tabB.reload()]);
+    for (let i = 0; i < 100 && held < 2; i++) await page.waitForTimeout(50);
+    release();
+    await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before + 1000, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500); // a second credit would have landed by now
+    page.off('request', onReq); tabB.off('request', onReq);
+    await page.unroute('**/api/profile'); await tabB.unroute('**/api/profile');
+    check('two tabs pull gold bought elsewhere at the same moment: it arrives once', bought.ok && held >= 2 && await gold() === before + 1000 && server().gold === 0,
+      `bought ${bought.status}, ${held} held restores, ${ids.length} pulls (${new Set(ids).size} ids), gold ${before} -> ${await gold()}, ${server().gold} left on the server`);
+
+    // the same, and the first pull's reply is lost (it reached the server) while the device keeps the other pull's id:
+    // the tabs take turns, so the second waits and pulls with the first one's id, which brings the gold
+    const bought2 = await fetch(`http://127.0.0.1:${port}/api/spend`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }) });
+    const before2 = await gold();
+    let first = null, firstDone; const firstReached = new Promise((x) => { firstDone = x; });
+    const pullRoute = (tab) => async (r) => {
+      const id = JSON.parse(r.postData()).id;
+      if (first === null) { first = id; await r.fetch(); firstDone(); return r.abort(); } // reached the server, reply lost
+      await firstReached;
+      await tab.evaluate(({ w, id }) => localStorage.setItem(`bitking.goldPull.v1.${w}`, id), { w: WALLET, id }); // the id the device keeps
+      return r.continue();
+    };
+    await page.route('**/api/withdraw-gold', pullRoute(page)); await tabB.route('**/api/withdraw-gold', pullRoute(tabB));
+    let release2; const gate2 = new Promise((x) => { release2 = x; }); let held2 = 0;
+    const hold2 = async (r) => { held2++; await gate2; await r.continue(); };
+    await page.route('**/api/profile', hold2); await tabB.route('**/api/profile', hold2);
+    await Promise.all([page.reload(), tabB.reload()]);
+    for (let i = 0; i < 100 && held2 < 2; i++) await page.waitForTimeout(50);
+    release2();
+    await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before2 + 1000, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+    await page.unroute('**/api/profile'); await tabB.unroute('**/api/profile');
+    await page.unroute('**/api/withdraw-gold'); await tabB.unroute('**/api/withdraw-gold');
+    check('a pull whose reply is lost while another tab pulls too: the other tab waits its turn and brings the gold', bought2.ok && held2 >= 2 && first !== null && await gold() === before2 + 1000 && server().gold === 0,
+      `bought ${bought2.status}, gold ${before2} -> ${await gold()}, ${server().gold} left on the server`);
+    await tabB.close();
+
+    // the save holds a pull's gold but the id was not removed yet (the tab closed in between): the next pull gets the same
+    // gold again from the server, and the save's record keeps it from being added twice
+    const before3 = await gold();
+    await page.evaluate(({ w, id }) => localStorage.setItem(`bitking.goldPull.v1.${w}`, id), { w: WALLET, id: first });
+    const replays = []; const onPull = async (res) => { if (res.url().endsWith('/api/withdraw-gold')) replays.push((await res.json().catch(() => ({}))).gold); };
+    page.on('response', onPull);
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    await page.waitForTimeout(1500);
+    page.off('response', onPull);
+    const keyLeft = await page.evaluate((w) => localStorage.getItem(`bitking.goldPull.v1.${w}`), WALLET);
+    check('a pull id whose gold the save already holds: the server returns it again, and it is not added twice', replays[0] === 1000 && await gold() === before3 && keyLeft !== first,
+      `replies ${JSON.stringify(replays)}, gold ${before3} -> ${await gold()}, id ${keyLeft === first ? 'still kept' : 'gone'}`);
+  }
+  await page.waitForTimeout(61_000);
 
   // a double tap on a Deck upgrade buys one level (its second tap lands on the redrawn button for the next level)
   {
@@ -1260,7 +1364,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 14 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 15 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {

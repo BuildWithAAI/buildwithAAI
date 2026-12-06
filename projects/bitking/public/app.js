@@ -249,25 +249,47 @@ $('walletBtn').onclick = async () => {
 /**
  * Move gold bought with gems from the server into this device's save. The pull id is stored first and reused until the
  * reply has been applied, so a reply lost to a reload or a dropped connection is fetched again by the next pull.
+ * Pulls take turns across this device's tabs (a lock), so two tabs never pull with different ids at once. Whether an id's
+ * gold was applied is kept in the save itself, written together with the gold: never read from the id key, which another
+ * tab may have replaced or removed before its save write reached this tab.
  */
-async function pullGold(again = false) {
+const PULL_LOCK_WAIT_MS = 10_000;
+async function pullGold() {
   const t = session, w = sessionWallet();
   if (!w) return;
   const k = `bitking.goldPull.v1.${w}`;
-  let id = localStorage.getItem(k);
-  if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(k, id); }
-  const r = await api('POST', '/api/withdraw-gold', { id }, t);
-  editSave(() => {
-    // 0 gold: the server recorded nothing, so the id is still unused and stays (a later pull with it may move gold).
-    // Key gone or changed: another tab applied this pull already.
-    if (!(r.gold > 0) || localStorage.getItem(k) !== id) return;
-    save.gold += r.gold;
-    localStorage.removeItem(k);
-  });
-  adopt(t, r.profile);
-  // A reused id answers only its own earlier pull: gold credited since (a second purchase) is still on the server.
-  // A fresh id moves everything, so this repeats at most once.
-  if (!again && r.profile?.gold > 0 && session === t) return pullGold(true);
+  const pull = async () => {
+    for (let again = false; session === t; again = true) {
+      let id = localStorage.getItem(k);
+      if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(k, id); }
+      const r = await api('POST', '/api/withdraw-gold', { id }, t);
+      if (!isProfile(r.profile, t)) throw new Error('no_profile'); // not the game server's answer: nothing applied, the id stays
+      // 0 gold: the server recorded nothing, so the id is still unused and stays (a later pull with it may move gold)
+      if (r.gold > 0) {
+        editSave(() => {
+          const done = Array.isArray(save.pulled) ? save.pulled : [];
+          if (done.includes(id)) return; // applied already (by another tab, or before a reload cut this one short)
+          save.gold += r.gold;
+          save.pulled = [id, ...done].slice(0, 20);
+        });
+        if (localStorage.getItem(k) === id) localStorage.removeItem(k); // only once the save holds the gold
+      }
+      adopt(t, r.profile);
+      // A reused id answers only its own earlier pull: gold credited since (a second purchase) is still on the server.
+      // A fresh id moves everything, so this repeats at most once.
+      if (again || !(r.profile.gold > 0)) return;
+    }
+  };
+  if (!navigator.locks?.request) return pull();
+  // wait for a pull in flight (any tab), but not for good: a request that never answers must not stop every later pull
+  let granted = false;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), PULL_LOCK_WAIT_MS);
+  try {
+    return await navigator.locks.request(k, { signal: stop.signal }, () => { granted = true; clearTimeout(timer); return pull(); });
+  } catch (e) {
+    if (granted) throw e;
+    return pull(); // waited too long: pull anyway (the record in the save still keeps one id's gold from being added twice)
+  } finally { clearTimeout(timer); }
 }
 
 // ---------- lore ----------
@@ -380,10 +402,14 @@ function claimBtn(label, kind) {
     if (claimingKinds.has(kind)) return; // a double tap: one claim at a time (the second would only be refused)
     claimingKinds.add(kind); b.disabled = true;
     const t = session;
-    try { if (adopt(t, (await api('POST', '/api/claim', { kind }, t)).profile)) { toast('Claimed!'); renderStore(); } } catch (e) {
+    try {
+      const r = await api('POST', '/api/claim', { kind }, t);
+      if (session === t && !isProfile(r.profile, t)) throw new Error('no_profile'); // a page from something in between: no clear answer
+      if (adopt(t, r.profile)) { toast('Claimed!'); renderStore(); }
+    } catch (e) {
       if (e.status === 401) return;
       // no clear answer: the server may have credited it; refused: this tab's profile is behind (e.g. claimed in another tab)
-      toast(e.status === undefined ? 'Connection lost. Check your gems before claiming again.' : unclear(e) ? 'No clear answer from the store. Check your gems before claiming again.'
+      toast(e.status === undefined && e.message !== 'no_profile' ? 'Connection lost. Check your gems before claiming again.' : unclear(e) ? 'No clear answer from the store. Check your gems before claiming again.'
         : e.message === 'balance_unavailable' ? 'Your token balance cannot be read right now. Try again in a minute.' : e.message, 3500);
       if (unclear(e) || e.status === 409) await refreshProfile(t);
     } finally {
@@ -406,7 +432,10 @@ async function spendGems(itemId, shown) {
   redraw(); // greys the buttons out
   const t = session;
   let r;
-  try { r = await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t); }
+  try {
+    r = await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t);
+    if (session === t && !isProfile(r.profile, t)) throw new Error('no_profile'); // a page from something in between: no clear answer
+  }
   catch (e) {
     if (e.message === 'price_changed') { // the store changed since this tab showed it: show the new offer, charge nothing
       cfg = null; await loadConfig();
@@ -418,7 +447,7 @@ async function spendGems(itemId, shown) {
       release(); redraw();
       try { await pullGold(); } catch { /* the next pull brings any gold */ }
       redraw();
-      return toast(`${e.status === undefined ? 'Connection lost' : 'No clear answer from the store'}. Check your gems and gold before buying again.`, 4000);
+      return toast(`${e.status === undefined && e.message !== 'no_profile' ? 'Connection lost' : 'No clear answer from the store'}. Check your gems and gold before buying again.`, 4000);
     }
     release(); redraw();
     if (e.status !== 401) toast(e.message);
