@@ -40,6 +40,7 @@ const rpcLog = [];
 let browserRpcDown = false, wsSilent = false; // the browser's RPC stops answering (the server's own RPC still works)
 const scanned = []; // addresses getSignaturesForAddress was asked for
 let getTxCalls = 0;
+const txLookups = []; // signatures getTransaction was asked for
 const ataOf = (addr) => spl.getAssociatedTokenAddressSync(MINT, new web3.PublicKey(addr), false, spl.TOKEN_PROGRAM_ID).toBase58();
 const mentions = (t, addr) => t.transaction.message.accountKeys.some((k) => [addr, ataOf(addr)].includes(k.pubkey ?? k));
 const rpc = http.createServer(async (req, res) => {
@@ -62,7 +63,7 @@ const rpc = http.createServer(async (req, res) => {
       case 'getBlockHeight': result = blockHeight; break;
       case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (seen(s) ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
       case 'getTransaction': { // like a node without v1 support; encoding 'json' gives accountKeys as plain strings
-        getTxCalls++;
+        getTxCalls++; txLookups.push(params[0]);
         const t = seen(params[0]) ? txs[params[0]] : null, max = params[1]?.maxSupportedTransactionVersion;
         if (max === 1) { error = { code: -32602, message: 'Invalid params: unsupported maxSupportedTransactionVersion 1' }; break; }
         if (t?.version === 1) { error = { code: -32015, message: 'Transaction version (1) is not supported by the requesting client' }; break; }
@@ -464,6 +465,8 @@ try {
       return sig;
     });
     const staleForeign = encodeB58(crypto.randomBytes(64)); // remembered from before, no longer in the scan
+    const oldFake = encodeB58(crypto.randomBytes(64)); // remembered by an older version (device-wide list), still in the scan
+    txs[oldFake] = structuredClone(txs[fakeSig]);
     const packSig = encodeB58(crypto.randomBytes(64));
     txs[packSig] = structuredClone(txs[lostSig]);
     txs[packSig].transaction.message.instructions.find((i) => i.program === 'spl-memo').parsed = 'BitKing pack: gems_small';
@@ -471,7 +474,7 @@ try {
     page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/(burn|purchase)$/.test(r.url())) claimPosts.push(JSON.parse(r.postData()).signature); });
     await page.route('**/api/withdraw-gold', (r) => r.abort(), { times: 1 }); // the gold pull at sign-in fails once
     await page.click('#store .back');
-    await page.evaluate((stale) => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); localStorage.setItem('bitking.foreignClaims.v1', JSON.stringify([stale])); }, staleForeign);
+    await page.evaluate((stale) => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); localStorage.setItem('bitking.foreignClaims.v1', JSON.stringify(stale)); }, [staleForeign, oldFake]);
     await page.reload(); await page.waitForTimeout(400);
     const gemsBefore = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gems;
     const toasts = [];
@@ -485,7 +488,7 @@ try {
     check('recovery: already-credited burns claimed again silently', !toasts.some((t) => /Already credited/.test(t)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.settledClaims.v1') || '[]').length)) === 4, JSON.stringify(toasts));
     const foreignNow = await page.evaluate((w) => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1.' + w) || '[]'), WALLET);
     check('recovery ignores a memo transaction the wallet did not pay for (remembered for this wallet, never claimed)', !claimPosts.includes(fakeSig) && foreignNow.includes(fakeSig), JSON.stringify(claimPosts.length));
-    check('the device-wide list of older versions is folded into the wallet list once', await page.evaluate(() => localStorage.getItem('bitking.foreignClaims.v1')) === null);
+    check('the device-wide list of older versions is folded into the wallet list once (its fakes are not looked up again)', foreignNow.includes(oldFake) && !txLookups.includes(oldFake) && !claimPosts.includes(oldFake) && await page.evaluate(() => localStorage.getItem('bitking.foreignClaims.v1')) === null);
     check('recovery files transactions of a version it cannot read as not ours (they cannot block real claims)', v1Sigs.every((x) => foreignNow.includes(x)) && v1Sigs.every((x) => !claimPosts.includes(x)), `${v1Sigs.filter((x) => foreignNow.includes(x)).length}/60`);
     check('recovery forgets fakes only once the scan no longer reaches them', !foreignNow.includes(staleForeign) && foreignNow.includes(fakeSig));
     check('recovery skips gem-pack memos on a burn-only server', !claimPosts.includes(packSig) && !(await pending()).some((x) => x.signature === packSig));
@@ -571,7 +574,7 @@ try {
     });
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     await page.locator('#gemItems .item', { hasText: 'Golden Bull' }).locator('button').click(); // no gold in it: its pull moves 0
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1200); // the store takes the next purchase a second after a tap
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
     await page.waitForTimeout(1500);
     check('two gold pulls sharing an id, replies out of order: the gold still arrives', n === 2 && await gold() === before + 1000, `${n} pulls, ${before} -> ${await gold()}`);
@@ -607,27 +610,75 @@ try {
     page.on('request', onReq);
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
-    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').dblclick();
-    await waitToast(/Purchased/, 10000); await page.waitForTimeout(500);
+    const box = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(150); // a human double tap: the reply may already be back
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await waitToast(/Purchased/, 10000); await page.waitForTimeout(1200);
     page.off('request', onReq);
     check('a double tap on a gem-store item buys it once', spends.length === 1, `${spends.length} purchases`);
     await page.click('#store .back');
   }
 
+  // the reply to a gem purchase is lost after the server completed it: the player is told to check, and the gem count
+  // and gold are fetched again (no 'failed' purchase that invites a second one)
+  {
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    const goldBefore = await gold();
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    await page.route('**/api/spend', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await waitToast(/Connection lost\. Check your gems and gold/, 10000); await page.waitForTimeout(500);
+    const serverGems = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gems;
+    const pill = await page.textContent('#gemPill2');
+    check('a lost reply to a gem purchase: told to check, and the gem count and gold match the server', pill.includes(String(serverGems)) && await gold() === goldBefore + 1000, `${pill} vs server ${serverGems}, gold ${goldBefore} -> ${await gold()}`);
+    await page.waitForTimeout(1000);
+    await page.click('#store .back');
+  }
+
+  // a second purchase while the first one's gold-pull reply is still on its way: both purchases' gold arrives
+  {
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    { // gems for two more chests: a duplicate burn sent from another device, refunded in gems
+      const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+      await page.click('#storeBtn'); await waitToast(/\+110 gems/, 20000); await page.click('#store .back');
+    }
+    const before = await gold();
+    let n = 0;
+    await page.route('**/api/withdraw-gold', async (r) => { const res = await r.fetch(); if (++n === 1) await new Promise((x) => setTimeout(x, 2500)); await r.fulfill({ response: res }); });
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    const chest = page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button');
+    await chest.click();
+    await page.waitForTimeout(1200);
+    await chest.click();
+    await page.waitForTimeout(4000);
+    const left = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gold;
+    check('a second purchase while the first gold pull is slow: the gold of both arrives', await gold() === before + 2000 && left === 0, `${before} -> ${await gold()}, ${left} left on the server, ${n} pulls`);
+    await page.unroute('**/api/withdraw-gold');
+    await page.click('#store .back');
+  }
+
   // the server cannot read the holder balance: tier, balance and bonus are shown as unknown, not as zero
   {
-    await page.route('**/api/profile', async (r) => {
+    const noBalance = /\/api\/(profile|login|withdraw-gold)$/;
+    await page.route(noBalance, async (r) => {
       const res = await r.fetch(); const j = await res.json();
-      Object.assign(j, { balance: 0, balanceError: 'balance_unavailable', tier: 'Peasant', gemMultiplier: 1, canClaimDaily: false, dailyGems: 0 }); // as profileFor answers then
+      Object.assign(j.profile ?? j, { balance: 0, balanceError: 'balance_unavailable', tier: 'Peasant', gemMultiplier: 1, canClaimDaily: false, dailyGems: 0 }); // as profileFor answers then
       await r.fulfill({ response: res, json: j });
     });
     await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
     const menuTier = await page.textContent('#tierBox');
     await page.click('#storeBtn'); await page.waitForSelector('#tokenItems .item');
     const perk = await page.textContent('#perks'), pack = await page.locator('#tokenItems .item').first().innerText();
-    check('balance unavailable: menu and store say so instead of showing Peasant / balance 0 / +0%', /balance unavailable/.test(menuTier) && !/Peasant/.test(menuTier) && /balance unavailable/.test(perk) && !/Peasant|balance 0/.test(perk) && /your tier bonus/.test(pack), `${menuTier} | ${perk.slice(0, 120)} | ${pack.replace(/\s+/g, ' ')}`);
-    await page.unroute('**/api/profile');
-    await page.click('#store .back');
+    const highlighted = await page.locator('#tierTable tr[style]').count();
+    check('balance unavailable: menu and store say so instead of showing Peasant / balance 0 / +0%', /balance unavailable/.test(menuTier) && !/Peasant/.test(menuTier) && /balance unavailable/.test(perk) && !/Peasant|balance 0/.test(perk) && /your tier bonus/.test(pack) && highlighted === 0, `${menuTier} | ${perk.slice(0, 120)} | ${pack.replace(/\s+/g, ' ')} | ${highlighted} tier rows highlighted`);
+    await page.click('#signOutBtn'); await page.click('#store .back');
+    await signIn();
+    const signedIn = await toastText();
+    check('balance unavailable at sign-in: the toast does not name the lowest tier', /tier unknown/.test(signedIn) && !/Peasant/.test(signedIn), signedIn);
+    await page.unroute(noBalance);
     await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
   }
 
@@ -749,7 +800,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 7 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 8 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[149]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {

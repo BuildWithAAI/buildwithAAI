@@ -170,7 +170,9 @@ export function createBattle(opts) {
     onEvent({ type: 'kingAwake', team: k.team });
   }
   function cancelMomentum(o) { o.charged = false; o.stampT = 0; o.moved = 0; if (o.dashing) { o.dashing = false; o.invulnT = 0; o.dashCd = CARDS[o.key].dash.cooldown; } }
-  function areaDamage(x, y, radius, amt, team, { towerMult = 1, air = true, ground = true, stun = 0, knockback = 0, pull = 0 } = {}) {
+  /** A stun resets the attack: the wind-up restarts, Hashrate and Laser Focus start over, charges and dashes end. */
+  function stun(o, s) { o.stunT = Math.max(o.stunT, s); o.cd = Math.max(o.cd, o.hit); o.rampId = 0; o.rampHits = 0; o.focusId = 0; o.focus = 0; cancelMomentum(o); }
+  function areaDamage(x, y, radius, amt, team, { towerMult = 1, air = true, ground = true, stun: stunFor = 0, knockback = 0, pull = 0 } = {}) {
     for (const o of b.ents.slice()) { // a snapshot: units spawned by a death in this blast (Frog Pond) are not hit by it
       if (o.team === team || o.hp <= 0 || o.leapT > 0) continue;
       if (o.air ? !air : !ground) continue;
@@ -178,7 +180,7 @@ export function createBattle(opts) {
       damage(o, o.kind === 'tower' ? amt * towerMult : amt, team);
       if (o.hp > 0 && o.kind !== 'tower') {
         const untouchable = o.invulnT > 0; // a dashing Ronin: no damage, stun, knockback or slow (Rug Pull's pull still lands)
-        if (stun && !untouchable) { o.stunT = Math.max(o.stunT, stun); o.cd = Math.max(o.cd, o.hit); cancelMomentum(o); }
+        if (stunFor && !untouchable) stun(o, stunFor);
         if (pull && o.kind === 'unit') { o.x = x + (o.x - x) * (1 - pull); o.y = y + (o.y - y) * (1 - pull); cancelMomentum(o); o.target = null; }
         if (knockback && o.kind === 'unit' && !untouchable) push(o, x, y, knockback);
       }
@@ -482,7 +484,7 @@ export function createBattle(opts) {
       const dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy) || 1, gap = u.r + t.r + 4;
       b.fx.push({ x: u.x, y: u.y, x2: t.x, y2: t.y, t: 0.35, max: 0.35, kind: 'tongue', r: 0 });
       t.x = clamp(u.x + (dx / d) * gap, t.r, W - t.r); t.y = clamp(u.y + (dy / d) * gap, t.r, H - t.r);
-      cancelMomentum(t); t.target = null; t.stunT = Math.max(t.stunT, a.stun); t.cd = Math.max(t.cd, t.hit);
+      stun(t, a.stun); t.target = null;
       damage(t, a.dmg * m, team);
       u.target = t.hp > 0 && canHit(u, t) ? t : u.target;
     }

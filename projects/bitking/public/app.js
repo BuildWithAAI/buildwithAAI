@@ -186,7 +186,7 @@ $('walletBtn').onclick = async () => {
     setSession(res.token, res.profile);
     try { await pullGold(); } catch { /* the gold stays on the server until the next pull */ }
     if (session !== res.token) return;
-    toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : `Connected · Tier ${profile.tier}`);
+    toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : profile.balanceError ? 'Connected · tier unknown (balance unavailable right now)' : `Connected · Tier ${profile.tier}`);
     renderMenu(); renderDeck();
     kickRetry(true); // claims saved on this device first; recovery may take a while
     recoverClaims(wallet).then((n) => { if (n && session === res.token) kickRetry(true); });
@@ -196,7 +196,7 @@ $('walletBtn').onclick = async () => {
  * Move gold bought with gems from the server into this device's save. The pull id is stored first and reused until the
  * reply has been applied, so a reply lost to a reload or a dropped connection is fetched again by the next pull.
  */
-async function pullGold() {
+async function pullGold(again = false) {
   const t = session, w = sessionWallet();
   if (!w) return;
   const k = `bitking.goldPull.v1.${w}`;
@@ -211,6 +211,9 @@ async function pullGold() {
     localStorage.removeItem(k);
   });
   adopt(t, r.profile);
+  // A reused id answers only its own earlier pull: gold credited since (a second purchase) is still on the server.
+  // A fresh id moves everything, so this repeats at most once.
+  if (!again && r.profile?.gold > 0 && session === t) return pullGold(true);
 }
 
 // ---------- lore ----------
@@ -305,7 +308,7 @@ function renderStore() {
     const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
     gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost || spending, () => spendGems(id, it)));
   }
-  $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile?.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${cfg.earlyBuyer.bonus * 100}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
+  $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile && !profile.balanceError && profile.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${cfg.earlyBuyer.bonus * 100}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
 }
 function item(title, desc, price, disabled, onBuy) {
   const d = document.createElement('div'); d.className = 'item';
@@ -326,22 +329,40 @@ let spending = false; // one gem purchase at a time: a double tap must not buy t
 async function spendGems(itemId, shown) {
   if (spending) return;
   spending = true;
-  if (activeScreen() === 'store') renderStore(); // greys the buttons out
+  // released once the server answered AND at least a second after the tap (the second tap of a double tap can land
+  // after a fast reply); never held for the gold pull, which may be slow
+  const tapped = Date.now();
+  const release = () => setTimeout(() => { spending = false; renderMenu(); if (activeScreen() === 'store') renderStore(); }, Math.max(0, 1000 - (Date.now() - tapped)));
+  const redraw = () => { renderMenu(); if (activeScreen() === 'store') renderStore(); };
+  redraw(); // greys the buttons out
   const t = session;
-  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t)).profile)) return; }
+  let r;
+  try { r = await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t); }
   catch (e) {
     if (e.message === 'price_changed') { // the store changed since this tab showed it: show the new offer, charge nothing
       cfg = null; await loadConfig();
+      release(); redraw();
       return toast('This offer just changed. Check it and tap again.', 3500);
     }
+    if (e.status === undefined) { // no reply (connection lost): the server may have completed the purchase
+      try { adopt(t, await api('GET', '/api/profile', undefined, t)); } catch { /* still offline */ }
+      release(); redraw();
+      try { await pullGold(); } catch { /* the next pull brings any gold */ }
+      redraw();
+      return toast('Connection lost. Check your gems and gold before buying again.', 4000);
+    }
+    release(); redraw();
     if (e.status !== 401) toast(e.message);
     return;
-  } finally { spending = false; if (activeScreen() === 'store') renderStore(); }
+  }
+  release();
+  if (!adopt(t, r.profile)) return;
+  redraw();
   // bought: a failed gold pull does not undo that (the gold stays on the server and comes with the next pull)
   let pulled = true;
   try { await pullGold(); } catch { pulled = false; }
   toast(pulled ? 'Purchased!' : 'Purchased! Your gold arrives with the next sign-in or purchase.', 3500);
-  renderMenu(); if (activeScreen() === 'store') renderStore();
+  redraw();
 }
 
 let solana = null;

@@ -270,3 +270,31 @@ test('card text names every damage and splash the rules apply', () => {
   }
   assert.match(CARDS.ronin.ability, /dashes to enemy units .*\(not buildings\)/, 'the Moon Dash never goes to a tower or building');
 });
+
+test('a stun resets the attack: Hashrate and Laser Focus build up from zero again', () => {
+  const put = (b, team, key, x, y) => { b.hands[team][0] = key; b.bits[team] = 10; assert.equal(b.play(team, 0, x, y), null); return b.ents.filter((u) => u.key === key && u.team === team).at(-1); };
+  const hits = (b, t, n) => { const h = []; for (let i = 0; i < 600 && h.length < n; i++) { const p = t.hp; b.step(0.05); if (t.hp < p) h.push(Math.round(p - t.hp)); } return h; };
+  { // Mining Rig vs a Whale held still
+    const b = battle('knight');
+    const rig = put(b, 'p', 'cannon', 180, 450), w = put(b, 'e', 'golem', 180, 300);
+    run(b, 1); Object.assign(w, { spawnT: 0, speed: 0, x: 180, y: 360 }); rig.spawnT = 0;
+    const before = hits(b, w, 6), base = before[0];
+    assert.ok(before.at(-1) === 2 * base, `ramped up: ${before}`);
+    put(b, 'e', 'bolt', rig.x, rig.y); run(b, 1.5);
+    assert.deepEqual(hits(b, w, 3), [base, base, base], 'starts over after the Pump Bolt');
+  }
+  { // Laser Eyes vs a Whale held still
+    const b = battle('knight');
+    const ar = put(b, 'p', 'archers', 180, 450), w = put(b, 'e', 'golem', 180, 300);
+    run(b, 1); Object.assign(w, { spawnT: 0, speed: 0, x: 180, y: 360 });
+    const lasers = b.ents.filter((u) => u.key === 'archers' && u.team === 'p');
+    for (const l of lasers) { l.speed = 0; l.spawnT = 0; }
+    hits(b, w, 8);
+    const focused = lasers.filter((l) => l.focus > 0);
+    assert.ok(focused.length > 0, 'focused');
+    put(b, 'e', 'bolt', ar.x, ar.y);
+    for (let i = 0; i < 40 && !lasers.some((l) => l.stunT > 0); i++) b.step(0.05);
+    const stunned = lasers.filter((l) => l.stunT > 0);
+    assert.ok(stunned.some((l) => focused.includes(l)) && stunned.every((l) => l.focus === 0 && l.focusId === 0), `focus cleared by the stun: ${lasers.map((l) => [l.stunT.toFixed(2), l.focus])}`);
+  }
+});

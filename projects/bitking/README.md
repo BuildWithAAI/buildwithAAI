@@ -18,6 +18,7 @@ No dependencies. Node 20+.
 - Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level). Tower and AI card levels match your deck's average card level, rounded down, so an upgrade never puts you behind the AI.
 - Overtime: 2 extra minutes, ×2 then ×3 Bits; next tower wins. Side towers crumble 0.5% HP per second so overtime always ends. If still tied, the side with the lowest-HP tower loses.
 - A sleeping King wakes when hit or when a side tower falls (gold flash + alert).
+- Every stun (Pump Bolt, Moonshot, Tongue Lash) resets the target's attack: its wind-up restarts, Hashrate and Laser Focus build up from zero again, and charges and dashes end.
 - Pocket: once you destroy an enemy guard tower, you can also deploy on that side of their half, up to 5 tiles from the river (highlighted like your own side while aiming).
 
 ## Balance
