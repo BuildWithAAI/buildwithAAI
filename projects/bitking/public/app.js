@@ -11,6 +11,8 @@ const persist = () => localStorage.setItem(KEY, JSON.stringify(save));
 const reloadSave = () => Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const editSave = (fn) => { reloadSave(); fn(); persist(); };
 addEventListener('storage', (e) => {
+  // another tab's claim started or settled: redraw this tab's buttons (without retrying claims: that tab does it)
+  if (e.key === PENDING_KEY) { if (activeScreen() === 'store') renderStore(false); return; }
   if (e.key !== KEY) return;
   reloadSave();
   if (activeScreen() === 'menu') renderMenu();
@@ -157,8 +159,11 @@ function adopt(token, prof) {
   if (token && session === token && prof && !(prof.rev < profile?.rev)) profile = prof;
   return session === token;
 }
-/** No clear answer: no reply at all, or an error page from the server or a gateway. The request may have been done. */
-const unclear = (e) => e.status === undefined || e.status >= 500;
+/**
+ * No clear answer: no reply at all, a gateway's error page, or a 500 (the request may have been done). The game server's
+ * own deliberate 5xx answers (JSON, e.g. 503 balance_unavailable) are clear: they refused before changing anything.
+ */
+const unclear = (e) => e.status === undefined || (e.status >= 500 && !(e.server && e.status !== 500));
 /** Re-read the profile (a lost or refused reply means this tab may be behind the server) and redraw. */
 async function refreshProfile(t = session) {
   if (!t) return;
@@ -187,7 +192,7 @@ async function api(method, path, body, token = session) {
     toast('Session expired: tap Connect Wallet to sign in again', 4000);
   }
   // `final`: only the game server's own definitive answers. A proxy/CDN error page (no JSON error) is never final.
-  if (!r.ok) throw Object.assign(new Error(j.error || `http_${r.status}`), { status: r.status, retry: !!j.retry, final: [400, 402, 409].includes(r.status) && typeof j.error === 'string' && !j.retry });
+  if (!r.ok) throw Object.assign(new Error(j.error || `http_${r.status}`), { status: r.status, retry: !!j.retry, final: [400, 402, 409].includes(r.status) && typeof j.error === 'string' && !j.retry, server: typeof j.error === 'string' });
   return j;
 }
 const provider = () => window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
@@ -281,10 +286,11 @@ $('loreBtn').onclick = () => show('lore');
 
 // ---------- store ----------
 $('storeBtn').onclick = () => show('store');
-function renderStore() {
+function renderStore(kick = true) {
   $('gemPill2').textContent = `💎 ${profile ? profile.gems : '—'}`;
   const perks = $('perks'), ti = $('tokenItems'), gi = $('gemItems'), bi = $('burnItems');
   perks.innerHTML = ''; ti.innerHTML = ''; gi.innerHTML = ''; bi.innerHTML = '';
+  document.querySelectorAll('#store .cfgnote').forEach((n) => n.remove()); // notices sit next to the lists: redrawn below
   if (!cfg) {
     perks.innerHTML = '<div class="perk">Store server offline. Battles still work.</div>';
     loadConfig().then((c) => { if (c && activeScreen() === 'store') renderStore(); });
@@ -319,15 +325,15 @@ function renderStore() {
     const el = item(c.name, `<img class="excl" src="assets/${it.card}.webp" alt=""><b>${c.role}</b><br>${c.ability}`, label, !session || !cfg.burnEnabled || has || pending || burning, () => burnForExclusive(id));
     el.classList.add('exclusive'); bi.appendChild(el);
   }
-  if (!cfg.burnEnabled) bi.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Burning is not configured on this server yet.</p>');
+  if (!cfg.burnEnabled) bi.insertAdjacentHTML('beforebegin', '<p class="fine cfgnote" style="opacity:.8">Burning is not configured on this server yet.</p>');
   loadBurnStats();
-  if (session) kickRetry();
+  if (session && kick) kickRetry();
   for (const [id, it] of Object.entries(cfg.tokenItems)) {
     const mult = profile?.gemMultiplier || 1; // bonus rounded like the server's gemsWithBonus
     const bonus = profile?.balanceError ? ' + your tier bonus' : mult > 1 ? ` → <b>${Math.floor((it.gems * Math.round(mult * 100)) / 100)}</b> with your bonus` : '';
     ti.appendChild(item(it.name, `${it.gems} gems${bonus}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
   }
-  if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Token payments are not configured on this server yet.</p>');
+  if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine cfgnote" style="opacity:.8">Token payments are not configured on this server yet.</p>');
   for (const [id, it] of Object.entries(cfg.gemItems)) {
     const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
     gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost || spending, () => spendGems(id, it)));
@@ -343,13 +349,16 @@ function item(title, desc, price, disabled, onBuy) {
 function claimBtn(label, kind) {
   const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = label;
   b.onclick = async () => {
+    if (b.disabled) return; // a double tap: one claim at a time (the second would only be refused)
+    b.disabled = true;
     const t = session;
     try { if (adopt(t, (await api('POST', '/api/claim', { kind }, t)).profile)) { toast('Claimed!'); renderStore(); } } catch (e) {
       if (e.status === 401) return;
       // no clear answer: the server may have credited it; refused: this tab's profile is behind (e.g. claimed in another tab)
-      toast(e.status === undefined ? 'Connection lost. Check your gems before claiming again.' : unclear(e) ? 'No clear answer from the store. Check your gems before claiming again.' : e.message, 3500);
+      toast(e.status === undefined ? 'Connection lost. Check your gems before claiming again.' : unclear(e) ? 'No clear answer from the store. Check your gems before claiming again.'
+        : e.message === 'balance_unavailable' ? 'Your token balance cannot be read right now. Try again in a minute.' : e.message, 3500);
       if (unclear(e) || e.status === 409) await refreshProfile(t);
-    }
+    } finally { b.disabled = false; }
   };
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
@@ -426,6 +435,7 @@ async function buyWithToken(itemId, shown) {
   const p = provider(); if (!p) return toast('Phantom not found');
   if (buying) return;
   buying = true;
+  const shownMult = profile && !profile.balanceError ? profile.gemMultiplier : null; // the bonus the button promised
   let pb = null;
   try {
     toast('Preparing transaction…', 10000);
@@ -468,6 +478,13 @@ async function buyWithToken(itemId, shown) {
       cfg = again; // the store re-renders with it (finally)
       return toast(now && again.tokenEnabled ? 'The store changed while your wallet was open. Nothing was sent. Check it and tap again.' : 'That pack is no longer sold. Nothing was sent.', 4000);
     }
+    // The tier bonus counts as of the payment (live balance, tier table then in effect), and the button showed it from a
+    // profile that may be hours old: read it again, so nobody pays for a bonus the server no longer grants.
+    const t = session, pr = await api('GET', '/api/profile', undefined, t);
+    if (!adopt(t, pr)) return toast('Signed out. Nothing was sent.', 3000);
+    if (shownMult !== null && !pr.balanceError && Math.round(pr.gemMultiplier * 100) < Math.round(shownMult * 100)) {
+      return toast(`Your gem bonus is now +${Math.round((pr.gemMultiplier - 1) * 100)}% (tier ${pr.tier}). Nothing was sent. Check it and tap again.`, 4500);
+    }
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
     toast('Approve in your wallet…', 30000);
@@ -480,7 +497,7 @@ async function buyWithToken(itemId, shown) {
   } catch (e) {
     if (pb) toast('Payment sent and still confirming. Your gems will be credited automatically.', 5000);
     else toast(`Purchase failed: ${e.message}`, 4000);
-  } finally { buying = false; if (activeScreen() === 'store') renderStore(); }
+  } finally { buying = false; renderMenu(); if (activeScreen() === 'store') renderStore(); } // a credit may have landed
 }
 
 /** A token account of `owner` for `mint` holding at least `amount` (the ATA first). Toasts and returns null if none. */
@@ -701,7 +718,11 @@ async function finishClaim(conn, pb, blockhash) {
 let burning = false;
 async function burnForExclusive(itemId) {
   const p = provider(); if (!p) return toast('Phantom not found');
-  if (burning || isPending(itemId)) return;
+  if (burning) return;
+  if (isPending(itemId)) { // sent from another tab (this tab's Store was drawn before): say so instead of doing nothing
+    if (activeScreen() === 'store') renderStore(false);
+    return toast(`A burn for ${cfg.burnItems[itemId]?.name || 'that character'} is already confirming.`, 3500);
+  }
   const it = cfg.burnItems[itemId];
   if (!it) { if (activeScreen() === 'store') renderStore(); return toast('That character is no longer available', 3000); } // config refreshed meanwhile
   const name = it.name;
@@ -757,6 +778,7 @@ async function burnForExclusive(itemId) {
     else toast(`Burn not sent: ${e.message}`, 4000);
   } finally {
     burning = false;
+    renderMenu(); // a refund in gems may have landed
     if (activeScreen() === 'store') renderStore();
     renderDeck();
   }

@@ -583,19 +583,21 @@ const routes = {
   'POST /api/withdraw-gold': async (req, body) => {
     const { w, err } = authed(req); if (err) return err;
     const id = /^[0-9a-f]{32}$/.test(str(body.id)) ? body.id : '';
-    const prof = await profileFor(w); // before the debit: nothing to wait for between it and the reply
+    const prof = await profileFor(w);
     const done = id && peekPlayer(w).pulls?.find((x) => x.id === id);
     if (done) return [200, { gold: done.gold, profile: prof }];
     const gold = peekPlayer(w).gold;
-    if (gold > 0) { // no write (and no new row) when there is nothing to move
-      const p = player(w);
-      p.gold = 0;
-      // every pull that moved gold is kept for a year (each one cost a gem purchase, so this is bounded by spending):
-      // a device whose reply was lost can come back much later, after many pulls from other devices
-      if (id) p.pulls = [{ id, gold, at: Date.now() }, ...(p.pulls || []).filter((x) => !(Date.now() - x.at > PULL_KEEP_MS))];
-      save();
-    }
-    return [200, { gold, profile: { ...prof, gold: 0, rev: db.rev } }]; // the state after this pull's write
+    if (!(gold > 0)) return [200, { gold: 0, profile: prof }]; // no write (and no new row) when there is nothing to move
+    // Other requests may have written while this one waited for the balance: then prof is older than db.rev and is read
+    // again after the write below (a profile's rev must describe exactly the state it shows).
+    const fresh = db.rev === prof.rev;
+    const p = player(w);
+    p.gold = 0;
+    // every pull that moved gold is kept for a year (each one cost a gem purchase, so this is bounded by spending):
+    // a device whose reply was lost can come back much later, after many pulls from other devices
+    if (id) p.pulls = [{ id, gold, at: Date.now() }, ...(p.pulls || []).filter((x) => !(Date.now() - x.at > PULL_KEEP_MS))];
+    save();
+    return [200, { gold, profile: fresh ? { ...prof, gold: 0, rev: db.rev } : await profileFor(w) }];
   },
 };
 
