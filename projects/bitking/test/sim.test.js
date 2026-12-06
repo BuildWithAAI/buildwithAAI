@@ -198,3 +198,33 @@ test('Frog Pond: destroyed by a spell, its 2 death Froglets are not killed by th
     assert.ok(born.every((f) => f.hp === f.maxHp), `${spell}: death Froglets hit by the spell that killed the Pond: ${born.map((f) => f.hp)}`);
   }
 });
+
+test('the aiming ghost and play share one verdict: a second Champion while one is alive is refused before the drop', () => {
+  const b = createBattle({ decks: { p: deck('champion'), e: deck('knight') }, seed: 1 });
+  b.bits.p = 10; b.hands.p[0] = 'champion';
+  assert.equal(b.dropError('p', 'champion', 180, 450), null);
+  assert.equal(b.play('p', 0, 180, 450), null);
+  b.bits.p = 10; b.hands.p[1] = 'champion';
+  assert.equal(b.validDrop('p', 'champion', 120, 450), true, 'the spot itself is fine');
+  assert.equal(b.dropError('p', 'champion', 120, 450), 'champion_alive');
+  assert.equal(b.play('p', 1, 120, 450), 'champion_alive');
+});
+
+test('Shiba Ronin is untouchable while dashing: no stun, knockback or slow (only damage was blocked before)', () => {
+  const put = (b, team, key, x, y) => { b.hands[team][0] = key; b.bits[team] = 10; assert.equal(b.play(team, 0, x, y), null); return b.ents.filter((u) => u.key === key && u.team === team).at(-1); };
+  const setup = () => {
+    const b = createBattle({ decks: { p: deck('ronin'), e: deck('knight') }, seed: 1 });
+    const k = put(b, 'e', 'knight', 180, 250), r = put(b, 'p', 'ronin', 180, 460);
+    run(b, 1.0); k.x = 180; k.y = 380; k.spawnT = 0; // an enemy Knight 80 px ahead: the Ronin dashes at it
+    while (!r.dashing) b.step(0.02);
+    return { b, r };
+  };
+  const spellOn = (b, r, spell) => { b.hands.e[0] = spell; b.bits.e = 10; b.play('e', 0, r.x, r.y); const p = b.projs.at(-1); p.x = r.x; p.y = r.y - 1; };
+  { const { b, r } = setup(); spellOn(b, r, 'bolt'); const hp = r.hp; b.step(0.01); assert.deepEqual([r.hp, r.stunT, r.dashing], [hp, 0, true], 'Pump Bolt'); }
+  { // Liquidation: no knockback (the same tick without the spell ends at the same spot)
+    const a = setup(), c = setup();
+    spellOn(a.b, a.r, 'fireball'); a.b.step(0.01); c.b.step(0.01);
+    assert.deepEqual([a.r.x, a.r.y, a.r.dashing], [c.r.x, c.r.y, true], 'Liquidation');
+  }
+  { const { b, r } = setup(); b.projs.push({ x: r.x, y: r.y - 1, target: r, speed: 360, dmg: 150, team: 'e', slow: CARDS.sniper.slow, style: 'dart' }); b.step(0.01); assert.equal(r.slowT || 0, 0, 'Swamp Sniper dart'); }
+});

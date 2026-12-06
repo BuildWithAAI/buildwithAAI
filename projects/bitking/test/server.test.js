@@ -62,7 +62,8 @@ const TXS = {
   [fakeSig('ninety')]: burnTx(90_000),
   [fakeSig('early2days')]: (() => { const t = burnTx(187_500); t.blockTime -= 2 * 86400; return t; })(), // 25% off, burned while early
   [fakeSig('earlyGrace')]: (() => { const t = burnTx(187_500); t.blockTime = Math.floor(Date.now() / 1000) - 86400 + 300; return t; })(), // landed 5 min after both ended (signed before)
-  [fakeSig('earlyNow')]: burnTx(187_500), // the same, after the discount ended and the wallet left the list
+  [fakeSig('earlyNow')]: burnTx(187_500),
+  [fakeSig('cutCombo')]: (() => { const t = burnTx(150_000); t.blockTime = Math.floor(Date.now() / 1000) - 86400 + 300; return t; })(), // new price with the old discount: never offered // the same, after the discount ended and the wallet left the list
   [fakeSig('diskfull')]: burnTx(250_000),
 };
 let supplyDelay = 0, supplyNull = false;
@@ -424,6 +425,20 @@ test('early-buyer status and discount are judged as of the burn: a discounted bu
   });
 });
 
+test('a removal scheduled for later keeps every perk until then; the grace never mixes a new price with an old discount', async () => {
+  await onServer((dir) => {
+    fs.writeFileSync(path.join(dir, 'early.json'), JSON.stringify([{ wallet: WALLET, until: Math.floor(Date.now() / 1000) + 7 * 86400 }]));
+    return { BITKING_EARLY_BUYERS_FILE: path.join(dir, 'early.json') };
+  }, async () => {
+    const t = (await login(ME)).body.token;
+    const prof = (await api('GET', '/api/profile', null, t)).body;
+    assert.deepEqual([prof.early, prof.canClaimEarly, prof.entitlements.includes('skin_genesis')], [true, true, true], 'still an early buyer for 7 days');
+    // fixture: excl_cut went 250,000 -> 200,000 when the 25% discount ended (one deploy). Real early offers: 187,500, then 200,000.
+    const r = await api('POST', '/api/burn', { itemId: 'excl_cut', signature: fakeSig('cutCombo') }, t);
+    assert.deepEqual([r.status, r.body.underburned, r.body.unlocked, r.body.price], [200, true, undefined, 187_500], JSON.stringify(r.body));
+  });
+});
+
 test('a database that cannot be written stops the server before it reports the credit; after a restart the claim succeeds', async () => {
   await onServer(() => ({}), async (proc, dir, p2) => {
     const t = (await login(ME)).body.token;
@@ -449,6 +464,10 @@ test('catalog and early-buyer mistakes stop the server at startup', async () => 
       [`C.TIERS.push({ name: 'Pleb+', min: 10_000, bonus: 0.05, daily: 5 });`, {}, /TIERS must be sorted/],
       [`C.EARLY_BUYER.previousTerms = [{ burnDiscountPct: 25, until: 1767225600 }];`, {}, /EARLY_BUYER/],
       ['', { BITKING_EARLY_BUYERS_FILE: path.join(dir, 'bad-early.json') }, /early-buyers\.json: expected a wallet address/],
+      [`C.TIERS.push({ name: 'Whale', min: 50_000_000, daily: 200 });`, {}, /each TIERS entry needs a bonus/],
+      [`C.EARLY_BUYER.burnDiscountPct = 100;`, {}, /burnDiscountPct must be a whole percent 0-99/],
+      [`C.BURN_ITEMS.excl_champion.priceTokens = 0;`, {}, /priceTokens must be a whole number/],
+      [`C.TOKEN_ITEMS.gems_small.gems = 0;`, {}, /gems must be a whole number/],
     ];
     fs.writeFileSync(path.join(dir, 'bad-early.json'), JSON.stringify(['not-a-wallet']));
     for (const [i, [src, env, msg]] of cases.entries()) {

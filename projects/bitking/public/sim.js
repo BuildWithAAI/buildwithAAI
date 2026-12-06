@@ -39,7 +39,7 @@ export const CARDS = {
     ability: 'Moonshot (tap the button): rockets onto its target, or else the nearest enemy, within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun (not towers). 14s cooldown. Flying, hits air.' },
   shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 880, dmg: 92, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
     active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 13, range: 130, dmg: 60, stun: 0.8 },
-    ability: 'Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
+    ability: 'Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
   rider: { name: 'Rocket Shiba', role: 'Fast win condition', size: 50, cost: 4, type: 'unit', hp: 840, dmg: 125, hit: 1.5, range: 12, speed: SPEED.veryFast, r: 11, sight: 0, buildingsOnly: true,
     riverJump: true, ability: 'Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only.' },
   pond: { name: 'Frog Pond', role: 'Spawner building', size: 52, cost: 5, type: 'building', hp: 640, dmg: 0, hit: 1, range: 0, r: 14, lifetime: 40,
@@ -176,9 +176,10 @@ export function createBattle(opts) {
       if (Math.hypot(o.x - x, o.y - y) > radius + o.r) continue;
       damage(o, o.kind === 'tower' ? amt * towerMult : amt, team);
       if (o.hp > 0 && o.kind !== 'tower') {
-        if (stun) { o.stunT = Math.max(o.stunT, stun); o.cd = Math.max(o.cd, o.hit); cancelMomentum(o); }
+        const untouchable = o.invulnT > 0; // a dashing Ronin: no damage, stun, knockback or slow (Rug Pull's pull still lands)
+        if (stun && !untouchable) { o.stunT = Math.max(o.stunT, stun); o.cd = Math.max(o.cd, o.hit); cancelMomentum(o); }
         if (pull && o.kind === 'unit') { o.x = x + (o.x - x) * (1 - pull); o.y = y + (o.y - y) * (1 - pull); cancelMomentum(o); o.target = null; }
-        if (knockback && o.kind === 'unit') push(o, x, y, knockback);
+        if (knockback && o.kind === 'unit' && !untouchable) push(o, x, y, knockback);
       }
     }
   }
@@ -278,13 +279,18 @@ export function createBattle(opts) {
   }
 
   b.validDrop = (team, key, x, y) => dropOk(b, team, key, x, y);
+  /** Why `team` cannot drop `key` at (x, y) right now, or null. The aiming ghost shows this same verdict. */
+  b.dropError = (team, key, x, y) => {
+    if (!dropOk(b, team, key, x, y)) return 'bad_drop';
+    if (b.bits[team] < CARDS[key].cost) return 'no_bits';
+    if (isChampion(key) && b.champion(team)) return 'champion_alive'; // one Champion on the field at a time
+    return null;
+  };
   b.play = (team, idx, x, y) => {
     if (b.over) return 'over';
     const key = b.hands[team][idx]; if (!key) return 'no_card';
     const c = CARDS[key];
-    if (!dropOk(b, team, key, x, y)) return 'bad_drop';
-    if (b.bits[team] < c.cost) return 'no_bits';
-    if (isChampion(key) && b.champion(team)) return 'champion_alive'; // one Champion on the field at a time
+    const err = b.dropError(team, key, x, y); if (err) return err;
     b.bits[team] -= c.cost;
     spawn(team, key, x, y, levelOf(team, key));
     b.queues[team].push(key);
@@ -420,7 +426,7 @@ export function createBattle(opts) {
           b.fx.push({ x: tx, y: ty, t: 0.3, max: 0.3, kind: 'orb', r: p.splash });
         } else {
           damage(p.target, p.dmg, p.team);
-          if (p.slow && alive(p.target) && p.target.kind !== 'tower') p.target.slowT = p.slow.time;
+          if (p.slow && alive(p.target) && p.target.kind !== 'tower' && !(p.target.invulnT > 0)) p.target.slowT = p.slow.time;
         }
       } else { p.x += ((tx - p.x) / d) * s; p.y += ((ty - p.y) / d) * s; }
     }

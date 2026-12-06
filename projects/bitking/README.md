@@ -51,7 +51,7 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s (not towers). Hits air. |
 | Bull Champion 🔥 | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
 | Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto its target, or else the nearest enemy, within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun (not towers). 14s cooldown. Flying, hits air. |
-| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
+| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
 | Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
@@ -99,7 +99,7 @@ Prices (whole tokens, **placeholders**): `BURN_ITEMS` and `TOKEN_ITEMS` in `serv
 - **Changing a price:** keep the old one in `previousPrices` (see the comment there) so transactions already sent are judged at their price. A claim is judged at the lowest price in effect when it landed or in the 10 minutes before (it may have been signed just before the change), so after a rise the old price still works for 10 minutes. The store always quotes the current price.
 - **Removing an item:** set `retired: <unix time in seconds>` instead of deleting it. From then on it is hidden from the store (open tabs refuse the burn too). Transactions that landed before that time, or up to 10 minutes after (signed just before), are still credited normally, so pending claims are safe. Later ones only get gems: a burn as if it were a duplicate, a gem-pack payment at the lowest pack rate.
 - **Changing what an item gives** (a pack's `gems`, a burn item's `card`): never edit it in place, or pending claims get the new amount. Retire the item and add a new id (letters, digits and `_` only) with the new value and `since` set to the same time.
-- **Moving the treasury:** list the old address in `BITKING_PREVIOUS_TREASURIES` with the time of the switch (see Token store), or payments already sent to it are refused. Never change `BITKING_MINT` once players have paid: claims for the old token are refused.
+- **Moving the treasury:** list the old address in `BITKING_PREVIOUS_TREASURIES` with the time of the switch (see Token store), or payments already sent to it are refused. To stop selling gem packs, retire them, or unset `BITKING_TREASURY` and list it there the same way (payments already sent are still credited). Never change `BITKING_MINT` once players have paid: claims for the old token are refused.
 - **Adding a gem pack later:** set `since: <unix time in seconds>` (when it goes on sale), so it does not change how payments that landed before it are credited.
 
 ### Gem packs (transfer)

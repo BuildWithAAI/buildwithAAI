@@ -3,8 +3,10 @@ import { TOKEN_ITEMS, EARLY_BUYER } from '../../server/catalog.js';
 
 const now = Math.floor(Date.now() / 1000);
 TOKEN_ITEMS.gems_medium.previousPrices = [{ priceTokens: 40_000, until: now - 86400 }]; // cost 40,000 until yesterday
-EARLY_BUYER.bonus = 0.2; // the early-buyer gem bonus was +50% until 2 days ago
-EARLY_BUYER.previousTerms = [{ burnDiscountPct: EARLY_BUYER.burnDiscountPct, bonus: 0.5, until: now - 2 * 86400 }];
+EARLY_BUYER.bonus = 0.2; // the early-buyer gem bonus was +50% until 3 days ago
+EARLY_BUYER.previousTerms = [{ burnDiscountPct: EARLY_BUYER.burnDiscountPct, bonus: 0.5, until: now - 3 * 86400 }];
+// cut from 50,000 to 40,000 at the same moment the early bonus dropped (one deploy)
+TOKEN_ITEMS.gems_combo = { name: 'Combo Pack', gems: 500, priceTokens: 40_000, previousPrices: [{ priceTokens: 50_000, until: now - 3 * 86400 }] };
 TOKEN_ITEMS.gems_old = { name: 'Old Pack', gems: 100, priceTokens: 5_000, retired: now - 86400 }; // best rate, retired yesterday
 TOKEN_ITEMS.gems_grace = { name: 'Grace Pack', gems: 100, priceTokens: 5_000, retired: now - 580 }; // retired, still inside the grace
 TOKEN_ITEMS.gems_tiny = { name: 'Tiny Pack', gems: 20, priceTokens: 2_500, since: now + 86400 }; // worst rate, not on sale yet

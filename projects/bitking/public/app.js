@@ -309,8 +309,16 @@ function claimBtn(label, kind) {
 }
 async function spendGems(itemId) {
   const t = session;
-  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId }, t)).profile)) return; }
-  catch (e) { if (e.status !== 401) toast(e.message); return; }
+  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId, cost: cfg.gemItems[itemId].cost }, t)).profile)) return; }
+  catch (e) {
+    if (e.message === 'price_changed') { // the store changed since this tab loaded it: show the new price, charge nothing
+      cfg = null; await loadConfig();
+      if (activeScreen() === 'store') renderStore();
+      return toast('This price just changed. Check the new price and tap again.', 3500);
+    }
+    if (e.status !== 401) toast(e.message);
+    return;
+  }
   // bought: a failed gold pull does not undo that (the gold stays on the server and comes with the next pull)
   let pulled = true;
   try { await pullGold(); } catch { pulled = false; }
@@ -460,7 +468,7 @@ async function recoverClaims(wallet) {
         scanned.add(s.signature);
         const m = /BitKing (burn|pack): ([A-Za-z0-9_]+)/.exec(s.memo || '');
         if (!m || s.err !== null || known.has(s.signature)) continue;
-        if (m[1] === 'burn' ? !cfg.burnEnabled : !cfg.tokenEnabled) continue; // this server does not sell that kind
+        if (m[1] === 'burn' ? !cfg.burnEnabled : !(cfg.packClaims ?? cfg.tokenEnabled)) continue; // this server does not credit that kind
         found.push({ kind: m[1] === 'burn' ? 'burn' : 'purchase', signature: s.signature, itemId: m[2], wallet, at: (s.blockTime || Date.now() / 1000) * 1000, recovered: true });
       }
       if (!sigs || sigs.length < 1000) break;

@@ -479,14 +479,14 @@ try {
 
   // claims saved on this device are retried right after sign-in, even while the chain scan is slow
   {
-    const sig = landBurn(30_000n, 'BitKing burn: excl_shogun');
+    const sig = landBurn(40_000n, 'BitKing burn: excl_shogun');
     await page.evaluate(() => sessionStorage.clear());
     await page.reload(); await page.waitForTimeout(400);
     await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_shogun', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
     sigsDelay = 12_000;
     await signIn();
     const t0 = Date.now();
-    await waitToast(/below the Swamp Shogun price: \+330 gems instead/, 8_000).catch(() => {});
+    await waitToast(/below the Swamp Shogun price: \+440 gems instead/, 8_000).catch(() => {});
     check('slow chain scan: the saved claim settles right after sign-in', /Swamp Shogun/.test(await toastText()) && Date.now() - t0 < 8_000, await toastText());
     sigsDelay = 0;
   }
@@ -556,6 +556,28 @@ try {
     await page.click('#store .back');
   }
 
+  // a gem-store price changed after this tab loaded the store: the server refuses it, nothing is charged, the new price shows
+  {
+    let stale = true;
+    await page.route('**/api/config', async (r) => {
+      if (!stale) return r.continue();
+      stale = false;
+      const res = await r.fetch(); const j = await res.json();
+      j.gemItems.gold_chest.cost -= 1; // what this tab believes
+      await r.fulfill({ response: res, json: j });
+    });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    const gemsBefore = await page.evaluate(() => document.querySelector('#gemPill')?.textContent);
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    const shown = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await waitToast(/This price just changed/, 8000);
+    const after = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
+    check('a gem-store price changed since the tab loaded: refused, nothing charged, new price shown', /49 💎/.test(shown) && /50 💎/.test(after) && gemsBefore === await page.evaluate(() => document.querySelector('#gemPill')?.textContent), `${shown.replace(/\s+/g, ' ')} -> ${after.replace(/\s+/g, ' ')}`);
+    await page.unroute('**/api/config');
+    await page.click('#store .back');
+  }
+
   // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told
   await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() - 31 * 86400_000 }])), { WALLET, sig: encodeB58(crypto.randomBytes(64)) });
   await page.click('#storeBtn'); // the store retries pending claims
@@ -584,7 +606,7 @@ try {
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 5 && db.burns.unlocks === 3, JSON.stringify(db.burns));
-  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[14]|429|502)/.test(e)); // injected failures; expected 401/404 replies
+  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[149]|429|502)/.test(e)); // injected failures; expected 401/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
   await browser.close(); server.kill(); rpc.close(); wss.close(); fs.rmSync(dataDir, { recursive: true, force: true });

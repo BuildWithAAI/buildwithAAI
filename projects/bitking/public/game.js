@@ -142,7 +142,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   }
 
   function drawGhost(key, c, g) {
-    const ok = b.validDrop('p', key, g.x, g.y) && b.bits.p >= c.cost;
+    const ok = !b.dropError('p', key, g.x, g.y); // exactly as b.play judges the drop
     const col = ok ? 'rgba(46,230,166,' : 'rgba(224,52,75,';
     const r = c.type === 'spell' ? c.radius : c.range > 20 ? c.range + c.r : c.r + 6;
     ctx.fillStyle = col + '.15)'; ctx.strokeStyle = col + '.9)'; ctx.lineWidth = 2;

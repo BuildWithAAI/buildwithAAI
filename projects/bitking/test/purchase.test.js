@@ -10,6 +10,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const { GEM_ITEMS } = await import('../server/catalog.js');
+const GOLD_CHEST_COST = GEM_ITEMS.gold_chest.cost;
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(buf) {
   let n = BigInt('0x' + (buf.toString('hex') || '0')), s = '';
@@ -33,7 +35,7 @@ function payTx(whole, from = 2_000_000, treasury = TREASURY) { // `from`: the pa
     meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, from), bal(2, treasury, 0)], postTokenBalances: [bal(1, WALLET, from - whole), bal(2, treasury, whole)] },
   };
 }
-const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - days * 86400 });
+const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - Math.round(days * 86400) });
 const TXS = {
   [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000), [fakeSig('half')]: payTx(5_000), [fakeSig('dust')]: payTx(50), [fakeSig('old')]: aged(payTx(10_000), 31),
   [fakeSig('pouch')]: payTx(10_000),
@@ -46,7 +48,9 @@ const TXS = {
   [fakeSig('oldTreasury')]: aged(payTx(50_000, 2_000_000, OLD_TREASURY), 2), // paid the old treasury before the move
   [fakeSig('oldTreasuryGrace')]: { ...payTx(10_000, 2_000_000, OLD_TREASURY), blockTime: SWITCH + 300 }, // signed just before the move
   [fakeSig('oldTreasuryShort')]: aged(payTx(5_000, 2_000_000, OLD_TREASURY), 2), // short payment to the old treasury before the move
-  [fakeSig('earlyPaid')]: aged(payTx(50_000), 3), // paid while this wallet was still an early buyer (+50% then)
+  [fakeSig('earlyPaid')]: aged(payTx(50_000), 4), // paid while this wallet was still an early buyer (+50% then)
+  [fakeSig('combo')]: aged(payTx(40_000), 3 - 300 / 86400), // 5 min after the cut + bonus drop (fixture gems_combo)
+  [fakeSig('comboLate')]: aged(payTx(40_000), 3 - 1200 / 86400), // 20 min after it
   [fakeSig('notEarlyPaid')]: aged(payTx(50_000), 2.25), // paid after it was taken off the list
   [fakeSig('oldTreasuryLate')]: payTx(50_000, 2_000_000, OLD_TREASURY), // paid the old treasury a day after the move
 };
@@ -199,7 +203,7 @@ test('sign-in message names BITKING_ORIGIN, whatever Host the request carries', 
 });
 
 test('gold withdrawal can be repeated safely: a pull whose reply was lost returns the same gold again', async () => {
-  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200); // 1000 gold on the server
+  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest', cost: GOLD_CHEST_COST }, { token })).status, 200); // 1000 gold on the server
   const id = 'ab'.repeat(16);
   const first = await api('POST', '/api/withdraw-gold', { id }, { token });
   assert.deepEqual([first.status, first.body.gold, first.body.profile.gold], [200, 1000, 0]);
@@ -210,11 +214,11 @@ test('gold withdrawal can be repeated safely: a pull whose reply was lost return
 });
 
 test('a lost gold-pull reply is still returned after many pulls from other devices', async () => {
-  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200);
+  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest', cost: GOLD_CHEST_COST }, { token })).status, 200);
   const lost = 'ee'.repeat(16);
   assert.equal((await api('POST', '/api/withdraw-gold', { id: lost }, { token })).body.gold, 1000); // this reply never arrived
   for (let i = 0; i < 11; i++) { // another device buys and pulls 11 more chests
-    assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200);
+    assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest', cost: GOLD_CHEST_COST }, { token })).status, 200);
     assert.equal((await api('POST', '/api/withdraw-gold', { id: i.toString(16).padStart(32, '0') }, { token })).body.gold, 1000);
   }
   assert.equal((await api('POST', '/api/withdraw-gold', { id: lost }, { token })).body.gold, 1000, 'the first device gets its gold again');
@@ -237,6 +241,42 @@ test('the early-buyer gem bonus is judged as of the payment: membership then and
   const later = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('notEarlyPaid') }, { token });
   assert.deepEqual([early.status, later.status], [200, 200]);
   assert.equal(early.body.credited - later.body.credited, 275, `${early.body.credited} vs ${later.body.credited}: +50% of 550`);
+});
+
+test('the 10-minute grace judges price and early bonus of the same moment (a cut and a bonus drop in one deploy)', async () => {
+  // 40,000 tokens 5 minutes after the change: only the new price (40,000, bonus +20%) was ever offered for that amount
+  const combo = await api('POST', '/api/purchase', { itemId: 'gems_combo', signature: fakeSig('combo') }, { token });
+  const late = await api('POST', '/api/purchase', { itemId: 'gems_combo', signature: fakeSig('comboLate') }, { token });
+  assert.deepEqual([combo.status, late.status], [200, 200]);
+  assert.equal(combo.body.credited, late.body.credited, 'not the old +50% bonus with the new price');
+});
+
+test('a gem-store price that changed since the tab loaded is refused, nothing charged', async () => {
+  const before = (await api('GET', '/api/profile', null, { token })).body.gems;
+  const r = await api('POST', '/api/spend', { itemId: 'gold_chest', cost: GOLD_CHEST_COST - 1 }, { token });
+  assert.deepEqual([r.status, r.body.error, r.body.cost], [409, 'price_changed', GOLD_CHEST_COST]);
+  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 409, 'no price: refused too');
+  assert.equal((await api('GET', '/api/profile', null, { token })).body.gems, before);
+});
+
+test('gem packs no longer sold (treasury unset) are still credited while the old treasury is listed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-nosale-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000), saved = base;
+  const proc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')).href, 'server/server.js'], {
+    cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, PORT: String(p2), BITKING_MINT: MINT, BITKING_TREASURY: '', BITKING_PREVIOUS_TREASURIES: `${TREASURY}@${Math.floor(Date.now() / 1000)}`, BITKING_ORIGIN: 'https://play.bitking.test', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dir },
+  });
+  try {
+    await new Promise((resolve, reject) => { proc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(); }); proc.once('exit', (c) => reject(new Error('server exited ' + c))); });
+    base = `http://127.0.0.1:${p2}`;
+    const cfg = (await api('GET', '/api/config')).body;
+    assert.deepEqual([cfg.tokenEnabled, cfg.packClaims], [false, true]);
+    const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET }, { xff: '198.51.100.90' })).body;
+    const t = (await api('POST', '/api/login', { wallet: WALLET, nonce, signature: crypto.sign(null, Buffer.from(message), privateKey).toString('base64') }, { xff: '198.51.100.90' })).body.token;
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('pouch') }, { token: t });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.credited >= 100);
+  } finally { base = saved; proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a malformed BITKING_PREVIOUS_TREASURIES stops the server at startup', async () => {

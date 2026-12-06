@@ -184,9 +184,23 @@ export function proratedGems(item, paidRaw, decimals, atSec, packs, grace = 0) {
 export function ratioGems(raw, decimals, gems, wholeTokens) {
   return Number((BigInt(raw || '0') * BigInt(gems)) / (BigInt(wholeTokens) * 10n ** BigInt(decimals || 0)));
 }
-/** Burn price in effect at `atSec` (lowest during the `grace` seconds before it), after the early-buyer discount then in effect. */
+/**
+ * The moments a transaction landing at `atSec` may have been signed under: `grace` seconds before, each price or
+ * early-terms change in between, and `atSec`. Prices and terms are judged together at each moment (a real offer),
+ * never the lowest price of one moment with the best terms of another.
+ */
+export function graceInstants(item, atSec, grace = 0) {
+  if (!Number.isFinite(atSec)) return [atSec];
+  const changes = [...(item.previousPrices || []), ...(EARLY_BUYER.previousTerms || [])].map((p) => p.until).filter((u) => u > atSec - grace && u <= atSec);
+  return [atSec - grace, ...changes, atSec];
+}
+/**
+ * Burn price for a burn landing at `atSec`: the lowest real offer during the `grace` seconds before it (price and
+ * early-buyer discount of the same moment). `isEarly`: a boolean, or (unixSec) => boolean for a wallet's status then.
+ */
 export function burnPriceAt(item, atSec, isEarly, grace = 0) {
-  return burnPriceFor({ priceTokens: priceAt(item, atSec, grace) }, isEarly, earlyTermsAt(atSec, grace).burnDiscountPct);
+  const early = typeof isEarly === 'function' ? isEarly : () => isEarly;
+  return Math.min(...graceInstants(item, atSec, grace).map((t) => burnPriceFor({ priceTokens: priceAt(item, t) }, early(t), earlyTermsAt(t).burnDiscountPct)));
 }
 
 /**
