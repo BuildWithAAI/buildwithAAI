@@ -824,6 +824,10 @@ try {
     await setDeck(BASE);
   }
 
+  // the checks above sent many requests for this wallet: one more request there (e.g. a second claim) would make the next
+  // purchase's gold pull hit the per-minute limit, so let it start afresh
+  await page.waitForTimeout(61_000);
+
   // a claim the server credits slowly while a purchase sent after it is answered first: the credit still shows (replies
   // are ordered by the server's revision, not by when they were sent)
   {
