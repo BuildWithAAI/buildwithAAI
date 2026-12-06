@@ -847,15 +847,22 @@ try {
     await page.route('**/api/profile', hold); await tabB.route('**/api/profile', hold);
     const ids = [], onReq = (r) => { if (r.url().endsWith('/api/withdraw-gold')) ids.push(JSON.parse(r.postData()).id); };
     page.on('request', onReq); tabB.on('request', onReq);
+    const pullAt = []; let firstSent = 0; // the first pull is held a while: the other tab's pull must wait for it
+    const turns = async (r) => { if (pullAt.push(Date.now()) === 1) { await new Promise((x) => setTimeout(x, 1500)); firstSent = Date.now(); } await r.continue(); };
+    await page.route('**/api/withdraw-gold', turns); await tabB.route('**/api/withdraw-gold', turns);
     await Promise.all([page.reload(), tabB.reload()]);
     for (let i = 0; i < 100 && held < 2; i++) await page.waitForTimeout(50);
+    const released = Date.now();
     release();
     await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before + 1000, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500); // a second credit would have landed by now
     page.off('request', onReq); tabB.off('request', onReq);
     await page.unroute('**/api/profile'); await tabB.unroute('**/api/profile');
+    await page.unroute('**/api/withdraw-gold'); await tabB.unroute('**/api/withdraw-gold');
     check('two tabs pull gold bought elsewhere at the same moment: it arrives once', bought.ok && held >= 2 && await gold() === before + 1000 && server().gold === 0,
       `bought ${bought.status}, ${held} held restores, ${ids.length} pulls (${new Set(ids).size} ids), gold ${before} -> ${await gold()}, ${server().gold} left on the server`);
+    check('two tabs pulling at the same moment take turns: the second pull is sent only after the first one went through', pullAt.length >= 2 && pullAt[0] - released < 1000 && pullAt[1] >= firstSent,
+      `${pullAt.length} pulls, the first ${pullAt[0] - released} ms after both restores were answered, the second ${pullAt[1] - pullAt[0]} ms after it (the first was held 1500 ms)`);
 
     // the same, and the first pull's reply is lost (it reached the server) while the device keeps the other pull's id:
     // the tabs take turns, so the second waits and pulls with the first one's id, which brings the gold
@@ -896,6 +903,23 @@ try {
     const keyLeft = await page.evaluate((w) => localStorage.getItem(`bitking.goldPull.v1.${w}`), WALLET);
     check('a pull id whose gold the save already holds: the server returns it again, and it is not added twice', replays[0] === 1000 && await gold() === before3 && keyLeft !== first,
       `replies ${JSON.stringify(replays)}, gold ${before3} -> ${await gold()}, id ${keyLeft === first ? 'still kept' : 'gone'}`);
+
+    // another tab put its own pull id in place while this tab's pull was on its way (the key is shared): the gold this
+    // pull brings is still added, once, and the other tab's id stays for its own pull
+    const bought4 = await fetch(`http://127.0.0.1:${port}/api/spend`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }) });
+    const before4 = await gold();
+    await page.route('**/api/withdraw-gold', async (r) => {
+      const res = await r.fetch(); // the server moved the gold
+      await page.evaluate((w) => localStorage.setItem(`bitking.goldPull.v1.${w}`, 'other-tab-id'), WALLET);
+      await r.fulfill({ response: res });
+    }, { times: 1 });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before4 + 1000, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+    const keyNow = await page.evaluate((w) => localStorage.getItem(`bitking.goldPull.v1.${w}`), WALLET);
+    check('another tab replaced the pull id while this pull was on its way: the gold is still added, once', bought4.ok && await gold() === before4 + 1000 && server().gold === 0 && keyNow === 'other-tab-id',
+      `bought ${bought4.status}, gold ${before4} -> ${await gold()}, ${server().gold} left on the server, key ${keyNow}`);
+    await page.evaluate((w) => localStorage.removeItem(`bitking.goldPull.v1.${w}`), WALLET);
   }
   await page.waitForTimeout(61_000);
 
