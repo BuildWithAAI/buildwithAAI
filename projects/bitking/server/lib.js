@@ -98,6 +98,19 @@ export function burnPriceFor(item, isEarly) {
 }
 
 /**
+ * Price in effect when the burn happened (`atSec` = the transaction's blockTime).
+ * `item.previousPrices` = [{ priceTokens, until }] where `until` is the unix second the price stopped applying.
+ */
+export function burnPriceAt(item, atSec, isEarly) {
+  let priceTokens = item.priceTokens;
+  if (Number.isFinite(atSec)) {
+    const older = (item.previousPrices || []).filter((p) => atSec < p.until).sort((a, b) => a.until - b.until);
+    if (older.length) priceTokens = older[0].priceTokens;
+  }
+  return burnPriceFor({ priceTokens }, isEarly);
+}
+
+/**
  * Check a parsed transaction (getTransaction, jsonParsed) burns at least `priceTokens` whole tokens
  * of `mint` from a token account OWNED by `wallet`, signed by `wallet` as the burn authority.
  * Counts top-level and inner (CPI) Burn / BurnChecked instructions of the SPL Token or Token-2022 program.
@@ -136,10 +149,12 @@ export function checkBurn(tx, { wallet, mint, priceTokens, maxAgeSec = 3600, now
   }
   if (burned === 0n) return { ok: false, reason: 'no_burn' };
   const required = BigInt(priceTokens) * 10n ** BigInt(decimals);
-  if (burned < required) return { ok: false, reason: 'underburned' };
-  // Belt and braces: the wallet's own balance of this mint must actually have dropped by the price.
+  // Belt and braces: the wallet's own balance of this mint must actually have dropped by what we count.
   const pre = sumRaw(tx.meta.preTokenBalances, mint, wallet), post = sumRaw(tx.meta.postTokenBalances, mint, wallet);
-  if (pre.total - post.total < required) return { ok: false, reason: 'balance_mismatch' };
+  const drop = pre.total - post.total;
+  // Short of the price: report the verified amount so the caller can refund it (as gems) instead of losing it.
+  if (burned < required) return { ok: false, reason: 'underburned', burned: (drop >= burned ? burned : 0n).toString(), decimals };
+  if (drop < required) return { ok: false, reason: 'balance_mismatch' };
   return { ok: true, burned: burned.toString(), decimals };
 }
 

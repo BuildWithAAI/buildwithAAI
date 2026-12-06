@@ -31,15 +31,15 @@ export const CARDS = {
     heal: { amount: 40, radius: 60, every: 1.5 }, ability: 'Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don\'t stack). Hits air.' },
   sniper: { name: 'Swamp Sniper', role: 'Ranged control', size: 42, cost: 4, type: 'unit', hp: 300, dmg: 150, hit: 1.8, range: 100, speed: SPEED.medium, r: 9, sight: 130, ranged: true, hitsAir: true,
     slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s. Hits air.' },
-  champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 940, dmg: 145, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,
+  champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 780, dmg: 122, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,
     active: { kind: 'stampede', name: 'Stampede', duration: 2.5, cooldown: 14, speedMult: 2, dmgMult: 1.75, knockback: 14 },
     ability: 'Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
-  astro: { name: 'Astro Alpha', role: 'Champion · flying', size: 56, cost: 5, type: 'unit', hp: 700, dmg: 85, hit: 1.2, range: 14, speed: SPEED.medium, r: 12, sight: 120, air: true, hitsAir: true, exclusive: true,
+  astro: { name: 'Astro Alpha', role: 'Champion · flying', size: 56, cost: 5, type: 'unit', hp: 600, dmg: 75, hit: 1.2, range: 14, speed: SPEED.medium, r: 12, sight: 120, air: true, hitsAir: true, exclusive: true,
     active: { kind: 'moonshot', name: 'Moonshot', cooldown: 14, leap: 0.8, range: 150, dmg: 120, radius: 45, stun: 0.6 },
     ability: 'Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 120 area damage and a 0.6s stun. 14s cooldown. Flying.' },
-  shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 1100, dmg: 115, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
-    active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 11, range: 130, dmg: 60, stun: 0.8 },
-    ability: 'Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 11s cooldown.' },
+  shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 880, dmg: 92, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
+    active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 13, range: 130, dmg: 60, stun: 0.8 },
+    ability: 'Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
   rider: { name: 'Rocket Shiba', role: 'Fast win condition', size: 50, cost: 4, type: 'unit', hp: 840, dmg: 125, hit: 1.5, range: 12, speed: SPEED.veryFast, r: 11, sight: 0, buildingsOnly: true,
     riverJump: true, ability: 'Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only.' },
   pond: { name: 'Frog Pond', role: 'Spawner building', size: 52, cost: 5, type: 'building', hp: 640, dmg: 0, hit: 1, range: 0, r: 14, lifetime: 40,
@@ -284,6 +284,7 @@ export function createBattle(opts) {
     const c = CARDS[key];
     if (!dropOk(b, team, key, x, y)) return 'bad_drop';
     if (b.bits[team] < c.cost) return 'no_bits';
+    if (isChampion(key) && b.champion(team)) return 'champion_alive'; // one Champion on the field at a time
     b.bits[team] -= c.cost;
     spawn(team, key, x, y, levelOf(team, key));
     b.queues[team].push(key);
@@ -442,7 +443,7 @@ export function createBattle(opts) {
     if (a.kind === 'tongue') {
       let best = null;
       for (const o of b.ents) {
-        if (o.team === u.team || o.kind !== 'unit' || o.hp <= 0 || o.invulnT > 0 || o.leapT > 0 || o.spawnT > 0) continue;
+        if (o.team === u.team || o.kind !== 'unit' || o.hp <= 0 || o.hidden || o.invulnT > 0 || o.leapT > 0 || o.spawnT > 0) continue;
         if (dist(u, o) > a.range) continue;
         if (!best || o.maxHp > best.maxHp || (o.maxHp === best.maxHp && dist(u, o) < dist(u, best))) best = o;
       }
@@ -499,7 +500,7 @@ function makeAI(b, team, rng, skill) {
   function myTowers() { return b.ents.filter((u) => u.team === team && u.kind === 'tower'); }
   function enemyTowers() { return b.ents.filter((u) => u.team === foe && u.kind === 'tower'); }
   const hand = () => b.hands[team];
-  const affordable = () => hand().map((k, i) => ({ k, i, c: CARDS[k] })).filter((o) => o.c.cost <= b.bits[team]);
+  const affordable = () => hand().map((k, i) => ({ k, i, c: CARDS[k] })).filter((o) => o.c.cost <= b.bits[team] && !(isChampion(o.k) && b.champion(team)));
 
   function lead(u, t) { return { x: u.x + u.vx * t, y: u.y + u.vy * t }; }
   function spellValue(c, x, y) {

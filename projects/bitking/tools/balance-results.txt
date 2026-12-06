@@ -1,23 +1,63 @@
-matches 3000 | p 1476 e 1520 draw 4 | overtime 54% | decided by tiebreak 6% | 3-crown 1% | avg length 211s
-champion ability uses: 13603
-crowns per side: 0=2977 1=2682 2=320 3=21
+# node tools/balance-sim.mjs 3000 7 500
+matches 3000 | p 1499 e 1498 draw 3 | overtime 63% | decided by tiebreak 7% | 3-crown 1% | avg length 218s
+champion ability uses: 13279
+crowns per side: 0=3067 1=2716 2=200 3=17
 
-card            win%   games  plays/game
-Anon Sage        53.9   2791     3.8
-Laser Eyes       53.5   2784     6.3
-Frog Pond        53.4   2801     2.2
-Astro Alpha      52.8   1727     2.7
-Swamp Shogun     52.6   1668     2.5
-The Whale        52.1   2822     1.9
-Moon Pups        51.3   2817     5.9
-Shiba Ronin      51.3   2844     3.3
-Degen Gremlins   50.2   2830     6.9
-HODL Knight      50.2   2862     6.3
-Pump Bolt        49.8   2968     7.1
-Bull Champion    49.0   1711     2.5
-Swamp Sniper     48.8   2856     3.7
-Liquidation      48.6   2999     4.9
-Rug Pull         47.4   3012     4.3
-Mining Rig       46.8   2868     3.3
-Rocket Shiba     46.2   2837     1.7
-Ribbit Oracle    44.1   2803     6.2  ▼ weak
+card            with-vs-without   games  plays/game   (🔥 = exclusive Champion)
+Frog Pond            57.8%     1565       2.3  ▲ strong
+Anon Sage            57.2%     1527       4.0  ▲ strong
+The Whale            56.0%     1494       2.0  ▲ strong
+Laser Eyes           55.5%     1559       6.7  ▲ strong
+Astro Alpha 🔥       52.4%     1236       2.8
+Liquidation          51.3%     1497       5.2
+Shiba Ronin          51.0%     1511       3.4
+Degen Gremlins       50.9%     1494       7.3
+Moon Pups            50.1%     1521       6.2
+Swamp Sniper         50.1%     1529       3.9
+HODL Knight          49.6%     1551       6.6
+Pump Bolt            49.5%     1498       7.5
+Swamp Shogun 🔥      49.5%     1170       2.7
+Bull Champion 🔥     47.8%     1223       2.6
+Mining Rig           44.9%     1451       3.5  ▼ weak
+Rocket Shiba         43.7%     1508       1.7  ▼ weak
+Rug Pull             43.1%     1451       4.5  ▼ weak
+Ribbit Oracle        38.6%     1525       6.6  ▼ weak
+
+any Champion vs no Champion: 49.5%  (735 games)
+
+paired test (1000 games each): same 7 cards + Champion vs + a normal 8th card
+  Bull Champion  50.1%
+  Astro Alpha    50.4%
+  Swamp Shogun   49.1%
+
+# node tools/balance-sim.mjs 3000 21 500
+matches 3000 | p 1487 e 1509 draw 4 | overtime 63% | decided by tiebreak 8% | 3-crown 1% | avg length 219s
+champion ability uses: 13424
+crowns per side: 0=3101 1=2687 2=195 3=17
+
+card            with-vs-without   games  plays/game   (🔥 = exclusive Champion)
+Anon Sage            59.7%     1532       3.9  ▲ strong
+Frog Pond            58.8%     1505       2.3  ▲ strong
+Laser Eyes           57.2%     1484       6.7  ▲ strong
+Astro Alpha 🔥       55.3%     1208       2.8  ▲ strong
+The Whale            53.7%     1545       2.0
+Swamp Sniper         53.0%     1484       4.0
+Degen Gremlins       52.3%     1431       7.4
+Shiba Ronin          50.8%     1465       3.4
+Liquidation          49.7%     1497       5.2
+Moon Pups            49.7%     1513       6.2
+Bull Champion 🔥     49.0%     1216       2.7
+Pump Bolt            49.0%     1535       7.6
+Swamp Shogun 🔥      48.9%     1213       2.7
+HODL Knight          47.7%     1457       6.7
+Mining Rig           43.7%     1491       3.6  ▼ weak
+Rocket Shiba         42.9%     1507       1.7  ▼ weak
+Rug Pull             42.5%     1493       4.6  ▼ weak
+Ribbit Oracle        36.4%     1490       6.7  ▼ weak
+
+any Champion vs no Champion: 54.9%  (773 games)
+
+paired test (1000 games each): same 7 cards + Champion vs + a normal 8th card
+  Bull Champion  49.6%
+  Astro Alpha    50.8%
+  Swamp Shogun   50.8%

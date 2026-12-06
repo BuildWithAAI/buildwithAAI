@@ -9,12 +9,14 @@ export const TOKEN_ITEMS = {
 // Exclusive characters. The ONLY way to get them: burn tokens from your own wallet.
 // A burn destroys the tokens (total supply goes down); nobody receives them, not even the treasury.
 // Each unlocks the card `card` (entitlement `card_<card>`). PLACEHOLDER PRICES in whole tokens.
+// CHANGING A PRICE: keep the old one so burns already sent are judged at the price they were sent for, e.g.
+//   priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: 1767225600 /* unix time of the change */ }]
 export const BURN_ITEMS = {
   excl_champion: { name: 'Bull Champion', card: 'champion', priceTokens: 250_000 },
   excl_astro: { name: 'Astro Alpha', card: 'astro', priceTokens: 250_000 },
   excl_shogun: { name: 'Swamp Shogun', card: 'shogun', priceTokens: 250_000 },
 };
-// A burn can only be claimed this long after it lands (lets players retry after a network error).
+// A burn (or gem-pack payment) can be claimed this long after it lands (lets players retry after a network error).
 export const BURN_CLAIM_WINDOW_SEC = 24 * 3600;
 // If a burn arrives for a character the wallet already owns (e.g. bought in two tabs at once),
 // the player gets gems instead, at the Chest of Gems rate, so the burned tokens are never wasted.

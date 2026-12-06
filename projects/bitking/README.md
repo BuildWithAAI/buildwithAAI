@@ -23,9 +23,11 @@ No dependencies. Node 20+.
 ## Balance
 `public/sim.js` is the single rules engine used by the game and by the simulator.
 ```bash
-node tools/balance-sim.mjs 3000 7   # AI vs AI, random decks; target 45–55% win rate per card
+node tools/balance-sim.mjs 3000 7 500   # AI vs AI: matches, seed, Champion pairs
 ```
-Latest run: `tools/balance-results.txt`.
+Metrics: **with-vs-without** (games where exactly one deck has the card: how often that deck wins; target 45–55%), **any Champion vs none**, and the **paired Champion test** (same 7 cards + Champion vs + an ordinary card; target ≤ 52%). Latest run: `tools/balance-results.txt`.
+
+Watchlist (with-vs-without, AI vs AI): strong: Frog Pond, Anon Sage, Laser Eyes (55–60%); weak: Ribbit Oracle (36–39%), Rug Pull, Rocket Shiba, Mining Rig (42–45%). The earlier "win% when in deck" metric hid this spread.
 
 ## Art & characters
 Original crypto-themed art in `public/assets/` (generated for this project). Theme: **Bull Kingdom** (you, orange/gold) vs **Bear Empire** (enemy, purple/crimson).
@@ -48,13 +50,13 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s. Hits air. |
 | Bull Champion 🔥 | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
-| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 150 area damage and a 0.6s stun. 14s cooldown. Flying. |
-| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 11s cooldown. |
+| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 120 area damage and a 0.6s stun. 14s cooldown. Flying. |
+| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
 | Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
 
-🔥 = exclusive Champion (burn to unlock). Champions are tuned to the same 45–55% win-rate band as every other card: they add new ways to play, not raw power.
+🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins 49–51% (`tools/balance-results.txt`). Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 
@@ -66,24 +68,26 @@ Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](
 | Server RPC (can be a private/keyed URL) | `SOLANA_RPC_URL` |
 | Browser RPC (public only, never keyed) | `CLIENT_RPC_URL` |
 | Data folder | `BITKING_DATA_DIR` (default `data/`) |
+| Behind a reverse proxy: rate-limit by `X-Forwarded-For` | `TRUST_PROXY=1` |
 
-Sign-in: Phantom message signature (moves no funds).
+Sign-in: Phantom message signature (moves no funds). Each sign-in gets its own single-use nonce, so nobody can block another wallet's sign-in.
 
 ### 🔥 Exclusive characters: burn to unlock
 Bull Champion, Astro Alpha and Swamp Shogun can **only** be unlocked by burning the token. Nobody receives burned tokens, not even the treasury: the wallet sends an SPL `BurnChecked`, which destroys the tokens and lowers the mint's total supply on-chain (unlike sending to a "dead" address). Every unlock makes the supply smaller.
 
 1. Player taps **Burn** → confirms a warning that the burn is permanent.
 2. Phantom signs one transaction: `BurnChecked` (from the player's own token account, exact price) + a memo `BitKing burn: <item>`.
-3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ price; the wallet's balance really dropped by ≥ price; it is < 24 h old; the signature was never used before (for any item). Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
-4. If the network drops after the burn, the signature is kept on the device and claimed automatically next time the Store opens.
-5. If a player burns for a character they already own (e.g. two tabs), they get gems at the Chest-of-Gems rate instead, so a burn is never wasted.
+3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ the price in effect **when the burn landed**; the wallet's balance really dropped; it is < 24 h old; the signature was never used by another wallet. Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
+4. The signature is saved on the device before anything else. If the chain or the server is slow, the claim stays pending (button shows ⏳) and retries by itself; it is never reported as failed. It is dropped only when the server finally rejects it, or when the chain proves the transaction never landed (unknown signature and expired blockhash: no tokens spent).
+5. Burns are never wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate.
+6. Repeating a claim is safe (the same wallet gets the stored result again). Someone else posting your signature cannot block or steal it.
 
 Public burn tracker in the Store (`GET /api/burns`): total burned through the game, unlock count, live on-chain supply.
 
-Prices (whole tokens, **placeholders**): `BURN_ITEMS` in `server/catalog.js`.
+Prices (whole tokens, **placeholders**): `BURN_ITEMS` in `server/catalog.js`. When you change a price, keep the old one in `previousPrices` (see the comment there) so burns already sent are judged at their price.
 
 ### Gem packs (transfer)
-Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ price, the player's balance dropped by ≥ price, it is < 1 hour old, and the signature was never used before. Tokens with a transfer fee would fail the "treasury received ≥ price" check. To make gem packs burn too, they would need the same burn flow (ask).
+Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ price, the player's balance dropped by ≥ price, it is < 24 hours old, and the signature was never used by another wallet. It uses the same pending/retry flow as burns (24 h claim window). Tokens with a transfer fee would fail the "treasury received ≥ price" check. To make gem packs burn too, they would need the same burn flow (ask).
 
 ### Early-buyer & holder perks
 - **Early buyers**: put their wallet addresses in `server/early-buyers.json` (a snapshot you take from your token's holder/trade history). They get **25% off every exclusive burn**, +50% gems on every gem pack, 500 welcome gems and the Genesis tower aura.
@@ -91,8 +95,8 @@ Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold
 - All prices, thresholds and bonuses: `server/catalog.js`. **Current token prices are placeholders**: set them from your token's real price.
 
 ### Tests
-- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and a server end-to-end test (real wallet signature, mock RPC: unlock, replay, duplicate, underburn, someone else's burn).
-- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds and the recovery after a dropped connection. `cd tools/e2e-burn && npm i && npm test`.
+- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and server end-to-end tests (real wallet signatures, mock RPC): unlock, safe repeat, duplicate and underburn refunds, someone else's burn, a burn the RPC sees late, a griefer racing your claim, nonce spam, malformed URLs.
+- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds, a dropped connection, a burn the RPC sees late, a transaction that never lands, the deck after a reload, and an expired session. `cd tools/e2e-burn && npm i && npm test`.
 
 ## Before launch (not done yet)
 1. Set the mint, treasury and real prices (gem packs and burn prices).

@@ -125,3 +125,24 @@ test('one champion per deck', async () => {
   assert.equal(d.length, 8);
   assert.equal(d.filter(isChampion).length, 1);
 });
+
+test('a second Champion cannot be played while the first is alive', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'champion'), 180, 450);
+  b.bits.p = 10;
+  assert.equal(b.play('p', handIdx(b, 'p', 'champion'), 120, 450), 'champion_alive');
+  assert.equal(b.bits.p, 10, 'no Bits spent');
+  b.champion('p').hp = 0; run(b, 0.1);
+  assert.equal(b.play('p', handIdx(b, 'p', 'champion'), 120, 450), null, 'allowed again once it is gone');
+});
+
+test('Tongue Lash cannot grab a hidden Anon Sage', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'shogun'), 180, 420);
+  run(b, 1.1);
+  b.play('e', handIdx(b, 'e', 'mage'), 180, 300); // ~105 px away, has not attacked yet
+  run(b, 1.05);
+  const sage = b.ents.find((u) => u.key === 'mage');
+  assert.ok(sage.hidden);
+  assert.equal(b.ability('p'), 'no_target');
+});

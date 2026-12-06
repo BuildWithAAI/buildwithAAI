@@ -29,6 +29,9 @@ const check = (name, ok, extra = '') => { checks.push({ name, ok }); log(ok ? 'P
 
 // ---------- mock RPC ----------
 const txs = {}; // signature -> parsed tx
+const hidden = new Set(); // landed, but the RPC does not show them yet (lag)
+let blockHeight = 10; // > lastValidBlockHeight (1000) means every blockhash we handed out has expired
+const seen = (s) => txs[s] && !hidden.has(s);
 const BLOCKHASH = web3.Keypair.generate().publicKey.toBase58();
 const rpcPort = 30000 + Math.floor(Math.random() * 10000);
 const rpcLog = [];
@@ -47,11 +50,13 @@ const rpc = http.createServer(async (req, res) => {
       case 'getAccountInfo': result = { ...ctx, value: { data: { parsed: { info: { decimals: DECIMALS, freezeAuthority: null, isInitialized: true, mintAuthority: null, supply: '999000000000000' }, type: 'mint' }, program: 'spl-token', space: 82 }, executable: false, lamports: 1461600, owner: spl.TOKEN_PROGRAM_ID.toBase58(), rentEpoch: 0, space: 82 } }; break;
       case 'getTokenAccountBalance': result = { ...ctx, value: { amount: BALANCE.toString(), decimals: DECIMALS, uiAmount: 1e6, uiAmountString: '1000000' } }; break;
       case 'getLatestBlockhash': result = { ...ctx, value: { blockhash: BLOCKHASH, lastValidBlockHeight: 1000 } }; break;
-      case 'getBlockHeight': result = 10; break;
-      case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (txs[s] ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
-      case 'getTransaction': result = txs[params[0]] ?? null; break;
+      case 'getBlockHeight': result = blockHeight; break;
+      case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (seen(s) ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
+      case 'getTransaction': result = seen(params[0]) ? txs[params[0]] : null; break;
       case 'getTokenSupply': result = { ...ctx, value: { amount: (999_000_000n * 10n ** 6n - burnedRaw).toString(), decimals: DECIMALS, uiAmount: 0, uiAmountString: '0' } }; break;
-      case 'getTokenAccountsByOwner': result = { ...ctx, value: [] }; break;
+      case 'getTokenAccountsByOwner': result = { ...ctx, value: params[0] !== WALLET ? [] : [{ pubkey: ATA, account: { executable: false, lamports: 2039280, owner: spl.TOKEN_PROGRAM_ID.toBase58(), rentEpoch: 0, space: 165,
+        data: { program: 'spl-token', space: 165, parsed: { type: 'account', info: { isNative: false, mint: MINT.toBase58(), owner: WALLET, state: 'initialized',
+          tokenAmount: { amount: (BALANCE - burnedRaw).toString(), decimals: DECIMALS, uiAmount: Number((BALANCE - burnedRaw) / 10n ** 6n), uiAmountString: String((BALANCE - burnedRaw) / 10n ** 6n) } } } } } }] }; break;
       default: log('unhandled rpc', method);
     }
     return { jsonrpc: '2.0', id, result };
@@ -118,8 +123,13 @@ function decodeB58(s) {
 // ---------- game server ----------
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-e2e-'));
 const port = 40000 + Math.floor(Math.random() * 10000);
-const server = spawn(process.execPath, ['server/server.js'], { cwd: GAME, env: { ...process.env, PORT: String(port), BITKING_MINT: MINT.toBase58(), BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcPort}`, CLIENT_RPC_URL: `http://127.0.0.1:${rpcPort}`, BITKING_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise((r) => server.stdout.on('data', (d) => String(d).includes('BitKing on') && r()));
+let server;
+async function startServer() {
+  server = spawn(process.execPath, ['server/server.js'], { cwd: GAME, env: { ...process.env, PORT: String(port), BITKING_MINT: MINT.toBase58(), BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcPort}`, CLIENT_RPC_URL: `http://127.0.0.1:${rpcPort}`, BITKING_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => server.stdout.on('data', (d) => String(d).includes('BitKing on') && r()));
+}
+await startServer();
+let sendMode = 'land'; // 'land' | 'lag' (lands, RPC shows it later) | 'drop' (never lands)
 
 const browser = await chromium.launch();
 try {
@@ -134,14 +144,26 @@ try {
 
   await page.route('https://esm.sh/buffer@6.0.3', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(HERE, 'dist', 'buffer.js')), headers: { 'access-control-allow-origin': '*' } }));
   let captured = null;
+  const sent = [];
+  const toastText = () => page.textContent('#toast');
+  const waitToast = (re, timeout = 30000) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('#toast')?.textContent || ''), re.source, { timeout });
+  const pending = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]'));
+  const burnBtn = (name) => page.locator('#burnItems .item', { hasText: name }).locator('button');
+  async function signIn() {
+    await page.click('#walletBtn');
+    await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Connected'), null, { timeout: 15000 });
+  }
   await page.exposeFunction('__nodeSignMessage', (b64) => Buffer.from(crypto.sign(null, Buffer.from(b64, 'base64'), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(kp.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' }))).toString('base64'));
   await page.exposeFunction('__nodeSendTx', (msgB64) => {
     const message = web3.Message.from(Buffer.from(msgB64, 'base64'));
     const sig = encodeB58(crypto.randomBytes(64)); // real 64-byte signature shape
     const built = parsedFromMessage(message, sig);
     captured = { message, built, sig };
+    sent.push(sig);
+    if (sendMode === 'drop') return sig; // the wallet returned a signature, but the transaction never lands
     txs[sig] = built.tx;
     burnedRaw += built.amount;
+    if (sendMode === 'lag') hidden.add(sig);
     return sig;
   });
   await page.addInitScript(({ WALLET }) => {
@@ -162,9 +184,9 @@ try {
   await page.goBack().catch(() => {});
   await page.goto(`http://127.0.0.1:${port}/`); await page.waitForTimeout(300);
 
-  await page.click('#walletBtn');
-  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Connected'), null, { timeout: 15000 });
+  await signIn();
   check('wallet sign-in', true);
+  check('tier read from the holder balance', (await page.textContent('#tierBox')).includes('Knight'), await page.textContent('#tierBox'));
   await page.click('#storeBtn');
   await page.waitForSelector('#burnItems .item.exclusive');
   await page.waitForFunction(() => !document.querySelector('#burnStats').textContent.includes('Loading'));
@@ -177,15 +199,16 @@ try {
   let failOnce = true;
   let pendingAtFailure = null;
   await page.route('**/api/burn', async (r) => {
-    if (failOnce) { failOnce = false; pendingAtFailure = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]')); return r.abort(); }
+    if (failOnce) { failOnce = false; pendingAtFailure = await pending(); return r.abort(); }
     return r.continue();
   });
   await astroBtn.click();
-  await page.waitForFunction(() => /Burn sent|unlocked|failed/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 30000 });
-  const t1 = await page.textContent('#toast');
+  await waitToast(/unlocked|still confirming|not sent/);
+  const t1 = await toastText();
   check('confirm dialog warns burn is permanent', !!confirmText && confirmText.includes('destroyed forever'), confirmText?.split('\n')[0]);
-  check('network failure does not lose the burn (pending, then recovered)', /Burn sent|unlocked/.test(t1), t1);
-  check('pending burn saved before the claim was sent', pendingAtFailure?.length === 1 && pendingAtFailure[0].itemId === 'excl_astro', JSON.stringify(pendingAtFailure));
+  check('pending burn saved before the claim was sent', pendingAtFailure?.length === 1 && pendingAtFailure[0].itemId === 'excl_astro' && pendingAtFailure[0].lastValidBlockHeight === 1000, JSON.stringify(pendingAtFailure));
+  check('network failure on the first claim is retried and unlocks', t1.includes('Astro Alpha unlocked'), t1);
+  await page.unroute('**/api/burn');
 
   // verify the transaction the client built
   const d = captured.built.burn;
@@ -198,30 +221,76 @@ try {
   check('memo names the item', memo?.parsed === 'BitKing burn: excl_astro', memo?.parsed);
   check('fee payer is the wallet', captured.message.accountKeys[0].toBase58() === WALLET);
   check('only two instructions (burn + memo)', captured.message.instructions.length === 2);
-
-  // reopen the store: pending claim is retried and succeeds
+  await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Astro Alpha') && el.textContent.includes('Owned')), null, { timeout: 10000 });
+  check('store shows Owned', (await astroBtn.textContent()).includes('Owned'), await astroBtn.textContent());
+  check('pending list cleared', (await pending()).length === 0);
   await page.click('#store .back'); await page.click('#storeBtn');
-  await page.waitForFunction(() => /unlocked/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 30000 });
-  check('retry unlocks the character', (await page.textContent('#toast')).includes('Astro Alpha unlocked'), await page.textContent('#toast'));
-  await page.waitForFunction(() => document.querySelector('#burnItems')?.textContent.includes('Owned'), null, { timeout: 10000 });
-  check('store shows Owned', true);
-  check('pending list cleared', (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]'))).length === 0);
   await page.waitForFunction(() => document.querySelector('#burnStats').textContent.includes('250,000'), null, { timeout: 10000 }).catch(() => {});
   check('burn tracker updated', (await page.textContent('#burnStats')).includes('250,000'), await page.textContent('#burnStats'));
   await page.screenshot({ path: path.join(OUT, 'store_owned.png') });
+
+  // the burn lands, but the RPC only shows it later: never reported as failed, stays pending, unlocks by itself
+  sendMode = 'lag';
+  await burnBtn('Swamp Shogun').click();
+  await waitToast(/still confirming/, 40000);
+  const lagSig = sent.at(-1);
+  check('late burn: kept pending, not reported as failed', (await pending()).some((x) => x.signature === lagSig), await toastText());
+  check('late burn: button shows Confirming and is disabled', (await burnBtn('Swamp Shogun').textContent()).includes('Confirming') && await burnBtn('Swamp Shogun').isDisabled(), await burnBtn('Swamp Shogun').textContent());
+  hidden.delete(lagSig); sendMode = 'land';
+  await waitToast(/Swamp Shogun unlocked/, 40000);
+  check('late burn: unlocked automatically once visible', true);
+  check('late burn: pending cleared', (await pending()).length === 0);
+
+  // the wallet returns a signature but the transaction never lands and its blockhash expires: no tokens spent, entry dropped
+  sendMode = 'drop';
+  const burnedBefore = burnedRaw;
+  blockHeight = 2000;
+  await burnBtn('Bull Champion').click();
+  await waitToast(/never reached Solana/, 40000);
+  check('dropped burn: player told no tokens were spent', burnedRaw === burnedBefore, await toastText());
+  await page.waitForTimeout(300);
+  check('dropped burn: pending cleared, can burn again', (await pending()).length === 0 && (await burnBtn('Bull Champion').textContent()).includes('Burn'), await burnBtn('Bull Champion').textContent());
+  sendMode = 'land'; blockHeight = 10;
 
   // deck: Astro now available, and only one champion allowed
   await page.click('#store .back'); await page.click('#deckBtn'); await page.waitForTimeout(200);
   const astroRow = page.locator('.row', { hasText: 'Astro Alpha' });
   check('Astro unlocked in deck', !(await astroRow.innerText()).includes('Burn tokens'));
-  await astroRow.locator('.info').click(); // deck full (8) -> toast; remove a card first
   await page.locator('.row', { hasText: 'HODL Knight' }).locator('.info').click();
   await astroRow.locator('.info').click();
   check('Astro added to deck', (await astroRow.innerText()).includes('✅'));
+  await page.locator('.row', { hasText: 'Laser Eyes' }).locator('.info').click();
+  await page.locator('.row', { hasText: 'Swamp Shogun' }).locator('.info').click();
+  check('only one Champion per deck', (await toastText()).includes('Only 1 Champion') && !(await page.locator('.row', { hasText: 'Swamp Shogun' }).innerText()).includes('✅'), await toastText());
+  await page.locator('.row', { hasText: 'Laser Eyes' }).locator('.info').click();
+
+  // reload before signing in: the owned Champion stays in the saved deck; Battle explains what to do
+  await page.reload(); await page.waitForTimeout(400);
+  check('reload keeps the Champion in the saved deck', (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).deck)).includes('astro'));
+  await page.click('#battleBtn');
+  check('Battle before sign-in explains the locked card', (await toastText()).includes('Connect your wallet to play with Astro Alpha'), await toastText());
+  await page.click('#deckBtn'); await page.waitForTimeout(200);
+  check('deck shows the Champion as in-deck, needs sign-in', /✅[\s\S]*Connect wallet/.test(await page.locator('.row', { hasText: 'Astro Alpha' }).innerText()));
+  await page.click('#deck .back');
+  await signIn();
+  await page.click('#battleBtn'); await page.waitForTimeout(300);
+  check('after sign-in the Champion deck starts a battle', await page.locator('#battle.active').count() === 1);
+  await page.goto(`http://127.0.0.1:${port}/`); await page.waitForTimeout(400);
+
+  // the server restarts (sessions lost): the next burn is stopped before anything is signed
+  await signIn();
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  server.kill(); await new Promise((r) => server.once('exit', r)); await startServer();
+  const sentBefore = sent.length;
+  await burnBtn('Bull Champion').click();
+  await waitToast(/Session expired/, 10000);
+  check('dead session: nothing signed or burned', sent.length === sentBefore, await toastText());
+  check('dead session: store asks to connect again', (await page.textContent('#walletBtn')).includes('Connect'));
+
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlement + burn recorded', db.players[WALLET].entitlements.includes('card_astro') && db.burns.count === 1);
-  const real = errors.filter((e) => !e.includes('net::ERR_FAILED')); // the one request we aborted on purpose
-  check('no page errors', real.length === 0 && errors.length <= 1, JSON.stringify(errors.slice(0, 3)));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 2, JSON.stringify(db.burns.count));
+  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of 40[14]/.test(e)); // aborted on purpose; expected 401/404 replies
+  check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
   await browser.close(); server.kill(); rpc.close(); wss.close(); fs.rmSync(dataDir, { recursive: true, force: true });
 }

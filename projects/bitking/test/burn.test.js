@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, burnPriceFor, rawToWhole } from '../server/lib.js';
+import { checkBurn, burnPriceFor, burnPriceAt, rawToWhole } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -89,6 +89,19 @@ test('burn prices: early buyers get their discount, rounded up', () => {
   assert.equal(burnPriceFor(item, false), 250_000);
   assert.equal(burnPriceFor(item, true), Math.ceil(250_000 * (100 - EARLY_BUYER.burnDiscountPct) / 100));
   assert.equal(burnPriceFor({ priceTokens: 3 }, true), 3); // ceil(2.25)
+});
+test('burn prices: a burn is priced at the price in effect when it landed', () => {
+  const item = { priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: 2000 }, { priceTokens: 200_000, until: 1000 }] };
+  assert.equal(burnPriceAt(item, 999, false), 200_000);
+  assert.equal(burnPriceAt(item, 1000, false), 250_000);
+  assert.equal(burnPriceAt(item, 1999, false), 250_000);
+  assert.equal(burnPriceAt(item, 2000, false), 300_000);
+  assert.equal(burnPriceAt(item, null, false), 300_000);
+  assert.equal(burnPriceAt(item, 1500, true), burnPriceFor({ priceTokens: 250_000 }, true));
+});
+test('underburn reports the verified amount (so it can be refunded), but only what the balance really lost', () => {
+  assert.deepEqual(checkBurn(synth([burnIx(100_000)], 500_000, 400_000), S), { ok: false, reason: 'underburned', burned: String(100_000n * 10n ** 6n), decimals: 6 });
+  assert.equal(checkBurn(synth([burnIx(100_000)], 500_000, 500_000), S).burned, '0');
 });
 test('catalog: every exclusive has a positive whole-token price and a real exclusive card', async () => {
   const { CARDS } = await import('../public/sim.js');

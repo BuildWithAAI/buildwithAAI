@@ -1,5 +1,5 @@
 // BitKing renderer + input. Game rules live in sim.js (shared with the balance simulator).
-import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, fillDeck, W, H, RIVER_TOP, RIVER_BOT, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
+import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, fillDeck, isChampion, W, H, RIVER_TOP, RIVER_BOT, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
 export { CARDS, DEFAULT_DECK };
 
 export const IMG = {};
@@ -57,6 +57,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     const err = b.play('p', selected, p.x, p.y);
     if (err === 'bad_drop') { ui.toast('Deploy on your side of the river'); return false; }
     if (err === 'no_bits') { ui.toast('Not enough Bits'); return false; }
+    if (err === 'champion_alive') { ui.toast('Your Champion is already on the field'); return false; }
     if (err) return false;
     selected = -1; ghost = null; renderHand(); return true;
   }
@@ -87,7 +88,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     ui.hand.innerHTML = '';
     hand.forEach((key, i) => {
       const c = CARDS[key], el = document.createElement('button');
-      el.className = 'card' + (i === selected ? ' sel' : '') + (b.bits.p < c.cost ? ' poor' : '');
+      el.className = 'card' + (i === selected ? ' sel' : '') + (b.bits.p < c.cost || (isChampion(key) && b.champion('p')) ? ' poor' : '');
       el.innerHTML = `<img src="assets/${key}.webp" alt="" draggable="false"><span class="cost">${c.cost}</span><span class="nm">${c.name}</span>`;
       el.onpointerdown = (ev) => {
         ev.preventDefault();
@@ -265,7 +266,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     ctx.globalAlpha = 1;
   }
 
-  let lastBitsInt = -1;
+  let lastBitsInt = -1, lastChampUp = false;
   function hud() {
     const t = Math.max(0, b.time), m = Math.floor(t / 60), s = Math.floor(t % 60);
     const mult = b.overtime ? (b.time > 60 ? ' ×2' : ' ×3') : b.time <= DOUBLE_AT ? ' ×2' : '';
@@ -282,7 +283,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
           ui.ability.querySelector('img').src = `assets/${ch.key}.webp`;
           ui.ability.querySelector('span').textContent = a.name.toUpperCase();
         }
-        const busy = ch.spawnT > 0 || ch.leapT > 0;
+        const busy = ch.spawnT > 0 || ch.leapT > 0 || ch.stunT > 0;
         const cd = Math.max(0, ch.abilCd) / a.cooldown;
         ui.ability.style.setProperty('--cd', busy ? 1 : cd);
         ui.ability.classList.toggle('cooling', cd > 0 || busy);
@@ -291,7 +292,8 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     }
     const bi = Math.floor(b.bits.p);
     ui.bitsText.textContent = bi;
-    if (bi !== lastBitsInt) { lastBitsInt = bi; renderHand(); }
+    const champUp = !!b.champion('p');
+    if (bi !== lastBitsInt || champUp !== lastChampUp) { lastBitsInt = bi; lastChampUp = champUp; renderHand(); }
   }
 
   function loop(now) {
