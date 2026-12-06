@@ -98,6 +98,7 @@ $('resultBtn').onclick = () => { $('result').classList.add('hidden'); show('menu
 // ---------- deck ----------
 $('deckBtn').onclick = () => show('deck');
 const upgradeCost = (lvl) => 100 * 2 ** (lvl - 1);
+let upgradedAt = 0; // when the last upgrade was bought (double-tap guard)
 function owned(key) { return !!CARDS[key] && (!CARDS[key].exclusive || !!profile?.entitlements.includes('card_' + key)); }
 function renderDeck() {
   $('goldPill2').textContent = `🪙 ${save.gold}`;
@@ -131,9 +132,11 @@ function renderDeck() {
     else {
       up.textContent = `⬆ ${upgradeCost(lvl)}🪙`; up.disabled = save.gold < upgradeCost(lvl);
       up.onclick = () => {
+        // a double tap must not buy two levels: its second tap lands on the redrawn button for the next level
+        if (Date.now() - upgradedAt < 1000) return;
         reloadSave(); // charge what the stored save says now
         const l = save.levels[key] || 1, cost = upgradeCost(l);
-        if (l < MAX_LVL && save.gold >= cost) { save.gold -= cost; save.levels[key] = l + 1; persist(); }
+        if (l < MAX_LVL && save.gold >= cost) { save.gold -= cost; save.levels[key] = l + 1; persist(); upgradedAt = Date.now(); }
         renderDeck();
       };
     }
@@ -697,7 +700,8 @@ async function retryPending() {
       // this wallet's claims, the ones sent from this device before the ones recovered from the chain
       const mine = pendingClaims().filter((x) => x.wallet === sessionWallet()).sort((a, b) => !!a.recovered - !!b.recovered);
       for (const pb of mine) {
-        if (claiming.has(pb.signature)) continue;
+        // being claimed right now, or settled since this pass started (e.g. by the burn's own finishClaim): not again
+        if (claiming.has(pb.signature) || !pendingClaims().some((x) => x.signature === pb.signature)) continue;
         const r = await settleClaim(pb);
         if (r) { removePending(pb.signature); settled++; }
         if (r === null || !session) break; // rate-limited: the rest waits for the next pass

@@ -335,7 +335,11 @@ export function createBattle(opts) {
       if (u.kind === 'building') {
         const sp = CARDS[u.key].spawner;
         if (sp) {
-          if ((u.spawnCd -= dt) <= 0) { u.spawnCd = sp.every; spawn(u.team, sp.key, u.x, u.y + (u.team === 'p' ? -18 : 18), u.level, 0.3); }
+          if ((u.spawnCd -= dt) <= 0) { // a step toward the enemy, but never past the river's middle (that skips the bridges)
+            u.spawnCd = sp.every;
+            const fy = u.y + (u.team === 'p' ? -18 : 18);
+            spawn(u.team, sp.key, u.x, (fy > RIVER_MID) === (u.y > RIVER_MID) ? fy : u.y, u.level, 0.3);
+          }
           continue;
         }
       }

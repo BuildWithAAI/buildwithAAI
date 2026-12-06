@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT, RIVER_MID } from '../public/sim.js';
+import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT, RIVER_MID, BRIDGES } from '../public/sim.js';
 
 const deck = (first) => [first, ...DECK_CARDS.filter((k) => k !== first && !CARDS[k].exclusive)].slice(0, 8);
 function battle(pFirst, eFirst = 'knight', extra = {}) {
@@ -387,5 +387,21 @@ test('a stun stops actions, not the clock: ability cooldowns, slows and a buildi
     let t = 0;
     for (; r.dashCd > 0 && t < 10; t += 0.05) b.step(0.05);
     assert.ok(Math.abs(t - CARDS.ronin.dash.cooldown) < 0.11, `dash ready after ${t.toFixed(2)} s`);
+  }
+});
+
+test('a Frog Pond on the front row of the deploy zone: its Froglets still cross at a bridge (never straight over the water)', () => {
+  for (const [team, y] of [['p', RIVER_BOT + 6], ['e', RIVER_TOP - 6]]) {
+    const b = createBattle({ decks: { p: deck('pond'), e: deck('pond') }, seed: 1 });
+    b.hands[team][0] = 'pond'; b.bits[team] = 10;
+    assert.equal(b.play(team, 0, 180, y), null, 'a valid drop');
+    let at = null;
+    for (let i = 0; i < 400 && !at; i++) {
+      b.step(0.05);
+      const f = b.ents.find((u) => u.key === 'froglet' && u.team === team && (team === 'p' ? u.y < RIVER_TOP : u.y > RIVER_BOT));
+      if (f) at = { x: f.x, y: f.y };
+    }
+    assert.ok(at, `${team}: a Froglet reached the other bank`);
+    assert.ok(BRIDGES.some((bx) => Math.abs(at.x - bx) < 25), `${team}: crossed at x=${at.x.toFixed(1)} (bridges at ${BRIDGES})`);
   }
 });

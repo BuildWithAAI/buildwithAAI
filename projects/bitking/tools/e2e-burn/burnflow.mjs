@@ -795,6 +795,21 @@ try {
     check('a reload while a gem purchase is on its way: the restored session brings its gold', server().gems === gemsBefore - 50 && await gold() === before + 1000 && server().gold === 0, `gems ${gemsBefore} -> ${server().gems}, gold ${before} -> ${await gold()}, ${server().gold} left on the server`);
   }
 
+  // a double tap on a Deck upgrade buys one level (its second tap lands on the redrawn button for the next level)
+  {
+    await page.click('#deckBtn'); await page.waitForTimeout(200);
+    const save0 = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')));
+    const btn = page.locator('#deckList .row', { hasText: 'Swamp Sniper' }).locator('button', { hasText: '⬆' });
+    const cost = Number((await btn.textContent()).replace(/\D/g, ''));
+    const box = await btn.boundingBox();
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    const save1 = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')));
+    const lvl0 = save0.levels.sniper || 1, lvl1 = save1.levels.sniper || 1;
+    check('a double tap on a Deck upgrade buys one level', save0.gold >= 2 * cost && lvl1 === lvl0 + 1 && save1.gold === save0.gold - cost, `level ${lvl0} -> ${lvl1}, gold ${save0.gold} -> ${save1.gold} (one level costs ${cost})`);
+    await page.click('#deck .back');
+  }
+
   // another tab unlocked a Champion that this tab's profile does not list yet: this tab asks the server again instead of
   // showing it locked in Deck or refusing the battle
   {
@@ -1079,6 +1094,25 @@ try {
     await waitToast(/Astro Alpha.*\+\d+ gems instead|Already credited/, 20000).catch(() => {});
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').length === 0, null, { timeout: 5000 }).catch(() => {}); // removed right after the toast
     check('a claim whose reply was lost: the next try still says what happened (refunded in gems), not just "Already credited"', /below the Astro Alpha price: \+\d+ gems instead/.test(await toastText()) && (await pending()).length === 0, await toastText());
+    await page.click('#store .back');
+  }
+
+  // a retry pass works through the list it read when it started: a claim settled meanwhile (e.g. by the burn's own wait
+  // for it) is not claimed again
+  {
+    const slow = encodeB58(crypto.randomBytes(64)), done = encodeB58(crypto.randomBytes(64));
+    const posts = [];
+    const onReq = (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn')) posts.push(JSON.parse(r.postData()).signature); };
+    page.on('request', onReq);
+    await page.route('**/api/burn', async (r) => { if (JSON.parse(r.request().postData()).signature === slow) await new Promise((x) => setTimeout(x, 2500)); await r.continue(); });
+    await page.evaluate(({ WALLET, list }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify(list.map((sig) => ({ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() })))), { WALLET, list: [slow, done] });
+    await page.click('#storeBtn'); // the Store starts a pass over [slow, done]
+    for (let i = 0; i < 60 && !posts.includes(slow); i++) await page.waitForTimeout(50);
+    await page.evaluate((slow) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify(JSON.parse(localStorage.getItem('bitking.pendingBurns.v1')).filter((x) => x.signature === slow))), slow); // `done` settled meanwhile
+    await page.waitForTimeout(4000);
+    page.off('request', onReq); await page.unroute('**/api/burn');
+    check('a retry pass skips a claim settled since the pass started', posts.includes(slow) && !posts.includes(done), JSON.stringify(posts.map((x) => (x === slow ? 'slow' : x === done ? 'done' : 'other'))));
+    await page.evaluate(() => localStorage.removeItem('bitking.pendingBurns.v1'));
     await page.click('#store .back');
   }
 
