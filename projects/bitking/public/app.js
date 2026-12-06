@@ -47,6 +47,8 @@ const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 
 // ---------- battle ----------
 $('battleBtn').onclick = async () => {
+  reloadSave();
+  if (save.deck.some((k) => !CARDS[k])) return toast('Your deck has a card from a newer version of the game. Reload the page.', 3500);
   if (save.deck.length !== 8) return toast(`Your deck has ${save.deck.length}/8 cards. Open Deck to finish it.`, 3000);
   const locked = save.deck.filter((k) => !owned(k)).map((k) => CARDS[k].name);
   if (locked.length) return toast(profile ? `This wallet does not own ${locked.join(', ')}. Swap it out in Deck.` : `Connect your wallet to play with ${locked.join(', ')}.`, 3500);
@@ -71,12 +73,13 @@ $('resultBtn').onclick = () => { $('result').classList.add('hidden'); show('menu
 // ---------- deck ----------
 $('deckBtn').onclick = () => show('deck');
 const upgradeCost = (lvl) => 100 * 2 ** (lvl - 1);
-function owned(key) { return !CARDS[key].exclusive || !!profile?.entitlements.includes('card_' + key); }
+function owned(key) { return !!CARDS[key] && (!CARDS[key].exclusive || !!profile?.entitlements.includes('card_' + key)); }
 function renderDeck() {
   $('goldPill2').textContent = `🪙 ${save.gold}`;
   // Ownership is only known after sign-in, so it is checked when a battle starts; the saved deck is never edited for it.
-  const champs = save.deck.filter((k) => CARDS[k].active);
-  if (champs.length > 1) save.deck = save.deck.filter((k) => !CARDS[k].active || k === champs[0]); // max 1 champion
+  // (a deck saved by a newer version of the game in another tab may hold cards this tab does not know: kept as they are)
+  const champs = save.deck.filter((k) => CARDS[k]?.active);
+  if (champs.length > 1) save.deck = save.deck.filter((k) => !CARDS[k]?.active || k === champs[0]); // max 1 champion
   const list = $('deckList');
   list.innerHTML = `<p style="opacity:.7;font-size:13px">Deck: ${save.deck.length}/8 — tap a card to add/remove.</p>`;
   for (const [key, c] of Object.entries(CARDS)) {
@@ -93,7 +96,7 @@ function renderDeck() {
     row.querySelector('.info').onclick = () => {
       reloadSave();
       if (save.deck.includes(key)) save.deck = save.deck.filter((k) => k !== key);
-      else if (c.active && save.deck.some((k) => CARDS[k].active)) { renderDeck(); return toast('Only 1 Champion per deck'); }
+      else if (c.active && save.deck.some((k) => CARDS[k]?.active)) { renderDeck(); return toast('Only 1 Champion per deck'); }
       else if (save.deck.length < 8) save.deck.push(key); else { renderDeck(); return toast('Deck full — remove a card first'); }
       persist(); renderDeck();
     };
@@ -174,10 +177,22 @@ $('walletBtn').onclick = async () => {
     recoverClaims(wallet).then((n) => { if (n && session === res.token) kickRetry(true); });
   } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
 };
+/**
+ * Move gold bought with gems from the server into this device's save. The pull id is stored first and reused until the
+ * reply has been applied, so a reply lost to a reload or a dropped connection is fetched again by the next pull.
+ */
 async function pullGold() {
-  const t = session;
-  const r = await api('POST', '/api/withdraw-gold', undefined, t);
-  if (r.gold) editSave(() => { save.gold += r.gold; }); // already moved out of the server ledger: keep it either way
+  const t = session, w = sessionWallet();
+  if (!w) return;
+  const k = `bitking.goldPull.v1.${w}`;
+  let id = localStorage.getItem(k);
+  if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(k, id); }
+  const r = await api('POST', '/api/withdraw-gold', { id }, t);
+  editSave(() => {
+    if (localStorage.getItem(k) !== id) return; // another tab applied this pull already
+    save.gold += r.gold || 0;
+    localStorage.removeItem(k);
+  });
   adopt(t, r.profile);
 }
 
@@ -262,8 +277,8 @@ function renderStore() {
   loadBurnStats();
   if (session) kickRetry();
   for (const [id, it] of Object.entries(cfg.tokenItems)) {
-    const mult = profile?.gemMultiplier || 1;
-    ti.appendChild(item(it.name, `${it.gems} gems${mult > 1 ? ` → <b>${Math.floor(it.gems * mult)}</b> with your bonus` : ''}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
+    const mult = profile?.gemMultiplier || 1; // bonus rounded like the server's gemsWithBonus
+    ti.appendChild(item(it.name, `${it.gems} gems${mult > 1 ? ` → <b>${Math.floor((it.gems * Math.round(mult * 100)) / 100)}</b> with your bonus` : ''}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
   }
   if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Token payments are not configured on this server yet.</p>');
   for (const [id, it] of Object.entries(cfg.gemItems)) {
@@ -417,7 +432,7 @@ async function neverLanded(pb) {
  * is still credited. Already-credited ones come back as `alreadyClaimed` (silently). Returns how many were added; never throws.
  * The RPC lists every transaction that merely MENTIONS the wallet, and anyone can send one with a BitKing memo, so a
  * candidate is kept only if this wallet paid its fee (the client always builds ours that way). Ones that are not ours
- * are remembered, so a flood of fakes is worked through 100 per sign-in instead of hiding real claims for good.
+ * are remembered while the scan reaches them, so a flood of fakes is worked through 100 per sign-in.
  */
 const FOREIGN_KEY = 'bitking.foreignClaims.v1';
 async function recoverClaims(wallet) {
@@ -425,12 +440,13 @@ async function recoverClaims(wallet) {
     if (!(await loadConfig())) return 0;
     const foreign = JSON.parse(localStorage.getItem(FOREIGN_KEY) || '[]');
     const known = new Set([...pendingClaims().map((x) => x.signature), ...settledClaims(), ...foreign]);
-    const found = [];
+    const found = [], scanned = new Set();
     let before;
     scan: for (let page = 0; page < 20; page++) { // newest first, back to the start of the claim window (at most 20,000)
       const sigs = await chainRpc('getSignaturesForAddress', [wallet, { limit: 1000, commitment: 'confirmed', ...(before && { before }) }]);
       for (const s of sigs || []) {
         if (s.blockTime && Date.now() - s.blockTime * 1000 > CLAIM_WINDOW_MS) break scan;
+        scanned.add(s.signature);
         const m = /BitKing (burn|pack): ([A-Za-z0-9_]+)/.exec(s.memo || '');
         if (!m || s.err !== null || known.has(s.signature)) continue;
         if (m[1] === 'burn' ? !cfg.burnEnabled : !cfg.tokenEnabled) continue; // this server does not sell that kind
@@ -439,17 +455,28 @@ async function recoverClaims(wallet) {
       if (!sigs || sigs.length < 1000) break;
       before = sigs.at(-1).signature;
     }
-    // Is it ours? Checked for the newest 100 candidates, 4 at a time.
-    const mine = [], notMine = [], queue = found.slice(0, 100);
+    // Is it ours? Up to 100 answers per sign-in (at most 200 lookups), newest first, 4 at a time.
+    const mine = [], notMine = [], queue = found.slice();
+    let calls = 0;
+    const get = (sig, v) => { calls++; return chainRpc('getTransaction', [sig, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: v }]); };
     await Promise.all(Array.from({ length: 4 }, async () => {
-      for (let x; (x = queue.shift());) {
-        const tx = await chainRpc('getTransaction', [x.signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).catch(() => null);
-        if (!tx) continue; // unknown: try again at the next sign-in
+      for (let x; mine.length + notMine.length < 100 && calls < 200 && (x = queue.shift());) {
+        let tx;
+        try { tx = await get(x.signature, 1); } catch (e) {
+          if (!/version/i.test(e.message)) continue; // timeout, rate limit...: asked again at the next sign-in
+          try { tx = await get(x.signature, 0); } catch (e2) {
+            if (/version/i.test(e2.message)) notMine.push(x); // a version this client never sends: not ours
+            continue;
+          }
+        }
+        if (!tx) continue; // not visible yet: asked again at the next sign-in
         const payer = tx.transaction?.message?.accountKeys?.[0];
         ((payer?.pubkey ?? payer) === wallet ? mine : notMine).push(x);
       }
     }));
-    if (notMine.length) localStorage.setItem(FOREIGN_KEY, JSON.stringify([...foreign, ...notMine.map((x) => x.signature)].slice(-3000)));
+    // Remembered for as long as the scan still reaches them (30 days / 20,000 transactions), never cut by count:
+    // a forgotten fake would take a slot again and could keep an older real claim out of reach.
+    try { localStorage.setItem(FOREIGN_KEY, JSON.stringify([...foreign.filter((sig) => scanned.has(sig)), ...notMine.map((x) => x.signature)])); } catch { /* storage full */ }
     const now = new Set(pendingClaims().map((x) => x.signature)); // may have changed while scanning
     const add = mine.filter((x) => !now.has(x.signature));
     if (add.length) setPendingClaims([...pendingClaims(), ...add]);

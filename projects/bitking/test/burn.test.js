@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems } from '../server/lib.js';
+import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -115,7 +115,17 @@ test('price changes: a claim is judged at the lowest price in effect during the 
   assert.equal(priceAt(brief, 1200, 600), 100, 'a price that started and ended inside the window counts');
   assert.equal(burnPriceAt(item, 2100, true, 600), burnPriceFor({ priceTokens: 250_000 }, true));
   const pouch = { gems: 100, priceTokens: 10_000, previousPrices: [{ priceTokens: 5_000, until: 2000 }] };
-  assert.equal(proratedGems(pouch, 10_000, 2100, [pouch], 600), 200, 'short payments use the same grace');
+  assert.equal(proratedGems(pouch, '10000', 0, 2100, [pouch], 600), 200, 'short payments use the same grace');
+});
+test('gem math is exact integer math (no floating-point shortfall)', () => {
+  assert.equal(ratioGems(String(90_000n * 10n ** 6n), 6, 550, 50_000), 990, '90,000 tokens at the Chest rate (float math gave 989)');
+  assert.equal(ratioGems(String(180_000n * 10n ** 6n), 6, 550, 50_000), 1980);
+  assert.equal(ratioGems('90999999', 6, 550, 50_000), 1, 'rounded down');
+  assert.equal(ratioGems('90000000', 6, 550, 50_000), 0, 'under ~91 tokens: no gem');
+  assert.equal(gemsWithBonus(100, 1 + 0.15 + 0.5), 165, '100 × 1.65 (float math gave 164)');
+  assert.equal(gemsWithBonus(550, 1.4), 770);
+  assert.equal(gemsWithBonus(1200, 1.25), 1500);
+  assert.equal(proratedGems({ gems: 100, priceTokens: 1210 }, '12100000', 6, 0, []), 1, 'raw amounts with decimals');
 });
 test('underburn reports the verified amount (so it can be refunded), but only what the balance really lost', () => {
   assert.deepEqual(checkBurn(synth([burnIx(100_000)], 500_000, 400_000), S), { ok: false, reason: 'underburned', burned: String(100_000n * 10n ** 6n), decimals: 6 });
@@ -146,10 +156,10 @@ test('short payments: lowest rate of the packs on sale then, whatever pack is na
   const pouch = { gems: 100, priceTokens: 10_000 }, vault = { gems: 1200, priceTokens: 100_000 };
   const later = { gems: 20, priceTokens: 2_500, since: 5000 }, gone = { gems: 100, priceTokens: 5_000, retired: 1000 };
   const packs = [pouch, vault, later, gone];
-  assert.equal(proratedGems(vault, 10_000, 2000, packs), 100, 'Pouch rate, not the Vault rate');
-  assert.equal(proratedGems(gone, 10_000, 2000, packs), 100, 'a retired pack pays the lowest rate');
-  assert.equal(proratedGems(vault, 10_000, 6000, packs), 80, 'a pack added later counts only from its start');
+  assert.equal(proratedGems(vault, '10000', 0, 2000, packs), 100, 'Pouch rate, not the Vault rate');
+  assert.equal(proratedGems(gone, '10000', 0, 2000, packs), 100, 'a retired pack pays the lowest rate');
+  assert.equal(proratedGems(vault, '10000', 0, 6000, packs), 80, 'a pack added later counts only from its start');
   const allGone = [{ ...pouch, retired: 1 }, { ...vault, retired: 1 }];
-  assert.equal(proratedGems(allGone[1], 100_000, 2000, allGone), 1000, 'nothing on sale: still the lowest rate');
-  assert.equal(proratedGems(allGone[1], 100_000, 2000, [...allGone, later]), 1000, '...of the packs that had started by then');
+  assert.equal(proratedGems(allGone[1], '100000', 0, 2000, allGone), 1000, 'nothing on sale: still the lowest rate');
+  assert.equal(proratedGems(allGone[1], '100000', 0, 2000, [...allGone, later]), 1000, '...of the packs that had started by then');
 });

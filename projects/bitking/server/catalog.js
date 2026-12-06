@@ -31,7 +31,7 @@ export const BURN_ITEMS = {
 export const CLAIM_WINDOW_SEC = 30 * 24 * 3600;
 // If a burn arrives for a character the wallet already owns (e.g. bought in two tabs at once),
 // the player gets gems instead, at the Chest of Gems rate, so the burned tokens are never wasted.
-export const DUPLICATE_GEMS_PER_TOKEN = 550 / 50_000;
+export const DUPLICATE_RATE = { gems: 550, tokens: 50_000 }; // whole numbers: refunds are computed exactly
 
 // Items bought with gems (server ledger). Exclusive characters are NOT sold for gems.
 export const GEM_ITEMS = {

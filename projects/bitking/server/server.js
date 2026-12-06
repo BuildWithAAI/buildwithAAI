@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, base58Decode, ipKey, onSaleAt, proratedGems, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_RATE, TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -16,6 +16,10 @@ const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
 // RPC the browser uses to build transactions. Never put a keyed/private RPC URL here.
 const CLIENT_RPC = process.env.CLIENT_RPC_URL || 'https://api.mainnet-beta.solana.com';
 const DATA_DIR = process.env.BITKING_DATA_DIR || path.join(ROOT, 'data');
+// The site's public origin (e.g. https://play.example.com). It goes into the sign-in message, so Phantom can warn when
+// another site asks for a BitKing sign-in. Unset (local testing): taken from each request's Host header, which protects nothing.
+const ORIGIN = process.env.BITKING_ORIGIN ? new URL(process.env.BITKING_ORIGIN).origin : '';
+if (process.env.BITKING_ORIGIN && !/^https?:$/.test(new URL(ORIGIN).protocol)) throw new Error('BITKING_ORIGIN must be an http(s) origin');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const BURN_ENABLED = isPubkey(MINT); // exclusive characters (burn) need only the mint
 const TOKEN_ENABLED = BURN_ENABLED && isPubkey(TREASURY); // gem packs (transfer to treasury)
@@ -100,16 +104,17 @@ function sessionWallet(req) {
 // so a rotation only voids nonces older than one fill period.
 let nonceGen = { key: crypto.randomBytes(32), used: new Map() }; // used: nonce -> expiry
 let prevGen = null; // { key, used, until }
-const nonceMac = (key, s) => crypto.createHmac('sha256', key).update(s).digest('base64url');
+const nonceMac = (key, s) => crypto.createHmac('sha256', key).update(s).digest('hex');
 const MAX_USED_NONCES = Number(process.env.BITKING_MAX_USED_NONCES || 500_000); // env: tests only
 function issueNonce(wallet) {
   const issued = Date.now(), rand = crypto.randomBytes(12).toString('hex');
-  return `${issued}.${rand}.${nonceMac(nonceGen.key, `nonce|${wallet}|${issued}|${rand}`)}`;
+  return `${issued}${rand}${nonceMac(nonceGen.key, `nonce|${wallet}|${issued}|${rand}`)}`; // alphanumeric, as SIWS requires
 }
 /** { issued, gen } for a valid, unexpired nonce of this wallet (used or not), else null. */
 function checkNonce(wallet, nonce) {
-  const [issued, rand, tag, extra] = nonce.split('.');
-  if (extra !== undefined || !/^\d{13}$/.test(issued || '') || !/^[0-9a-f]{24}$/.test(rand || '')) return null;
+  const m = /^(\d{13})([0-9a-f]{24})([0-9a-f]{64})$/.exec(nonce);
+  if (!m) return null;
+  const [, issued, rand, tag] = m;
   if (Date.now() - Number(issued) > NONCE_MS || Number(issued) > Date.now() + 60_000) return null;
   const msg = `nonce|${wallet}|${issued}|${rand}`;
   if (prevGen && Date.now() > prevGen.until) prevGen = null;
@@ -282,6 +287,12 @@ async function readJson(req) {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
 const str = (v) => (typeof v === 'string' ? v : '');
+/** Domain and URI for the sign-in message: BITKING_ORIGIN, else (local testing) the request's own Host. */
+function site(req) {
+  if (ORIGIN) return { domain: new URL(ORIGIN).host, uri: ORIGIN };
+  const host = /^[A-Za-z0-9.:[\]-]{1,255}$/.test(req.headers.host || '') ? req.headers.host : 'localhost';
+  return { domain: host, uri: `http://${host}` };
+}
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json' };
 const PUBLIC_DIR = path.join(ROOT, 'public');
 function serveStatic(pathname, res) {
@@ -385,7 +396,7 @@ const routes = {
       // the lowest price of the CHANGE_GRACE_SEC before it, for a burn signed just before a price rise.
       const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w), CHANGE_GRACE_SEC);
       const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
-      const refund = (raw) => Math.floor(rawToWhole(raw || '0', check.decimals) * DUPLICATE_GEMS_PER_TOKEN);
+      const refund = (raw) => ratioGems(raw, check.decimals, DUPLICATE_RATE.gems, DUPLICATE_RATE.tokens);
       // Below the price: refunded as gems, unless it is dust worth less than one gem.
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
@@ -415,7 +426,7 @@ const routes = {
     const wallet = str(body.wallet);
     if (!B58_KEY.test(wallet) || !isPubkey(wallet)) return [400, { error: 'bad_wallet' }];
     const nonce = issueNonce(wallet);
-    return [200, { nonce, message: signInMessage(wallet, nonce, new Date(Number(nonce.split('.')[0])).toISOString()) }];
+    return [200, { nonce, message: signInMessage({ ...site(req), wallet, nonce, issuedAt: new Date(Number(nonce.slice(0, 13))).toISOString() }) }];
   },
 
   'POST /api/login': async (req, body) => {
@@ -424,7 +435,7 @@ const routes = {
     if (!B58_KEY.test(wallet)) return [400, { error: 'bad_wallet' }];
     const n = checkNonce(wallet, nonce);
     if (!n || n.gen.used.has(nonce)) return [400, { error: 'nonce_expired' }];
-    if (!verifyWalletSignature(wallet, signInMessage(wallet, nonce, new Date(n.issued).toISOString()), signature)) return [401, { error: 'bad_signature' }];
+    if (!verifyWalletSignature(wallet, signInMessage({ ...site(req), wallet, nonce, issuedAt: new Date(n.issued).toISOString() }), signature)) return [401, { error: 'bad_signature' }];
     useNonce(nonce, n);
     return [200, { token: issueSession(wallet), profile: await profileFor(wallet) }];
   },
@@ -456,10 +467,10 @@ const routes = {
         // and never below what the paying account held just before it.
         const before = Math.max(prof.balance + rawToWhole(check.paid, check.decimals), rawToWhole(check.preBalance, check.decimals));
         const mult = gemMultiplier(tierFor(before), prof.early);
-        return credit({ credited: Math.floor(item.gems * mult) });
+        return credit({ credited: gemsWithBonus(item.gems, mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
-      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime, Object.values(TOKEN_ITEMS), CHANGE_GRACE_SEC) : 0;
+      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, check.paid, check.decimals, tx.blockTime, Object.values(TOKEN_ITEMS), CHANGE_GRACE_SEC) : 0;
       if (gems < 1) return [402, { error: check.ok ? 'not_on_sale' : check.reason }];
       return credit(check.ok ? { credited: gems, notOnSale: true } : { credited: gems, underpaid: true, price });
     });
@@ -498,11 +509,22 @@ const routes = {
   },
 
   // Gold earned in battle is moved into the client's local wallet; server gold is withdrawn here.
-  'POST /api/withdraw-gold': async (req) => {
+  // Moves the server gold (from gem purchases) into the device save. `id` (chosen by the client, reused until it has
+  // applied the reply) makes it safe to repeat: a pull whose reply was lost returns the same gold again.
+  'POST /api/withdraw-gold': async (req, body) => {
     const { w, err } = authed(req); if (err) return err;
+    const id = /^[0-9a-f]{32}$/.test(str(body.id)) ? body.id : '';
+    const prof = await profileFor(w); // before the debit: nothing to wait for between it and the reply
+    const done = id && peekPlayer(w).pulls?.find((x) => x.id === id);
+    if (done) return [200, { gold: done.gold, profile: prof }];
     const gold = peekPlayer(w).gold;
-    if (gold > 0) { player(w).gold = 0; save(); } // no write (and no new row) when there is nothing to move
-    return [200, { gold, profile: await profileFor(w) }];
+    if (gold > 0) { // no write (and no new row) when there is nothing to move
+      const p = player(w);
+      p.gold = 0;
+      if (id) p.pulls = [{ id, gold }, ...(p.pulls || [])].slice(0, 10);
+      save();
+    }
+    return [200, { gold, profile: { ...prof, gold: 0 } }];
   },
 };
 
@@ -528,5 +550,6 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, HOST, () => {
   if (TRUST_PROXY && !/^(127\.|::1$|localhost$)/.test(HOST || '')) console.warn('TRUST_PROXY is set: make sure only your proxy can reach this port (HOST=127.0.0.1 or a firewall), or X-Forwarded-For can be forged.');
+  if (!ORIGIN) console.warn('BITKING_ORIGIN is not set: set it to the site\'s public origin (e.g. https://play.example.com) so wallets can flag look-alike sites asking for a BitKing sign-in.');
   console.log(`BitKing on http://localhost:${PORT}  burn store: ${BURN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT)'}  gem packs: ${TOKEN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT and BITKING_TREASURY)'}`);
 });

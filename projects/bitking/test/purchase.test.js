@@ -64,7 +64,7 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   gameProc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')).href, 'server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', BITKING_ORIGIN: 'https://play.bitking.test', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -177,6 +177,27 @@ test('the tier bonus counts all the wallet\'s token accounts as they were before
     const read = rpcCalls.slice(from).find((c) => c.method === 'getTokenAccountsByOwner');
     assert.equal(read?.params[2].minContextSlot, 777, 'the balance is read from RPC state that already includes the payment');
   } finally { liveBalance = 6_000_000; }
+});
+
+test('sign-in message names BITKING_ORIGIN, whatever Host the request carries', async () => {
+  const { message } = await new Promise((resolve, reject) => { // node:http, because fetch() cannot set Host
+    const req = http.request(base + '/api/nonce', { method: 'POST', headers: { 'content-type': 'application/json', host: 'evil.example', 'x-forwarded-for': '198.51.100.60' } }, (res) => {
+      let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve(JSON.parse(b)));
+    });
+    req.on('error', reject); req.end(JSON.stringify({ wallet: WALLET }));
+  });
+  assert.ok(message.startsWith('play.bitking.test wants you to sign in with your Solana account:\n') && message.includes('\nURI: https://play.bitking.test\n'), message);
+});
+
+test('gold withdrawal can be repeated safely: a pull whose reply was lost returns the same gold again', async () => {
+  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200); // 1000 gold on the server
+  const id = 'ab'.repeat(16);
+  const first = await api('POST', '/api/withdraw-gold', { id }, { token });
+  assert.deepEqual([first.status, first.body.gold, first.body.profile.gold], [200, 1000, 0]);
+  const again = await api('POST', '/api/withdraw-gold', { id }, { token }); // the client never saw the first reply
+  assert.equal(again.body.gold, 1000, 'same pull id: the same gold, so it is not lost');
+  assert.equal((await api('POST', '/api/withdraw-gold', { id: 'cd'.repeat(16) }, { token })).body.gold, 0, 'a new pull: nothing left');
+  assert.equal((await api('POST', '/api/withdraw-gold', {}, { token })).body.gold, 0);
 });
 
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {

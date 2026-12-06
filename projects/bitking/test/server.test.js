@@ -59,6 +59,7 @@ const TXS = {
   [fakeSig('retiredBefore')]: aged(2),
   [fakeSig('grace')]: burnTx(250_000),
   [fakeSig('rise')]: burnTx(250_000),
+  [fakeSig('ninety')]: burnTx(90_000),
 };
 let supplyDelay = 0, supplyNull = false;
 let lateVisible = false;
@@ -296,8 +297,21 @@ test('a forged tag with a non-ASCII character is refused (401/400), not a server
   assert.equal((await api('GET', '/api/profile', null, `${w}.${exp}.${tag}`)).status, 401);
   assert.equal((await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig(1) }, `${w}.${exp}.${tag}`)).status, 401);
   const { nonce } = (await api('POST', '/api/nonce', { wallet: WALLET })).body;
-  const [issued, rand] = nonce.split('.');
-  assert.equal((await api('POST', '/api/login', { wallet: WALLET, nonce: `${issued}.${rand}.${tag}`, signature: 'x' })).status, 400);
+  assert.equal((await api('POST', '/api/login', { wallet: WALLET, nonce: nonce.slice(0, 37) + 'é' + 'a'.repeat(63), signature: 'x' })).status, 400);
+});
+
+test('sign-in message: Sign In With Solana format naming the site (without BITKING_ORIGIN: the request host), alphanumeric nonce', async () => {
+  const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET })).body;
+  assert.match(nonce, /^\d{13}[0-9a-f]{88}$/);
+  const lines = message.split('\n');
+  assert.deepEqual(lines.slice(0, 2), [`127.0.0.1:${port} wants you to sign in with your Solana account:`, WALLET]);
+  assert.ok(lines.includes(`URI: http://127.0.0.1:${port}`) && lines.includes('Version: 1') && lines.includes(`Nonce: ${nonce}`) && lines.some((l) => /^Issued At: \d{4}-\d\d-\d\dT/.test(l)), message);
+  assert.equal((await login(ME)).status, 200);
+});
+
+test('burn refunds are exact: 90,000 tokens below the price pay 990 gems at the Chest rate', async () => {
+  const r = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('ninety') }, token);
+  assert.deepEqual([r.status, r.body.underburned, r.body.credited], [200, true, 990]);
 });
 
 test('the public burn tracker survives a malformed supply answer and shares one lookup between concurrent requests', async () => {

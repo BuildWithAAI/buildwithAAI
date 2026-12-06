@@ -46,14 +46,20 @@ const rpc = http.createServer(async (req, res) => {
   const one = ({ id, method, params }) => {
     rpcLog.push(method);
     const ctx = { context: { slot: 100 } };
-    let result = null;
+    let result = null, error = null;
     switch (method) {
       case 'getAccountInfo': result = { ...ctx, value: { data: { parsed: { info: { decimals: DECIMALS, freezeAuthority: null, isInitialized: true, mintAuthority: null, supply: '999000000000000' }, type: 'mint' }, program: 'spl-token', space: 82 }, executable: false, lamports: 1461600, owner: spl.TOKEN_PROGRAM_ID.toBase58(), rentEpoch: 0, space: 82 } }; break;
       case 'getTokenAccountBalance': result = { ...ctx, value: { amount: BALANCE.toString(), decimals: DECIMALS, uiAmount: 1e6, uiAmountString: '1000000' } }; break;
       case 'getLatestBlockhash': result = { ...ctx, value: { blockhash: BLOCKHASH, lastValidBlockHeight: 1000 } }; break;
       case 'getBlockHeight': result = blockHeight; break;
       case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (seen(s) ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
-      case 'getTransaction': result = seen(params[0]) ? txs[params[0]] : null; break;
+      case 'getTransaction': { // like a node without v1 support; encoding 'json' gives accountKeys as plain strings
+        const t = seen(params[0]) ? txs[params[0]] : null, max = params[1]?.maxSupportedTransactionVersion;
+        if (max === 1) { error = { code: -32602, message: 'Invalid params: unsupported maxSupportedTransactionVersion 1' }; break; }
+        if (t?.version === 1) { error = { code: -32015, message: 'Transaction version (1) is not supported by the requesting client' }; break; }
+        result = t && params[1]?.encoding === 'json' ? { ...t, transaction: { ...t.transaction, message: { ...t.transaction.message, accountKeys: t.transaction.message.accountKeys.map((k) => k.pubkey ?? k) } } } : t;
+        break;
+      }
       case 'getSignaturesForAddress': result = Object.keys(txs).filter(seen).reverse().map((signature) => { // newest first, memo as the RPC formats it
         const t = txs[signature], m = t.transaction.message.instructions.find((i) => i.program === 'spl-memo')?.parsed;
         return { signature, slot: 100, err: null, memo: m ? `[${m.length}] ${m}` : null, blockTime: t.blockTime, confirmationStatus: 'confirmed' };
@@ -64,7 +70,7 @@ const rpc = http.createServer(async (req, res) => {
           tokenAmount: { amount: (BALANCE - burnedRaw).toString(), decimals: DECIMALS, uiAmount: Number((BALANCE - burnedRaw) / 10n ** 6n), uiAmountString: String((BALANCE - burnedRaw) / 10n ** 6n) } } } } } }] }; break;
       default: log('unhandled rpc', method);
     }
-    return { jsonrpc: '2.0', id, result };
+    return error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result };
   };
   res.setHeader('content-type', 'application/json');
   res.end(JSON.stringify(Array.isArray(reqs) ? reqs.map(one) : one(reqs)));
@@ -438,6 +444,12 @@ try {
     txs[fakeSig] = structuredClone(txs[lostSig]);
     txs[fakeSig].transaction.message.accountKeys[0] = { pubkey: web3.Keypair.generate().publicKey.toBase58(), signer: true, writable: true, source: 'transaction' };
     txs[fakeSig].transaction.message.instructions.find((i) => i.program === 'spl-memo').parsed = 'BitKing burn: excl_champion';
+    const v1Sigs = Array.from({ length: 60 }, () => { // spam in a transaction version this client never sends (the RPC cannot return it)
+      const sig = encodeB58(crypto.randomBytes(64));
+      txs[sig] = { ...structuredClone(txs[fakeSig]), version: 1 };
+      return sig;
+    });
+    const staleForeign = encodeB58(crypto.randomBytes(64)); // remembered from before, no longer in the scan
     const packSig = encodeB58(crypto.randomBytes(64));
     txs[packSig] = structuredClone(txs[lostSig]);
     txs[packSig].transaction.message.instructions.find((i) => i.program === 'spl-memo').parsed = 'BitKing pack: gems_small';
@@ -445,7 +457,7 @@ try {
     page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/(burn|purchase)$/.test(r.url())) claimPosts.push(JSON.parse(r.postData()).signature); });
     await page.route('**/api/withdraw-gold', (r) => r.abort(), { times: 1 }); // the gold pull at sign-in fails once
     await page.click('#store .back');
-    await page.evaluate(() => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); });
+    await page.evaluate((stale) => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); localStorage.setItem('bitking.foreignClaims.v1', JSON.stringify([stale])); }, staleForeign);
     await page.reload(); await page.waitForTimeout(400);
     const gemsBefore = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gems;
     const toasts = [];
@@ -458,20 +470,23 @@ try {
     check('lost claim from another device: recovered on sign-in and credited', dbNow.usedSignatures[lostSig] === WALLET && dbNow.players[WALLET].gems === gemsBefore + 55 && (await pending()).length === 0, `gems ${gemsBefore} -> ${dbNow.players[WALLET].gems}`);
     check('recovery: already-credited burns claimed again silently', !toasts.some((t) => /Already credited/.test(t)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.settledClaims.v1') || '[]').length)) === 4, JSON.stringify(toasts));
     check('recovery ignores a memo transaction the wallet did not pay for (remembered, never claimed)', !claimPosts.includes(fakeSig) && (await page.evaluate((s) => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1') || '[]').includes(s), fakeSig)), JSON.stringify(claimPosts.length));
+    const foreignNow = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1') || '[]'));
+    check('recovery files transactions of a version it cannot read as not ours (they cannot block real claims)', v1Sigs.every((x) => foreignNow.includes(x)) && v1Sigs.every((x) => !claimPosts.includes(x)), `${v1Sigs.filter((x) => foreignNow.includes(x)).length}/60`);
+    check('recovery forgets fakes only once the scan no longer reaches them', !foreignNow.includes(staleForeign) && foreignNow.includes(fakeSig));
     check('recovery skips gem-pack memos on a burn-only server', !claimPosts.includes(packSig) && !(await pending()).some((x) => x.signature === packSig));
     check('a failed gold pull at sign-in does not undo the sign-in or skip recovery', !(await page.textContent('#walletBtn')).includes('Connect'));
   }
 
   // claims saved on this device are retried right after sign-in, even while the chain scan is slow
   {
-    const sig = landBurn(1_000n, 'BitKing burn: excl_shogun');
+    const sig = landBurn(10_000n, 'BitKing burn: excl_shogun');
     await page.evaluate(() => sessionStorage.clear());
     await page.reload(); await page.waitForTimeout(400);
     await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_shogun', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
     sigsDelay = 12_000;
     await signIn();
     const t0 = Date.now();
-    await waitToast(/below the Swamp Shogun price: \+11 gems instead/, 8_000).catch(() => {});
+    await waitToast(/below the Swamp Shogun price: \+110 gems instead/, 8_000).catch(() => {});
     check('slow chain scan: the saved claim settles right after sign-in', /Swamp Shogun/.test(await toastText()) && Date.now() - t0 < 8_000, await toastText());
     sigsDelay = 0;
   }
@@ -490,8 +505,33 @@ try {
     const cost = Number((await up.textContent()).replace(/\D/g, ''));
     await up.click(); await tab2.waitForTimeout(200);
     check('two tabs: gold bought in one tab survives an upgrade in the other', await gold() === goldBefore + 1000 - cost, `${goldBefore} + 1000 - ${cost} -> ${await gold()}`);
+
+    // the other tab runs a newer version of the game and saves a deck with a card this tab does not know
+    await page.click('#store .back'); await page.click('#deckBtn'); await page.waitForTimeout(200);
+    const errorsBefore = errors.length;
+    const deckBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).deck);
+    await tab2.evaluate(() => { const v = JSON.parse(localStorage.getItem('bitking.save.v1')); v.deck = [...v.deck.slice(0, 7), 'future_hero']; localStorage.setItem('bitking.save.v1', JSON.stringify(v)); });
+    await page.waitForTimeout(300);
+    await page.click('#deck .back'); await page.click('#battleBtn'); await page.waitForTimeout(200);
+    check('a deck saved by a newer version in another tab: no crash, Battle says to reload', errors.length === errorsBefore && /newer version/.test(await toastText()) && await page.locator('#battle.active').count() === 0, `${JSON.stringify(errors.slice(errorsBefore))} ${await toastText()}`);
+    await tab2.evaluate((d) => { const v = JSON.parse(localStorage.getItem('bitking.save.v1')); v.deck = d; localStorage.setItem('bitking.save.v1', JSON.stringify(v)); }, deckBefore);
     await tab2.close();
-    await page.click('#store .back');
+    await page.waitForTimeout(200);
+  }
+
+  // the reply to a gold pull is lost (reload, dropped connection): the server already moved the gold, so the next pull
+  // (same pull id) must return it again
+  {
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    const before = await gold();
+    await page.route('**/api/withdraw-gold', async (r) => { await r.fetch(); r.abort(); }, { times: 1 }); // reaches the server, reply lost
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await page.waitForTimeout(800);
+    const afterLoss = await gold();
+    await page.click('#signOutBtn'); await page.click('#store .back');
+    await signIn(); await page.waitForTimeout(500); // sign-in pulls gold
+    check('a lost gold-pull reply: the gold arrives with the next pull', afterLoss === before && await gold() === before + 1000, `${before} -> ${afterLoss} -> ${await gold()}`);
   }
 
   // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told

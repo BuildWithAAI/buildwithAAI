@@ -41,9 +41,15 @@ export function verifyWalletSignature(wallet, message, signatureB64) {
   } catch { return false; }
 }
 
-export function signInMessage(wallet, nonce, issuedAt) {
-  return `BitKing sign-in\nWallet: ${wallet}\nNonce: ${nonce}\nIssued: ${issuedAt}\nThis signature does not move funds.`;
+/**
+ * Sign-in text in the Sign In With Solana format (like EIP-4361). It names the site, so a wallet can warn when a
+ * different site asks for it (a look-alike site relaying a real BitKing sign-in).
+ */
+export function signInMessage({ domain, uri, wallet, nonce, issuedAt }) {
+  return `${domain} wants you to sign in with your Solana account:\n${wallet}\n\nSign in to BitKing. This signature does not move funds.\n\nURI: ${uri}\nVersion: 1\nNonce: ${nonce}\nIssued At: ${issuedAt}`;
 }
+/** `gems` with a bonus multiplier (e.g. 1.65), rounded down exactly (no floating-point shortfall). */
+export const gemsWithBonus = (gems, mult) => Math.floor((gems * Math.round(mult * 100)) / 100);
 
 export function tierFor(balanceWhole) {
   let t = TIERS[0];
@@ -129,11 +135,15 @@ export const onSaleAt = (item, atSec, grace = 0) => !(Number.isFinite(item.since
  * so it is credited at the LOWEST gems-per-token rate of the packs on sale at `atSec` (and never above the named pack's
  * own rate): naming another pack can never pay better than buying the cheapest one.
  */
-export function proratedGems(item, paidWhole, atSec, packs, grace = 0) {
+export function proratedGems(item, paidRaw, decimals, atSec, packs, grace = 0) {
   const onSale = packs.filter((it) => onSaleAt(it, atSec, grace));
   const started = packs.filter((it) => !(Number.isFinite(it.since) && atSec < it.since));
   const candidates = [item, ...(onSale.length ? onSale : started)]; // nothing on sale: still never better than the lowest rate
-  return Math.min(...candidates.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec, grace))));
+  return Math.min(...candidates.map((it) => ratioGems(paidRaw, decimals, it.gems, priceAt(it, atSec, grace))));
+}
+/** floor(raw tokens × gems / wholeTokens), in exact integer math (`raw` has `decimals` decimals). */
+export function ratioGems(raw, decimals, gems, wholeTokens) {
+  return Number((BigInt(raw || '0') * BigInt(gems)) / (BigInt(wholeTokens) * 10n ** BigInt(decimals || 0)));
 }
 /** Burn price in effect at `atSec` (lowest during the `grace` seconds before it), after the early-buyer discount. */
 export function burnPriceAt(item, atSec, isEarly, grace = 0) {
