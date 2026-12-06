@@ -863,7 +863,7 @@ try {
     const before2 = await gold();
     let first = null, firstDone; const firstReached = new Promise((x) => { firstDone = x; });
     const pullRoute = (tab) => async (r) => {
-      const id = JSON.parse(r.postData()).id;
+      const id = JSON.parse(r.request().postData()).id;
       if (first === null) { first = id; await r.fetch(); firstDone(); return r.abort(); } // reached the server, reply lost
       await firstReached;
       await tab.evaluate(({ w, id }) => localStorage.setItem(`bitking.goldPull.v1.${w}`, id), { w: WALLET, id }); // the id the device keeps
