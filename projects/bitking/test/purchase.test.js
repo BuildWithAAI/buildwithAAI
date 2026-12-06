@@ -1,0 +1,104 @@
+// Gem packs (transfer to treasury) end to end: real server, mock RPC, real wallet signature, TRUST_PROXY=1.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58(buf) {
+  let n = BigInt('0x' + (buf.toString('hex') || '0')), s = '';
+  while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; }
+  for (const b of buf) { if (b === 0) s = '1' + s; else break; }
+  return s;
+}
+const fakeSig = (i) => b58(crypto.createHash('sha512').update('pay' + i).digest());
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+const WALLET = b58(publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
+const MINT = 'Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6';
+const TREASURY = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e';
+const raw = (whole) => String(BigInt(whole) * 10n ** 6n);
+function payTx(whole) {
+  const bal = (idx, owner, w) => ({ accountIndex: idx, mint: MINT, owner, uiTokenAmount: { amount: raw(w), decimals: 6 } });
+  return {
+    blockTime: Math.floor(Date.now() / 1000) - 5, version: 'legacy',
+    transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: 'Vote111111111111111111111111111111111111111', signer: false }, { pubkey: 'Stake11111111111111111111111111111111111111', signer: false }], instructions: [] } },
+    meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, 2_000_000), bal(2, TREASURY, 0)], postTokenBalances: [bal(1, WALLET, 2_000_000 - whole), bal(2, TREASURY, whole)] },
+  };
+}
+const TXS = { [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000) };
+let balanceDown = false, slowTx = false;
+const rpcCalls = [];
+let rpcServer, gameProc, base, dataDir;
+test.before(async () => {
+  rpcServer = http.createServer(async (req, res) => {
+    let body = ''; for await (const c of req) body += c;
+    const { method, params } = JSON.parse(body);
+    rpcCalls.push({ method, params });
+    if (method === 'getTokenAccountsByOwner' && balanceDown) { res.statusCode = 429; return res.end('{}'); }
+    if (method === 'getTransaction' && slowTx) await new Promise((r) => setTimeout(r, 300));
+    const result = method === 'getTransaction' ? TXS[params[0]] ?? null
+      : method === 'getSignatureStatuses' ? { context: { slot: 1 }, value: params[0].map((s) => (TXS[s] ? { slot: 1, err: null, confirmationStatus: 'confirmed' } : null)) }
+      : method === 'getTokenAccountsByOwner' ? { value: [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 6_000_000 } } } } } }] } : null; // Lord tier
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+  }).listen(0);
+  await new Promise((r) => rpcServer.once('listening', r));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-pay-'));
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  base = `http://127.0.0.1:${port}`;
+  gameProc = spawn(process.execPath, ['server/server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise((resolve, reject) => {
+    gameProc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(); });
+    gameProc.once('exit', (c) => reject(new Error('server exited ' + c)));
+  });
+});
+test.after(() => { gameProc?.kill(); rpcServer?.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+async function api(method, p, body, { token, xff = '198.51.100.7' } = {}) {
+  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-forwarded-for': xff, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json() };
+}
+
+let token;
+test('TRUST_PROXY: the rate limit uses the proxy-appended (rightmost) address, not what the client sent', async () => {
+  const codes = [];
+  for (let i = 0; i < 32; i++) codes.push((await api('POST', '/api/nonce', { wallet: WALLET }, { xff: `10.0.${i}.1, 203.0.113.9` })).status);
+  assert.deepEqual([codes.filter((c) => c === 200).length, codes.filter((c) => c === 429).length], [30, 2]);
+  const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET })).body; // another client address
+  const signature = crypto.sign(null, Buffer.from(message), privateKey).toString('base64');
+  const login = await api('POST', '/api/login', { wallet: WALLET, nonce, signature });
+  assert.equal(login.status, 200);
+  token = login.body.token;
+  assert.equal(login.body.profile.tier, 'Lord');
+});
+
+test('a balance outage does not credit a gem pack at the wrong (no-bonus) rate: retryable, then full bonus', async () => {
+  balanceDown = true;
+  const r1 = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig(1) }, { token });
+  assert.deepEqual([r1.status, r1.body.retry], [503, true]);
+  balanceDown = false;
+  const r2 = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig(1) }, { token });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.credited, Math.floor(550 * 1.4)); // Lord +40%
+});
+
+test('two overlapping claims of my own gem-pack signature: both succeed, gems credited once', async () => {
+  slowTx = true;
+  const [a, b] = await Promise.all([
+    api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig(2) }, { token }),
+    api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig(2) }, { token }),
+  ]);
+  slowTx = false;
+  assert.deepEqual([a.status, b.status], [200, 200], JSON.stringify([a.body.error, b.body.error]));
+  assert.equal([a, b].filter((x) => x.body.alreadyClaimed).length, 1);
+  assert.equal(b.body.profile.gems, 2 * Math.floor(550 * 1.4));
+});

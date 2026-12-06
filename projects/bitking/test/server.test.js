@@ -48,6 +48,7 @@ const TXS = {
   [fakeSig(3)]: burnTx(100_000),
   [fakeSig(4)]: burnTx(250_000, { authority: OTHER, signer: OTHER }),
   [fakeSig(5)]: burnTx(250_000),
+  [fakeSig('dust')]: (() => { const t = burnTx(1); t.transaction.message.instructions[0].parsed.info.tokenAmount.amount = '1'; t.meta.postTokenBalances[0].uiTokenAmount.amount = String(BigInt(raw(1_000_000)) - 1n); return t; })(),
   [SLOW]: burnTx(250_000),
   [LATE]: burnTx(250_000),
 };
@@ -72,6 +73,9 @@ test.before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-test-'));
   port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
+  await startGame();
+});
+async function startGame() {
   gameProc = spawn(process.execPath, ['server/server.js'], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
@@ -81,10 +85,10 @@ test.before(async () => {
     gameProc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(); });
     gameProc.once('exit', (c) => reject(new Error('server exited ' + c)));
   });
-});
+}
 test.after(() => { gameProc?.kill(); rpcServer?.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
-async function api(method, p, body, token) {
+async function api(method, p, body, token) { // eslint-disable-line no-shadow
   const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() };
 }
@@ -113,6 +117,28 @@ test('sign-in: per-request nonces, so nobody can overwrite another wallet\'s pen
   // logins and profile reads do not create database rows
   await api('POST', '/api/withdraw-gold', null, griefToken);
   assert.ok(!fs.existsSync(path.join(dataDir, 'db.json')) || !readDb().players[GRIEFER.wallet]);
+});
+
+test('sign-in input hardening: type confusion, replay, tampered tokens, huge wallet strings', async () => {
+  // a nonce sent as an array must not slip past single use
+  const { nonce, message } = (await api('POST', '/api/nonce', { wallet: GRIEFER.wallet })).body;
+  const signature = crypto.sign(null, Buffer.from(message), GRIEFER.privateKey).toString('base64');
+  assert.equal((await api('POST', '/api/login', { wallet: GRIEFER.wallet, nonce: [nonce], signature })).status, 400);
+  assert.equal((await api('POST', '/api/login', { wallet: GRIEFER.wallet, nonce, signature })).status, 200);
+  assert.equal((await api('POST', '/api/login', { wallet: GRIEFER.wallet, nonce, signature })).status, 400, 'replay refused');
+  // a nonce issued for one wallet cannot sign in another
+  const other = (await api('POST', '/api/nonce', { wallet: GRIEFER.wallet })).body;
+  const sigMe = crypto.sign(null, Buffer.from(other.message.replace(GRIEFER.wallet, WALLET)), ME.privateKey).toString('base64');
+  assert.equal((await api('POST', '/api/login', { wallet: WALLET, nonce: other.nonce, signature: sigMe })).status, 400);
+  // forged / tampered session tokens
+  const [w, exp, tag] = token.split('.');
+  assert.equal((await api('GET', '/api/profile', null, `${GRIEFER.wallet}.${exp}.${tag}`)).status, 401);
+  assert.equal((await api('GET', '/api/profile', null, `${w}.${Number(exp) + 1}.${tag}`)).status, 401);
+  assert.equal((await api('GET', '/api/profile', null, token)).status, 200);
+  // a 10 KB "wallet" is rejected cheaply (no quadratic base58 decode)
+  const t0 = performance.now();
+  for (let i = 0; i < 20; i++) assert.equal((await api('POST', '/api/nonce', { wallet: '2'.repeat(9_970) })).status, i < 26 ? 400 : 429);
+  assert.ok(performance.now() - t0 < 500, `20 huge wallets took ${Math.round(performance.now() - t0)} ms`);
 });
 
 test('burn store end to end', async () => {
@@ -164,8 +190,13 @@ test('burn store end to end', async () => {
 
   assert.equal((await api('POST', '/api/spend', { itemId: 'champion_card' }, token)).body.error, 'unknown_item');
 
+  // a dust burn (worth less than 1 gem) is a final rejection, not a stored "purchase"
+  const dust = await api('POST', '/api/burn', { itemId: 'excl_shogun', signature: fakeSig('dust') }, token);
+  assert.deepEqual([dust.status, dust.body.error], [402, 'underburned']);
+
   const burns = (await api('GET', '/api/burns')).body;
   assert.equal(burns.count, 4);
+  assert.equal(burns.unlocks, 2, 'duplicates and underburns are burns, not unlocks');
   assert.equal(burns.totalBurned, 850_000);
   assert.equal(burns.supply.tokens, 999_500_000);
   assert.equal(burns.recent[0].item, 'Astro Alpha');
@@ -199,6 +230,14 @@ test('a griefer posting my signature first cannot make my claim fail', async () 
   assert.equal(m.status, 200, JSON.stringify(m.body));
   assert.equal(m.body.duplicate, true); // champion already owned -> gems
   assert.equal(rpcCalls.filter((c) => c.method === 'getSignatureStatuses' && c.params[0][0] === SLOW).length, 1, 'one shared lookup');
+});
+
+test('session tokens survive a server restart (stateless, signed with the data-folder secret)', async () => {
+  gameProc.kill(); await new Promise((r) => gameProc.once('exit', r));
+  await startGame();
+  const prof = await api('GET', '/api/profile', null, token);
+  assert.equal(prof.status, 200);
+  assert.ok(prof.body.entitlements.includes('card_shogun'));
 });
 
 test('malformed request URLs do not crash the server', async () => {

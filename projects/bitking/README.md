@@ -50,7 +50,7 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s. Hits air. |
 | Bull Champion 🔥 | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
-| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 120 area damage and a 0.6s stun. 14s cooldown. Flying. |
+| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun. 14s cooldown. Flying. |
 | Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
 | Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
@@ -68,26 +68,31 @@ Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](
 | Server RPC (can be a private/keyed URL) | `SOLANA_RPC_URL` |
 | Browser RPC (public only, never keyed) | `CLIENT_RPC_URL` |
 | Data folder | `BITKING_DATA_DIR` (default `data/`) |
-| Behind a reverse proxy: rate-limit by `X-Forwarded-For` | `TRUST_PROXY=1` |
+| Behind reverse proxies: how many append to `X-Forwarded-For` (usually 1). The client IP is read that many entries from the right, so it cannot be spoofed | `TRUST_PROXY=1` |
+| Session signing key (optional; default: random key saved in `data/secret`) | `BITKING_SECRET` |
 
-Sign-in: Phantom message signature (moves no funds). Each sign-in gets its own single-use nonce, so nobody can block another wallet's sign-in.
+Sign-in: Phantom message signature (moves no funds). Each sign-in gets its own signed, single-use nonce (5 min), so nobody can block another wallet's sign-in. Sessions are signed tokens (24 h, kept per browser tab): they survive server restarts; deleting `data/secret` or changing `BITKING_SECRET` signs everyone out.
+
+Use a private/keyed `SOLANA_RPC_URL` in production: public RPCs rate-limit, and claims then wait (pending) until the RPC answers.
+
+**Back up `data/` (`db.json` and `secret`).** `db.json` holds every entitlement and every claimed signature; if it is lost, transactions from the last 30 days could be claimed again.
 
 ### 🔥 Exclusive characters: burn to unlock
 Bull Champion, Astro Alpha and Swamp Shogun can **only** be unlocked by burning the token. Nobody receives burned tokens, not even the treasury: the wallet sends an SPL `BurnChecked`, which destroys the tokens and lowers the mint's total supply on-chain (unlike sending to a "dead" address). Every unlock makes the supply smaller.
 
 1. Player taps **Burn** → confirms a warning that the burn is permanent.
 2. Phantom signs one transaction: `BurnChecked` (from the player's own token account, exact price) + a memo `BitKing burn: <item>`.
-3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ the price in effect **when the burn landed**; the wallet's balance really dropped; it is < 24 h old; the signature was never used by another wallet. Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
+3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ the price in effect **when the burn landed**; the wallet's balance really dropped; it landed < 30 days ago; the signature was never used by another wallet. Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
 4. The signature is saved on the device before anything else. If the chain or the server is slow, the claim stays pending (button shows ⏳) and retries by itself; it is never reported as failed. It is dropped only when the server finally rejects it, or when the chain proves the transaction never landed (unknown signature and expired blockhash: no tokens spent).
 5. Burns are never wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate.
 6. Repeating a claim is safe (the same wallet gets the stored result again). Someone else posting your signature cannot block or steal it.
 
-Public burn tracker in the Store (`GET /api/burns`): total burned through the game, unlock count, live on-chain supply.
+Public burn tracker in the Store (`GET /api/burns`): total burned through the game, number of burns (`count`), characters unlocked (`unlocks`; a duplicate or underpriced burn is refunded as gems, so it counts as a burn but not an unlock), live on-chain supply.
 
 Prices (whole tokens, **placeholders**): `BURN_ITEMS` in `server/catalog.js`. When you change a price, keep the old one in `previousPrices` (see the comment there) so burns already sent are judged at their price.
 
 ### Gem packs (transfer)
-Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ price, the player's balance dropped by ≥ price, it is < 24 hours old, and the signature was never used by another wallet. It uses the same pending/retry flow as burns (24 h claim window). Tokens with a transfer fee would fail the "treasury received ≥ price" check. To make gem packs burn too, they would need the same burn flow (ask).
+Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ price, the player's balance dropped by ≥ price, it landed < 30 days ago, and the signature was never used by another wallet. It uses the same pending/retry flow as burns (30-day claim window). Tokens with a transfer fee would fail the "treasury received ≥ price" check. To make gem packs burn too, they would need the same burn flow (ask).
 
 ### Early-buyer & holder perks
 - **Early buyers**: put their wallet addresses in `server/early-buyers.json` (a snapshot you take from your token's holder/trade history). They get **25% off every exclusive burn**, +50% gems on every gem pack, 500 welcome gems and the Genesis tower aura.
@@ -95,8 +100,8 @@ Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold
 - All prices, thresholds and bonuses: `server/catalog.js`. **Current token prices are placeholders**: set them from your token's real price.
 
 ### Tests
-- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and server end-to-end tests (real wallet signatures, mock RPC): unlock, safe repeat, duplicate and underburn refunds, someone else's burn, a burn the RPC sees late, a griefer racing your claim, nonce spam, malformed URLs.
-- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds, a dropped connection, a burn the RPC sees late, a transaction that never lands, the deck after a reload, and an expired session. `cd tools/e2e-burn && npm i && npm test`.
+- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and server end-to-end tests (real wallet signatures, mock RPC): unlock, safe repeat, duplicate and underburn refunds, someone else's burn, a burn the RPC sees late, a burn older than the claim window, a griefer racing your claim, overlapping claims from two tabs, nonce spam and forged sign-ins, spoofed `X-Forwarded-For`, a holder-balance outage, sessions surviving a restart, malformed URLs.
+- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds, a dropped connection, a burn the RPC sees late, a transaction that never lands, the config failing to load, the deck and session after a reload, a server restart, an expired session, and the session expiring while the wallet popup is open (the burn stays pending and finishes after signing in again). `cd tools/e2e-burn && npm i && npm test`.
 
 ## Before launch (not done yet)
 1. Set the mint, treasury and real prices (gem packs and burn prices).

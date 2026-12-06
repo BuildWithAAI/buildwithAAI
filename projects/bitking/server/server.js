@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, BURN_CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, burnPriceFor, burnPriceAt, rawToWhole } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -17,10 +17,14 @@ const DATA_DIR = process.env.BITKING_DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const BURN_ENABLED = isPubkey(MINT); // exclusive characters (burn) need only the mint
 const TOKEN_ENABLED = BURN_ENABLED && isPubkey(TREASURY); // gem packs (transfer to treasury)
-// Behind a reverse proxy (nginx, Cloudflare...) set TRUST_PROXY=1 so rate limits use the client IP from X-Forwarded-For.
-const TRUST_PROXY = process.env.TRUST_PROXY === '1';
-const MAX_CLAIMS_IN_FLIGHT = 64; // distinct signatures being verified at once (protects the RPC quota)
+// Behind reverse proxies set TRUST_PROXY to the number of proxies that append to X-Forwarded-For (usually 1).
+// The client IP is then read that many entries from the RIGHT (the left part is whatever the client sent).
+const TRUST_PROXY = Math.max(0, Math.floor(Number(process.env.TRUST_PROXY) || 0));
+const SESSION_MS = 24 * 3600_000, NONCE_MS = 5 * 60_000;
+const MAX_CLAIMS_IN_FLIGHT = 128; // distinct signatures being verified at once
 const MAX_CLAIMS_PER_WALLET = 2;
+const STATUS_BATCH_MS = 250; // unknown signatures cost at most ~4 getSignatureStatuses calls per second in total
+const BALANCE_TTL_MS = Number(process.env.BITKING_BALANCE_TTL_MS ?? 30_000); // holder balance cache (tiers)
 
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
@@ -28,6 +32,7 @@ const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/e
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) : { players: {}, usedSignatures: {} };
 db.burns ??= { totalRaw: '0', decimals: null, count: 0, recent: [] };
+db.burns.unlocks ??= db.burns.count;
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -42,34 +47,72 @@ function player(wallet) {
 /** Player row for a read: never creates one, so logins and profile reads do not grow the database. */
 const peekPlayer = (wallet) => db.players[wallet] ?? newPlayer();
 
-// ---------- sessions ----------
-// Nonces are keyed by the nonce itself (not by wallet), so nobody can overwrite or burn another wallet's sign-in.
-const nonces = new Map(); // nonce -> { wallet, issuedAt, exp }
-const sessions = new Map(); // token -> { wallet, exp }
-const MAX_NONCES = 50_000, MAX_SESSIONS = 200_000;
-function sessionWallet(req) {
-  const tok = (req.headers.authorization || '').replace(/^Bearer /, '');
-  const s = sessions.get(tok);
-  if (!s || s.exp < Date.now()) return null;
-  return s.wallet;
+// ---------- sessions and sign-in nonces: stateless (HMAC), so there is no table anyone can fill ----------
+// The secret lives in the data folder (or BITKING_SECRET). Sessions survive restarts; deleting it signs everyone out.
+const SECRET_FILE = path.join(DATA_DIR, 'secret');
+const SECRET = process.env.BITKING_SECRET || (() => {
+  if (!fs.existsSync(SECRET_FILE)) fs.writeFileSync(SECRET_FILE, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+  return fs.readFileSync(SECRET_FILE, 'utf8').trim();
+})();
+const mac = (s) => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
+const sameMac = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const B58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+function issueSession(wallet) {
+  const exp = Date.now() + SESSION_MS;
+  return `${wallet}.${exp}.${mac(`session|${wallet}|${exp}`)}`;
 }
-function pruneExpired(map) { const now = Date.now(); for (const [k, v] of map) if (v.exp < now) map.delete(k); }
+function sessionWallet(req) {
+  const [wallet, exp, tag, extra] = String(req.headers.authorization || '').replace(/^Bearer /, '').split('.');
+  if (extra !== undefined || !B58_KEY.test(wallet || '') || !/^\d{13}$/.test(exp || '') || Number(exp) < Date.now()) return null;
+  return sameMac(tag, mac(`session|${wallet}|${exp}`)) ? wallet : null;
+}
+// A nonce carries its own issue time and MAC. Only nonces that were USED are remembered (to make them single-use),
+// and only until they expire; that set grows only through valid, rate-limited sign-ins.
+function issueNonce(wallet) {
+  const issued = Date.now(), rand = crypto.randomBytes(12).toString('hex');
+  return `${issued}.${rand}.${mac(`nonce|${wallet}|${issued}|${rand}`)}`;
+}
+function nonceIssuedAt(wallet, nonce) {
+  const [issued, rand, tag, extra] = nonce.split('.');
+  if (extra !== undefined || !/^\d{13}$/.test(issued || '') || !/^[0-9a-f]{24}$/.test(rand || '')) return null;
+  if (Date.now() - Number(issued) > NONCE_MS || Number(issued) > Date.now() + 60_000) return null;
+  return sameMac(tag, mac(`nonce|${wallet}|${issued}|${rand}`)) ? Number(issued) : null;
+}
+const usedNonces = new Map(); // nonce -> expiry
+const MAX_USED_NONCES = 500_000;
 
 // ---------- rate limits (fixed window, in memory) ----------
 const buckets = new Map(); // key -> { n, reset }
 function allow(key, max, windowMs = 60_000) {
   const now = Date.now();
   let e = buckets.get(key);
-  if (!e || e.reset < now) { e = { n: 0, reset: now + windowMs }; buckets.set(key, e); }
+  if (!e || e.reset < now) {
+    if (buckets.size >= 300_000) trimOldest(buckets, 100_000);
+    e = { n: 0, reset: now + windowMs }; buckets.set(key, e);
+  }
   return ++e.n <= max;
 }
-const clientIp = (req) => (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
+function trimOldest(map, n) { for (const k of map.keys()) { if (n-- <= 0) break; map.delete(k); } }
+/** Rate-limit key for the client: its IP, with IPv6 grouped by /64 (one host usually owns a whole /64). */
+function clientKey(req) {
+  let ip = req.socket.remoteAddress || '?';
+  if (TRUST_PROXY) {
+    const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (hops.length >= TRUST_PROXY) ip = hops[hops.length - TRUST_PROXY];
+  }
+  ip = ip.replace(/^::ffff:/, '');
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip;
+}
 setInterval(() => {
-  pruneExpired(nonces); pruneExpired(sessions);
-  const now = Date.now(); for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);
+  const now = Date.now();
+  for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);
+  for (const [k, exp] of usedNonces) if (exp < now) usedNonces.delete(k);
+  for (const [k, v] of balances) if (now - v.at > BALANCE_TTL_MS) balances.delete(k);
 }, 60_000).unref();
 
 // ---------- chain ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function rpc(method, params) {
   const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(10_000) });
   if (r.status === 429) throw new Error(`rpc ${method}: rate limited`);
@@ -92,18 +135,35 @@ async function getTx(sig, tries = 4) {
   }
   return null;
 }
+// getSignatureStatuses for many claims at once: signatures queue for STATUS_BATCH_MS and go out in one call.
+const statusQueue = new Map(); // sig -> [[resolve, reject], ...]
+let statusTimer = null;
+function sigStatus(sig) {
+  return new Promise((resolve, reject) => {
+    if (!statusQueue.has(sig)) statusQueue.set(sig, []);
+    statusQueue.get(sig).push([resolve, reject]);
+    if (statusQueue.size >= 256) flushStatuses();
+    else statusTimer ??= setTimeout(flushStatuses, STATUS_BATCH_MS);
+  });
+}
+async function flushStatuses() {
+  clearTimeout(statusTimer); statusTimer = null;
+  const batch = [...statusQueue]; statusQueue.clear();
+  if (!batch.length) return;
+  try {
+    const r = await rpc('getSignatureStatuses', [batch.map(([s]) => s), { searchTransactionHistory: true }]);
+    batch.forEach(([, waiters], i) => waiters.forEach(([res]) => res(r?.value?.[i] ?? null)));
+  } catch (e) { batch.forEach(([, waiters]) => waiters.forEach(([, rej]) => rej(e))); }
+}
 /**
  * Fetch a claimed transaction once per signature: overlapping requests for the same signature share one lookup.
- * A signature the RPC has never seen costs one cheap getSignatureStatuses call and returns null at once.
+ * A signature the RPC has never seen costs a share of one batched status call and returns null at once.
  */
 const lookups = new Map(); // sig -> Promise<tx | null>
 function lookupTx(sig) {
   let p = lookups.get(sig);
   if (!p) {
-    p = (async () => {
-      const st = (await rpc('getSignatureStatuses', [[sig], { searchTransactionHistory: true }]))?.value?.[0];
-      return st ? getTx(sig) : null;
-    })().finally(() => lookups.delete(sig));
+    p = (async () => ((await sigStatus(sig)) ? getTx(sig) : null))().finally(() => lookups.delete(sig));
     lookups.set(sig, p);
   }
   return p;
@@ -117,14 +177,24 @@ async function mintSupply() {
   } catch { supplyCache = { at: Date.now(), value: null }; }
   return supplyCache.value;
 }
-const ownsEntitlement = (wallet, ent) => peekPlayer(wallet).entitlements.includes(ent) || (earlyBuyers.has(wallet) && EARLY_BUYER.entitlements.includes(ent));
-async function tokenBalanceWhole(wallet) {
-  if (!BURN_ENABLED) return 0; // needs only the mint
-  const res = await rpc('getTokenAccountsByOwner', [wallet, { mint: MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
-  let total = 0;
-  for (const a of res.value) total += Number(a.account.data.parsed.info.tokenAmount.uiAmount || 0);
-  return total;
+// Holder balance (for tiers), cached per wallet so profile reads cannot drain the RPC quota.
+const balances = new Map(); // wallet -> { at, promise }
+function tokenBalanceWhole(wallet) {
+  if (!BURN_ENABLED) return Promise.resolve(0); // needs only the mint
+  const hit = balances.get(wallet);
+  if (hit && Date.now() - hit.at < BALANCE_TTL_MS) return hit.promise;
+  const promise = rpc('getTokenAccountsByOwner', [wallet, { mint: MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]).then((res) => {
+    let total = 0;
+    for (const a of res.value) total += Number(a.account.data.parsed.info.tokenAmount.uiAmount || 0);
+    return total;
+  });
+  promise.catch(() => balances.delete(wallet)); // do not cache failures
+  if (balances.size >= 100_000) trimOldest(balances, 20_000);
+  balances.set(wallet, { at: Date.now(), promise });
+  return promise;
 }
+const ownsEntitlement = (wallet, ent) => peekPlayer(wallet).entitlements.includes(ent) || (earlyBuyers.has(wallet) && EARLY_BUYER.entitlements.includes(ent));
+const nowSec = () => Date.now() / 1000;
 async function profileFor(wallet) {
   const p = peekPlayer(wallet);
   let balance = 0, balanceError = null;
@@ -140,7 +210,8 @@ async function profileFor(wallet) {
     canClaimDaily: tier.daily > 0 && Date.now() - p.lastDaily >= 20 * 3600 * 1000,
     dailyGems: tier.daily,
     entitlements: [...entitlements],
-    burnPrices: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, burnPriceFor(it, early)])),
+    // the price that applies right now, exactly as a burn landing now is judged
+    burnPrices: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, burnPriceAt(it, nowSec(), early)])),
   };
 }
 
@@ -152,9 +223,12 @@ function send(res, code, body) {
 async function readJson(req) {
   let s = '';
   for await (const c of req) { s += c; if (s.length > 10_000) throw new Error('too_large'); }
-  return s ? JSON.parse(s) : {};
+  let v = {};
+  try { v = s ? JSON.parse(s) : {}; } catch { /* treated as an empty body: the route answers 400 */ }
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const str = (v) => (typeof v === 'string' ? v : '');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json' };
 const PUBLIC_DIR = path.join(ROOT, 'public');
 function serveStatic(pathname, res) {
   const rel = pathname === '/' ? '/index.html' : pathname;
@@ -167,23 +241,23 @@ function serveStatic(pathname, res) {
   });
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const walletClaims = new Map(); // wallet -> claims in flight
 
 /**
  * Shared front half of /api/burn and /api/purchase. Statuses the client relies on:
  *   200 settled (also when this wallet already claimed this signature: safe to repeat)
  *   409 signature used by ANOTHER wallet (final)
- *   404 / 429 / 503 with retry: true  -> keep the claim pending and try again later
- *   402 / 400 final rejection
+ *   401 / 404 / 429 / 503 (retry: true) -> keep the claim pending and try again later
+ *   400 / 402 final rejection
  */
 async function claimSignature(req, body, items, settle) {
   const w = sessionWallet(req);
   if (!w) return [401, { error: 'login_required', retry: true }];
-  const item = Object.hasOwn(items, body.itemId) ? items[body.itemId] : null;
-  const sig = String(body.signature || '');
+  const itemId = str(body.itemId), sig = str(body.signature);
+  const item = Object.hasOwn(items, itemId) ? items[itemId] : null;
   if (!item) return [400, { error: 'unknown_item' }];
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return [400, { error: 'bad_signature' }];
+  if (!allow('claim:' + w, 30) || !allow('claimip:' + clientKey(req), 60)) return [429, { error: 'too_many_requests', retry: true }];
   const settled = () => {
     const by = db.usedSignatures[sig];
     if (!by) return null;
@@ -193,7 +267,6 @@ async function claimSignature(req, body, items, settle) {
       burnedTokens: rec.burnedRaw ? rawToWhole(rec.burnedRaw, rec.decimals) : undefined, profile: await profileFor(w) }])();
   };
   const early = settled(); if (early) return early;
-  if (!allow('claim:' + w, 30)) return [429, { error: 'too_many_requests', retry: true }];
   if ((walletClaims.get(w) || 0) >= MAX_CLAIMS_PER_WALLET) return [429, { error: 'claim_in_progress', retry: true }];
   if (!lookups.has(sig) && lookups.size >= MAX_CLAIMS_IN_FLIGHT) return [503, { error: 'busy', retry: true }];
   walletClaims.set(w, (walletClaims.get(w) || 0) + 1);
@@ -202,31 +275,41 @@ async function claimSignature(req, body, items, settle) {
     try { tx = await lookupTx(sig); } catch (e) { console.error('lookup', e.message); return [503, { error: 'rpc_unavailable', retry: true }]; }
     const again = settled(); if (again) return again; // settled by an overlapping request while we waited
     if (!tx) return [404, { error: 'tx_not_found', retry: true }]; // not visible yet, or never landed
-    return await settle(w, item, sig, tx);
+    if (!tx.blockTime) return [503, { error: 'tx_not_final', retry: true }]; // the RPC has no block time yet
+    return await settle(w, item, itemId, sig, tx, settled);
   } finally {
     const n = (walletClaims.get(w) || 1) - 1;
     if (n) walletClaims.set(w, n); else walletClaims.delete(w);
   }
 }
-function recordBurn(w, item, sig, burnedRaw, decimals) {
+function recordBurn(w, item, sig, burnedRaw, decimals, unlocked) {
   const s = db.burns;
   s.totalRaw = (BigInt(s.totalRaw) + BigInt(burnedRaw)).toString();
   s.decimals = decimals; s.count += 1;
+  if (unlocked) s.unlocks += 1;
   s.recent.unshift({ item: item.name, tokens: rawToWhole(burnedRaw, decimals), wallet: `${w.slice(0, 4)}…${w.slice(-4)}`, sig, at: Date.now() });
   s.recent.length = Math.min(s.recent.length, 20);
+}
+/** Routes that need a session and may reach the RPC: per-wallet and per-client limits. */
+function authed(req, max = 60) {
+  const w = sessionWallet(req);
+  if (!w) return { err: [401, { error: 'login_required' }] };
+  if (!allow('w:' + w, max) || !allow('wip:' + clientKey(req), max * 2)) return { err: [429, { error: 'too_many_requests' }] };
+  return { w };
 }
 
 const routes = {
   'GET /api/config': async () => [200, {
     tokenEnabled: TOKEN_ENABLED, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
-    tokenItems: TOKEN_ITEMS, gemItems: GEM_ITEMS, burnItems: BURN_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
+    tokenItems: TOKEN_ITEMS, gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
+    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
   }],
 
   // Public burn tracker: tokens destroyed through the store, plus the live on-chain supply.
   'GET /api/burns': async () => {
     const s = db.burns;
     return [200, {
-      count: s.count,
+      count: s.count, unlocks: s.unlocks,
       totalBurned: s.decimals === null ? 0 : rawToWhole(s.totalRaw, s.decimals),
       recent: s.recent.slice(0, 10),
       supply: BURN_ENABLED ? await mintSupply() : null,
@@ -236,12 +319,13 @@ const routes = {
   // Unlock an exclusive character by proving a burn transaction signed by the logged-in wallet.
   'POST /api/burn': async (req, body) => {
     if (!BURN_ENABLED) return [503, { error: 'burn_store_not_configured' }];
-    return claimSignature(req, body, BURN_ITEMS, async (w, item, sig, tx) => {
+    return claimSignature(req, body, BURN_ITEMS, async (w, item, itemId, sig, tx) => {
       // Priced at the time of the burn (blockTime), so a later price change never strands a pending claim.
       const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w));
-      const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: BURN_CLAIM_WINDOW_SEC });
-      const short = check.reason === 'underburned' && BigInt(check.burned || 0) > 0n;
-      if (!check.ok && !short) return [402, { error: check.reason }];
+      const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
+      const refund = (raw) => Math.floor(rawToWhole(raw || '0', check.decimals) * DUPLICATE_GEMS_PER_TOKEN);
+      // Below the price: refunded as gems, unless it is dust worth less than one gem.
+      if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
       const ent = 'card_' + item.card;
       let result;
@@ -249,13 +333,13 @@ const routes = {
         p.entitlements.push(ent);
         result = { unlocked: item.card };
       } else {
-        // Already owned, or the burn fell short of the price: the tokens are gone either way, so pay them back as gems.
-        const gems = Math.floor(rawToWhole(check.burned, check.decimals) * DUPLICATE_GEMS_PER_TOKEN);
+        // Already owned, or short of the price: the tokens are gone either way, so pay them back as gems.
+        const gems = refund(check.burned);
         p.gems += gems;
         result = check.ok ? { duplicate: true, credited: gems } : { underburned: true, credited: gems, price };
       }
-      p.purchases.push({ sig, itemId: body.itemId, kind: 'burn', burnedRaw: check.burned, decimals: check.decimals, at: Date.now(), ...result });
-      recordBurn(w, item, sig, check.burned, check.decimals);
+      p.purchases.push({ sig, itemId, kind: 'burn', burnedRaw: check.burned, decimals: check.decimals, at: Date.now(), ...result });
+      recordBurn(w, item, sig, check.burned, check.decimals, !!result.unlocked);
       db.usedSignatures[sig] = w;
       save();
       return [200, { ...result, burnedTokens: rawToWhole(check.burned, check.decimals), profile: await profileFor(w) }];
@@ -263,45 +347,42 @@ const routes = {
   },
 
   'POST /api/nonce': async (req, body) => {
-    if (!isPubkey(body.wallet)) return [400, { error: 'bad_wallet' }];
-    if (!allow('nonce:' + clientIp(req), 30)) return [429, { error: 'too_many_requests' }];
-    if (nonces.size >= MAX_NONCES) { pruneExpired(nonces); if (nonces.size >= MAX_NONCES) return [503, { error: 'busy' }]; }
-    const nonce = crypto.randomBytes(16).toString('hex');
-    const issuedAt = new Date().toISOString();
-    nonces.set(nonce, { wallet: body.wallet, issuedAt, exp: Date.now() + 5 * 60_000 });
-    return [200, { nonce, message: signInMessage(body.wallet, nonce, issuedAt) }];
+    if (!allow('nonce:' + clientKey(req), 30)) return [429, { error: 'too_many_requests' }];
+    const wallet = str(body.wallet);
+    if (!B58_KEY.test(wallet) || !isPubkey(wallet)) return [400, { error: 'bad_wallet' }];
+    const nonce = issueNonce(wallet);
+    return [200, { nonce, message: signInMessage(wallet, nonce, new Date(Number(nonce.split('.')[0])).toISOString()) }];
   },
 
   'POST /api/login': async (req, body) => {
-    if (!allow('login:' + clientIp(req), 30)) return [429, { error: 'too_many_requests' }];
-    const n = nonces.get(String(body.nonce || ''));
-    if (!n || n.exp < Date.now() || n.wallet !== body.wallet) return [400, { error: 'nonce_expired' }];
-    const msg = signInMessage(body.wallet, body.nonce, n.issuedAt);
-    if (!verifyWalletSignature(body.wallet, msg, body.signature)) return [401, { error: 'bad_signature' }];
-    nonces.delete(body.nonce); // single use, consumed only by a valid signature
-    if (sessions.size >= MAX_SESSIONS) { pruneExpired(sessions); if (sessions.size >= MAX_SESSIONS) return [503, { error: 'busy' }]; }
-    const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { wallet: body.wallet, exp: Date.now() + 24 * 3600_000 });
-    return [200, { token, profile: await profileFor(body.wallet) }];
+    if (!allow('login:' + clientKey(req), 30)) return [429, { error: 'too_many_requests' }];
+    const wallet = str(body.wallet), nonce = str(body.nonce), signature = str(body.signature);
+    if (!B58_KEY.test(wallet)) return [400, { error: 'bad_wallet' }];
+    const issued = nonceIssuedAt(wallet, nonce);
+    if (issued === null || usedNonces.has(nonce)) return [400, { error: 'nonce_expired' }];
+    if (!verifyWalletSignature(wallet, signInMessage(wallet, nonce, new Date(issued).toISOString()), signature)) return [401, { error: 'bad_signature' }];
+    if (usedNonces.size >= MAX_USED_NONCES) trimOldest(usedNonces, 50_000);
+    usedNonces.set(nonce, issued + NONCE_MS); // single use, consumed only by a valid signature
+    return [200, { token: issueSession(wallet), profile: await profileFor(wallet) }];
   },
 
   'GET /api/profile': async (req) => {
-    const w = sessionWallet(req);
-    if (!w) return [401, { error: 'login_required' }];
+    const { w, err } = authed(req); if (err) return err;
     return [200, await profileFor(w)];
   },
 
   'POST /api/purchase': async (req, body) => {
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
-    return claimSignature(req, body, TOKEN_ITEMS, async (w, item, sig, tx) => {
-      const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: item.priceTokens, maxAgeSec: BURN_CLAIM_WINDOW_SEC });
+    return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
+      const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: item.priceTokens, maxAgeSec: CLAIM_WINDOW_SEC });
       if (!check.ok) return [402, { error: check.reason }];
       const prof = await profileFor(w);
-      if (db.usedSignatures[sig]) return [409, { error: 'signature_already_used' }]; // settled while the balance was read
+      const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
+      if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
       const gems = Math.floor(item.gems * prof.gemMultiplier);
       const p = player(w);
       p.gems += gems;
-      p.purchases.push({ sig, itemId: body.itemId, kind: 'purchase', gems, credited: gems, at: Date.now() });
+      p.purchases.push({ sig, itemId, kind: 'purchase', gems, credited: gems, at: Date.now() });
       db.usedSignatures[sig] = w;
       save();
       return [200, { credited: gems, profile: await profileFor(w) }];
@@ -309,9 +390,9 @@ const routes = {
   },
 
   'POST /api/spend': async (req, body) => {
-    const w = sessionWallet(req);
-    if (!w) return [401, { error: 'login_required' }];
-    const item = Object.hasOwn(GEM_ITEMS, body.itemId) ? GEM_ITEMS[body.itemId] : null;
+    const { w, err } = authed(req); if (err) return err;
+    const itemId = str(body.itemId);
+    const item = Object.hasOwn(GEM_ITEMS, itemId) ? GEM_ITEMS[itemId] : null;
     if (!item) return [400, { error: 'unknown_item' }];
     const cur = peekPlayer(w);
     if (item.grants.entitlement && cur.entitlements.includes(item.grants.entitlement)) return [409, { error: 'already_owned' }];
@@ -325,14 +406,14 @@ const routes = {
   },
 
   'POST /api/claim': async (req, body) => {
-    const w = sessionWallet(req);
-    if (!w) return [401, { error: 'login_required' }];
+    const { w, err } = authed(req); if (err) return err;
     if (body.kind !== 'early' && body.kind !== 'daily') return [400, { error: 'unknown_claim' }];
     const prof = await profileFor(w); // reads the on-chain balance (await): eligibility is re-checked after it
     if (body.kind === 'early') {
       if (!prof.canClaimEarly || peekPlayer(w).earlyClaimed) return [409, { error: 'not_eligible' }];
       const p = player(w); p.earlyClaimed = true; p.gems += EARLY_BUYER.welcomeGems;
     } else {
+      if (prof.balanceError) return [503, { error: 'balance_unavailable' }];
       if (!prof.canClaimDaily || Date.now() - peekPlayer(w).lastDaily < 20 * 3600 * 1000) return [409, { error: 'not_eligible' }];
       const p = player(w); p.lastDaily = Date.now(); p.gems += prof.dailyGems;
     }
@@ -342,8 +423,7 @@ const routes = {
 
   // Gold earned in battle is moved into the client's local wallet; server gold is withdrawn here.
   'POST /api/withdraw-gold': async (req) => {
-    const w = sessionWallet(req);
-    if (!w) return [401, { error: 'login_required' }];
+    const { w, err } = authed(req); if (err) return err;
     const gold = peekPlayer(w).gold;
     if (gold > 0) { player(w).gold = 0; save(); } // no write (and no new row) when there is nothing to move
     return [200, { gold, profile: await profileFor(w) }];
@@ -360,6 +440,8 @@ http.createServer(async (req, res) => {
     key = `${req.method} ${pathname}`;
     const route = Object.hasOwn(routes, key) ? routes[key] : null;
     if (!route) return req.method === 'GET' ? serveStatic(pathname, res) : send(res, 404, { error: 'not_found' });
+    // one cheap per-client ceiling on all API calls, checked before the body is read or parsed
+    if (!allow('api:' + clientKey(req), 600)) return send(res, 429, { error: 'too_many_requests', retry: true });
     const body = req.method === 'POST' ? await readJson(req) : {};
     const [code, out] = await route(req, body);
     send(res, code, out);

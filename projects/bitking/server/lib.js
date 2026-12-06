@@ -8,6 +8,7 @@ const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 export function base58Decode(str) {
   if (typeof str !== 'string' || !str.length) throw new Error('empty base58');
+  if (str.length > 128) throw new Error('base58 too long'); // decoding is quadratic: never run it on big inputs
   let n = 0n;
   for (const c of str) {
     const v = B58.indexOf(c);
@@ -21,6 +22,7 @@ export function base58Decode(str) {
 }
 
 export function isPubkey(str) {
+  if (typeof str !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(str)) return false;
   try { return base58Decode(str).length === 32; } catch { return false; }
 }
 
@@ -29,8 +31,8 @@ const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 /** Verify a Phantom signMessage signature (base64) over `message` by `wallet` (base58). */
 export function verifyWalletSignature(wallet, message, signatureB64) {
   try {
+    if (!isPubkey(wallet) || typeof signatureB64 !== 'string' || signatureB64.length > 200) return false;
     const raw = base58Decode(wallet);
-    if (raw.length !== 32) return false;
     const key = crypto.createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
     const sig = Buffer.from(signatureB64, 'base64');
     if (sig.length !== 64) return false;

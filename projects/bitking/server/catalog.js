@@ -16,8 +16,10 @@ export const BURN_ITEMS = {
   excl_astro: { name: 'Astro Alpha', card: 'astro', priceTokens: 250_000 },
   excl_shogun: { name: 'Swamp Shogun', card: 'shogun', priceTokens: 250_000 },
 };
-// A burn (or gem-pack payment) can be claimed this long after it lands (lets players retry after a network error).
-export const BURN_CLAIM_WINDOW_SEC = 24 * 3600;
+// A burn (or gem-pack payment) can be claimed this long after it lands, so a player who closed the tab or could not
+// sign in for a while still gets credited. Each signature can only ever be credited once (db.usedSignatures),
+// so BACK UP data/db.json: if it is lost, transactions from this window could be claimed again.
+export const CLAIM_WINDOW_SEC = 30 * 24 * 3600;
 // If a burn arrives for a character the wallet already owns (e.g. bought in two tabs at once),
 // the player gets gems instead, at the Chest of Gems rate, so the burned tokens are never wasted.
 export const DUPLICATE_GEMS_PER_TOKEN = 550 / 50_000;

@@ -99,15 +99,22 @@ function renderDeck() {
 }
 
 // ---------- API ----------
-async function api(method, path, body) {
-  const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(session ? { authorization: `Bearer ${session}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+// The session token is kept for this tab (sessionStorage), so a reload does not need a new signature.
+const SESSION_KEY = 'bitking.session.v1';
+function setSession(token, prof) {
+  session = token; profile = prof;
+  if (token) sessionStorage.setItem(SESSION_KEY, token); else sessionStorage.removeItem(SESSION_KEY);
+}
+async function api(method, path, body, token = session) {
+  const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && session && path !== '/api/login') { // expired, or the server restarted
-    session = null; profile = null;
+  if (r.status === 401 && session && token === session && path !== '/api/login') { // expired, or the server's secret was reset
+    setSession(null, null);
     renderMenu(); if (activeScreen() === 'store') renderStore();
     toast('Session expired: tap Connect Wallet to sign in again', 4000);
   }
-  if (!r.ok) throw Object.assign(new Error(j.error || `http_${r.status}`), { status: r.status, retry: !!j.retry });
+  // `final`: only the game server's own definitive answers. A proxy/CDN error page (no JSON error) is never final.
+  if (!r.ok) throw Object.assign(new Error(j.error || `http_${r.status}`), { status: r.status, retry: !!j.retry, final: [400, 402, 409].includes(r.status) && typeof j.error === 'string' && !j.retry });
   return j;
 }
 const provider = () => window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
@@ -127,7 +134,7 @@ $('walletBtn').onclick = async () => {
     const { nonce, message } = await api('POST', '/api/nonce', { wallet });
     const { signature } = await p.signMessage(new TextEncoder().encode(message), 'utf8');
     const res = await api('POST', '/api/login', { wallet, nonce, signature: btoa(String.fromCharCode(...signature)) });
-    session = res.token; profile = res.profile;
+    setSession(res.token, res.profile);
     await pullGold();
     toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : `Connected · Tier ${profile.tier}`);
     renderMenu(); renderDeck(); kickRetry(true);
@@ -184,7 +191,11 @@ function renderStore() {
   $('gemPill2').textContent = `💎 ${profile ? profile.gems : '—'}`;
   const perks = $('perks'), ti = $('tokenItems'), gi = $('gemItems'), bi = $('burnItems');
   perks.innerHTML = ''; ti.innerHTML = ''; gi.innerHTML = ''; bi.innerHTML = '';
-  if (!cfg) { perks.innerHTML = '<div class="perk">Store server offline. Battles still work.</div>'; return; }
+  if (!cfg) {
+    perks.innerHTML = '<div class="perk">Store server offline. Battles still work.</div>';
+    loadConfig().then((c) => { if (c && activeScreen() === 'store') renderStore(); });
+    return;
+  }
   if (!session) perks.innerHTML = '<div class="perk">Connect your wallet to buy with the token and unlock holder perks.</div>';
   else {
     perks.innerHTML = `<div class="perk">Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? `<br>⭐ <b>Early Buyer</b>: Genesis tower aura + ${cfg.earlyBuyer.burnDiscountPct}% off exclusive characters` : ''}</div>`;
@@ -231,12 +242,12 @@ function item(title, desc, price, disabled, onBuy) {
 }
 function claimBtn(label, kind) {
   const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = label;
-  b.onclick = async () => { try { profile = (await api('POST', '/api/claim', { kind })).profile; toast('Claimed!'); renderStore(); } catch (e) { toast(e.message); } };
+  b.onclick = async () => { try { profile = (await api('POST', '/api/claim', { kind })).profile; toast('Claimed!'); renderStore(); } catch (e) { if (e.status !== 401) toast(e.message); } };
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
 async function spendGems(itemId) {
   try { profile = (await api('POST', '/api/spend', { itemId })).profile; await pullGold(); toast('Purchased!'); renderStore(); }
-  catch (e) { toast(e.message); }
+  catch (e) { if (e.status !== 401) toast(e.message); }
 }
 
 let solana = null;
@@ -259,8 +270,8 @@ async function buyWithToken(itemId, it) {
     toast('Preparing transaction…', 10000);
     const { web3, spl } = await loadSolana();
     const conn = new web3.Connection(cfg.clientRpc, 'confirmed');
-    const mint = new web3.PublicKey(cfg.mint), treasury = new web3.PublicKey(cfg.treasury), owner = p.publicKey;
-    if (!owner || owner.toString() !== profile?.wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
+    const mint = new web3.PublicKey(cfg.mint), treasury = new web3.PublicKey(cfg.treasury), owner = p.publicKey, wallet = profile?.wallet;
+    if (!owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
     const mintAcc = await conn.getParsedAccountInfo(mint);
     const programId = mintAcc.value.owner; // legacy SPL Token or Token-2022
     const decimals = mintAcc.value.data.parsed.info.decimals;
@@ -275,8 +286,9 @@ async function buyWithToken(itemId, it) {
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
     toast('Approve in your wallet…', 30000);
-    const { signature } = await p.signAndSendTransaction(tx);
-    pb = { kind: 'purchase', signature, itemId, wallet: profile.wallet, at: Date.now(), lastValidBlockHeight };
+    let signature;
+    try { ({ signature } = await p.signAndSendTransaction(tx)); } catch (e) { return toast(`Purchase not sent: ${e.message}`, 4000); }
+    pb = { kind: 'purchase', signature, itemId, wallet, at: Date.now(), lastValidBlockHeight };
     addPending(pb);
     toast('Confirming on Solana…', 60000);
     await finishClaim(conn, pb, blockhash);
@@ -303,7 +315,7 @@ async function pickTokenAccount(conn, spl, mint, owner, programId, amount, whole
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 // Signed transactions (burns and gem-pack payments) waiting for the server to credit them. Kept until settled.
 const PENDING_KEY = 'bitking.pendingBurns.v1';
-const CLAIM_WINDOW_MS = 24 * 3600_000; // server: BURN_CLAIM_WINDOW_SEC
+const CLAIM_WINDOW_MS = 30 * 24 * 3600_000; // server: CLAIM_WINDOW_SEC
 const pendingClaims = () => JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
 const setPendingClaims = (l) => localStorage.setItem(PENDING_KEY, JSON.stringify(l));
 const addPending = (pb) => setPendingClaims([...pendingClaims(), pb]);
@@ -315,7 +327,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function loadBurnStats() {
   try {
     const s = await api('GET', '/api/burns');
-    $('burnStats').innerHTML = `🔥 <b>${fmt(s.totalBurned)}</b> tokens burned by players · ${s.count} unlock${s.count === 1 ? '' : 's'}${s.supply ? `<br>Total supply now <b>${fmt(s.supply.tokens)}</b>` : ''}`;
+    const n = s.unlocks ?? s.count;
+    $('burnStats').innerHTML = `🔥 <b>${fmt(s.totalBurned)}</b> tokens burned by players · ${n} unlock${n === 1 ? '' : 's'}${s.supply ? `<br>Total supply now <b>${fmt(s.supply.tokens)}</b>` : ''}`;
   } catch { $('burnStats').textContent = '🔥 Burn tracker unavailable'; }
 }
 
@@ -335,8 +348,11 @@ async function neverLanded(pb) {
   } catch { return false; }
 }
 
+const claiming = new Set(); // signatures a finishClaim() is working on right now (retryPending leaves them alone)
+
 /** Ask the server to credit one signed transaction. Returns true once settled (credited, or finally rejected). */
 async function settleClaim(pb) {
+  if (!session || profile?.wallet !== pb.wallet) return false; // only the wallet that sent it can claim it: keep it
   const burn = pb.kind !== 'purchase';
   const name = (burn ? cfg.burnItems : cfg.tokenItems)[pb.itemId]?.name || pb.itemId;
   try {
@@ -349,17 +365,24 @@ async function settleClaim(pb) {
     else toast(`🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!`, 4000);
     return true;
   } catch (e) {
-    if (e.status === 401) return false; // signed out: api() asked the player to reconnect
-    if (e.retry || !e.status || e.status >= 500) { // not visible yet, busy, network: keep it and retry
-      if (e.message === 'tx_not_found' && await neverLanded(pb)) {
-        toast(`The ${burn ? 'burn' : 'payment'} for ${name} never reached Solana. No tokens were spent.`, 4500);
-        return true;
-      }
-      return Date.now() - pb.at > CLAIM_WINDOW_MS + 3600_000; // past the claim window the server refuses it anyway
+    if (e.final) { // the game server's definitive no (e.g. someone else's transaction)
+      toast(`${burn ? 'Burn' : 'Payment'} not accepted: ${e.message}`, 4500);
+      return true;
     }
-    toast(`${burn ? 'Burn' : 'Payment'} not accepted: ${e.message}`, 4500); // final (e.g. someone else's transaction)
-    return true;
+    // Anything else (not visible yet, busy, signed out, proxy error page, network): keep it and retry.
+    if (e.message === 'tx_not_found' && await neverLanded(pb)) {
+      toast(`The ${burn ? 'burn' : 'payment'} for ${name} never reached Solana. No tokens were spent.`, 4500);
+      return true;
+    }
+    return Date.now() - pb.at > CLAIM_WINDOW_MS + 3600_000; // past the claim window the server refuses it anyway
   }
+}
+
+let cfgLoading = null;
+/** /api/config, fetched again whenever it is missing (e.g. the page loaded during a server restart). */
+function loadConfig() {
+  if (cfg) return Promise.resolve(cfg);
+  return (cfgLoading ??= api('GET', '/api/config').then((c) => (cfg = c)).catch(() => null).finally(() => { cfgLoading = null; }));
 }
 
 let retrying = false, retryTimer = null, retryDelay = 5000;
@@ -369,12 +392,14 @@ function kickRetry(reset = false) {
   if (!retryTimer) retryPending();
 }
 async function retryPending() {
-  if (retrying || !session || !cfg) return;
+  if (retrying || !session) return;
   retrying = true;
   let settled = 0, left = 0;
   try {
-    for (const pb of pendingClaims()) {
+    if (!(await loadConfig())) left = pendingClaims().length;
+    else for (const pb of pendingClaims()) {
       if (pb.wallet !== profile?.wallet) continue;
+      if (claiming.has(pb.signature)) { left++; continue; }
       if (await settleClaim(pb)) { removePending(pb.signature); settled++; } else left++;
       if (!session) break;
     }
@@ -387,14 +412,19 @@ async function retryPending() {
 
 /** After the wallet sent a transaction: wait for it, then claim it. Never reports "failed": the tokens may be gone. */
 async function finishClaim(conn, pb, blockhash) {
-  try { await conn.confirmTransaction({ signature: pb.signature, blockhash, lastValidBlockHeight: pb.lastValidBlockHeight }, 'confirmed'); }
-  catch { /* timeout or expiry here does not prove anything; the server and the chain decide */ }
-  for (let i = 0; i < 4 && session; i++) {
-    if (await settleClaim(pb)) { removePending(pb.signature); return true; }
-    if (session) await sleep(3000);
-  }
+  const mine = () => !!session && profile?.wallet === pb.wallet;
+  claiming.add(pb.signature);
+  try {
+    try { await conn.confirmTransaction({ signature: pb.signature, blockhash, lastValidBlockHeight: pb.lastValidBlockHeight }, 'confirmed'); }
+    catch { /* timeout or expiry here does not prove anything; the server and the chain decide */ }
+    for (let i = 0; i < 4 && mine(); i++) {
+      if (await settleClaim(pb)) { removePending(pb.signature); return true; }
+      if (mine()) await sleep(3000);
+    }
+  } finally { claiming.delete(pb.signature); }
   const what = pb.kind === 'purchase' ? 'Payment' : 'Burn';
-  toast(session ? `${what} sent and still confirming. It will finish automatically: keep the Store open or come back later.` : `${what} sent. Connect your wallet again to finish.`, 6000);
+  toast(mine() ? `${what} sent and still confirming. It will finish automatically: keep the Store open or come back later.`
+    : `${what} sent from ${short(pb.wallet)}. Connect that wallet again to finish.`, 6000);
   kickRetry(true);
   return false;
 }
@@ -415,8 +445,8 @@ async function burnForExclusive(itemId) {
     toast('Preparing burn…', 10000);
     const { web3, spl } = await loadSolana();
     const conn = new web3.Connection(cfg.clientRpc, 'confirmed');
-    const owner = p.publicKey;
-    if (!owner || owner.toString() !== profile.wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
+    const owner = p.publicKey, wallet = profile.wallet;
+    if (!owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
     const mint = new web3.PublicKey(cfg.mint);
     const mintAcc = await conn.getParsedAccountInfo(mint);
     const programId = mintAcc.value.owner; // legacy SPL Token or Token-2022
@@ -431,9 +461,10 @@ async function burnForExclusive(itemId) {
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
     toast('Approve the burn in your wallet…', 30000);
-    const { signature } = await p.signAndSendTransaction(tx);
-    // Remember it before anything else can fail, so a lost connection never loses the unlock.
-    pb = { kind: 'burn', signature, itemId, wallet: profile.wallet, at: Date.now(), lastValidBlockHeight };
+    let signature;
+    try { ({ signature } = await p.signAndSendTransaction(tx)); } catch (e) { return toast(`Burn not sent: ${e.message}`, 4000); }
+    // Remember it before anything else can fail (nothing above may read state that changed while the wallet was open).
+    pb = { kind: 'burn', signature, itemId, wallet, at: Date.now(), lastValidBlockHeight };
     addPending(pb);
     renderStore();
     toast('Burning on Solana…', 60000);
@@ -449,6 +480,16 @@ async function burnForExclusive(itemId) {
 }
 
 // ---------- boot ----------
-api('GET', '/api/config').then((c) => { cfg = c; }).catch(() => { cfg = null; });
+loadConfig();
 renderDeck();
 show('menu');
+// Same tab reloaded: resume the session without asking for a new signature.
+const savedSession = sessionStorage.getItem(SESSION_KEY);
+if (savedSession) {
+  api('GET', '/api/profile', undefined, savedSession).then((prof) => {
+    if (session) return; // signed in by hand meanwhile
+    setSession(savedSession, prof);
+    renderMenu(); renderDeck(); if (activeScreen() === 'store') renderStore();
+    kickRetry(true);
+  }).catch((e) => { if (e.status === 401) sessionStorage.removeItem(SESSION_KEY); });
+}

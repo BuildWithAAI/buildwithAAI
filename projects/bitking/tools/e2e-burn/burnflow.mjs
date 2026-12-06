@@ -146,15 +146,20 @@ try {
   let captured = null;
   const sent = [];
   const toastText = () => page.textContent('#toast');
-  const waitToast = (re, timeout = 30000) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('#toast')?.textContent || ''), re.source, { timeout });
+  const waitToast = (re, timeout = 30000) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('#toast')?.textContent || ''), re.source, { timeout })
+    .catch(async (e) => { throw new Error(`waiting for toast ${re}: last toast was "${await toastText()}" (${e.message.split('\n')[0]})`); });
   const pending = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]'));
   const burnBtn = (name) => page.locator('#burnItems .item', { hasText: name }).locator('button');
   async function signIn() {
+    await page.waitForTimeout(300);
+    if (!(await page.textContent('#walletBtn')).includes('Connect')) return; // session restored for this tab
     await page.click('#walletBtn');
     await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Connected'), null, { timeout: 15000 });
   }
   await page.exposeFunction('__nodeSignMessage', (b64) => Buffer.from(crypto.sign(null, Buffer.from(b64, 'base64'), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(kp.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' }))).toString('base64'));
-  await page.exposeFunction('__nodeSendTx', (msgB64) => {
+  let duringSign = null; // optional async hook run while the "wallet popup" is open
+  await page.exposeFunction('__nodeSendTx', async (msgB64) => {
+    if (duringSign) { const f = duringSign; duringSign = null; await f(); }
     const message = web3.Message.from(Buffer.from(msgB64, 'base64'));
     const sig = encodeB58(crypto.randomBytes(64)); // real 64-byte signature shape
     const built = parsedFromMessage(message, sig);
@@ -175,31 +180,35 @@ try {
     } };
   }, { WALLET });
 
+  let cfgFailures = 0;
+  await page.route('**/api/config', (r) => (cfgFailures++ === 0 ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' }) : r.continue()));
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.waitForTimeout(500);
   // deck: exclusives locked before purchase
   await page.click('#deckBtn'); await page.waitForTimeout(200);
   const lockedBefore = await page.locator('.row', { hasText: 'Astro Alpha' }).innerText();
   check('Astro Alpha locked before burn', lockedBefore.includes('Burn tokens'));
-  await page.goBack().catch(() => {});
-  await page.goto(`http://127.0.0.1:${port}/`); await page.waitForTimeout(300);
-
+  await page.click('#deck .back');
   await signIn();
   check('wallet sign-in', true);
   check('tier read from the holder balance', (await page.textContent('#tierBox')).includes('Knight'), await page.textContent('#tierBox'));
   await page.click('#storeBtn');
   await page.waitForSelector('#burnItems .item.exclusive');
+  check('store loads after the first /api/config failed (fetched again)', cfgFailures >= 2, String(cfgFailures));
+  await page.unroute('**/api/config');
   await page.waitForFunction(() => !document.querySelector('#burnStats').textContent.includes('Loading'));
   check('burn tracker shows', (await page.textContent('#burnStats')).includes('0 tokens burned'), await page.textContent('#burnStats'));
   const astroBtn = page.locator('#burnItems .item', { hasText: 'Astro Alpha' }).locator('button');
   check('burn button priced', (await astroBtn.textContent()).includes('250,000'), await astroBtn.textContent());
   await page.screenshot({ path: path.join(OUT, 'store_burn.png') });
 
-  // first claim fails at the network level -> stays pending, then retried
-  let failOnce = true;
+  // first claim fails at the network level, the second gets a proxy's HTML 429 page: stays pending, then succeeds
+  let claimNo = 0;
   let pendingAtFailure = null;
   await page.route('**/api/burn', async (r) => {
-    if (failOnce) { failOnce = false; pendingAtFailure = await pending(); return r.abort(); }
+    claimNo++;
+    if (claimNo === 1) { pendingAtFailure = await pending(); return r.abort(); }
+    if (claimNo === 2) return r.fulfill({ status: 429, contentType: 'text/html', body: '<html>Too Many Requests</html>' });
     return r.continue();
   });
   await astroBtn.click();
@@ -207,7 +216,8 @@ try {
   const t1 = await toastText();
   check('confirm dialog warns burn is permanent', !!confirmText && confirmText.includes('destroyed forever'), confirmText?.split('\n')[0]);
   check('pending burn saved before the claim was sent', pendingAtFailure?.length === 1 && pendingAtFailure[0].itemId === 'excl_astro' && pendingAtFailure[0].lastValidBlockHeight === 1000, JSON.stringify(pendingAtFailure));
-  check('network failure on the first claim is retried and unlocks', t1.includes('Astro Alpha unlocked'), t1);
+  check('network failure and a proxy 429 page are retried, then it unlocks', t1.includes('Astro Alpha unlocked'), t1);
+  check('no duplicate claims for the same burn (exactly 3 attempts)', claimNo === 3, String(claimNo));
   await page.unroute('**/api/burn');
 
   // verify the transaction the client built
@@ -264,7 +274,11 @@ try {
   check('only one Champion per deck', (await toastText()).includes('Only 1 Champion') && !(await page.locator('.row', { hasText: 'Swamp Shogun' }).innerText()).includes('✅'), await toastText());
   await page.locator('.row', { hasText: 'Laser Eyes' }).locator('.info').click();
 
-  // reload before signing in: the owned Champion stays in the saved deck; Battle explains what to do
+  // a reload in the same tab keeps the session (no new signature)
+  await page.reload(); await page.waitForFunction(() => !document.querySelector('#walletBtn').textContent.includes('Connect'), null, { timeout: 5000 }).catch(() => {});
+  check('reload keeps you signed in', !(await page.textContent('#walletBtn')).includes('Connect'), await page.textContent('#walletBtn'));
+  // a new visit (no session yet): the owned Champion stays in the saved deck; Battle explains what to do
+  await page.evaluate(() => sessionStorage.clear());
   await page.reload(); await page.waitForTimeout(400);
   check('reload keeps the Champion in the saved deck', (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).deck)).includes('astro'));
   await page.click('#battleBtn');
@@ -277,19 +291,45 @@ try {
   check('after sign-in the Champion deck starts a battle', await page.locator('#battle.active').count() === 1);
   await page.goto(`http://127.0.0.1:${port}/`); await page.waitForTimeout(400);
 
-  // the server restarts (sessions lost): the next burn is stopped before anything is signed
+  // a plain server restart keeps sessions (signed tokens); resetting the secret ends them
+  async function restartServer({ resetSecret }) {
+    server.kill(); await new Promise((r) => server.once('exit', r));
+    if (resetSecret) fs.rmSync(path.join(dataDir, 'secret'));
+    await startServer();
+  }
   await signIn();
   await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
-  server.kill(); await new Promise((r) => server.once('exit', r)); await startServer();
+  await restartServer({ resetSecret: false });
+  check('server restart keeps the session', (await page.evaluate(() => fetch('/api/profile', { headers: { authorization: 'Bearer ' + sessionStorage.getItem('bitking.session.v1') } }).then((r) => r.status))) === 200);
+  await restartServer({ resetSecret: true });
   const sentBefore = sent.length;
   await burnBtn('Bull Champion').click();
   await waitToast(/Session expired/, 10000);
   check('dead session: nothing signed or burned', sent.length === sentBefore, await toastText());
   check('dead session: store asks to connect again', (await page.textContent('#walletBtn')).includes('Connect'));
 
+  // the session dies WHILE the wallet popup is open (another request gets 401): the sent burn must not be lost
+  await page.click('#store .back');
+  await signIn();
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await page.waitForSelector('#perks button:has-text("Claim daily")');
+  duringSign = async () => {
+    await restartServer({ resetSecret: true });
+    await page.click('#perks button:has-text("Claim daily")'); // its 401 signs the page out
+    await page.waitForFunction(() => /Session expired/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 10000 });
+  };
+  await burnBtn('Bull Champion').click();
+  await waitToast(/Connect that wallet again/, 30000);
+  const champSig = sent.at(-1);
+  check('session lost during signing: burn kept pending', (await pending()).some((x) => x.signature === champSig && x.wallet === WALLET), await toastText());
+  await page.click('#store .back');
+  await signIn();
+  await waitToast(/Bull Champion unlocked/, 30000);
+  check('session lost during signing: unlocked after signing in again', (await pending()).length === 0);
+
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 2, JSON.stringify(db.burns.count));
-  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of 40[14]/.test(e)); // aborted on purpose; expected 401/404 replies
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 3 && db.burns.unlocks === 3, JSON.stringify(db.burns));
+  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[14]|429|502)/.test(e)); // injected failures; expected 401/404 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
   await browser.close(); server.kill(); rpc.close(); wss.close(); fs.rmSync(dataDir, { recursive: true, force: true });
