@@ -111,6 +111,21 @@ export function priceAt(item, atSec) {
   const older = (item.previousPrices || []).filter((p) => atSec < p.until).sort((a, b) => a.until - b.until);
   return older.length ? older[0].priceTokens : item.priceTokens;
 }
+/**
+ * Was the item on sale at unix time `atSec`? Optional catalog fields `since` / `retired` (unix seconds).
+ * `grace` extends the end, for claims of transactions signed just before the item was retired.
+ */
+export const onSaleAt = (item, atSec, grace = 0) => !(Number.isFinite(item.since) && atSec < item.since) && !(Number.isFinite(item.retired) && atSec >= item.retired + grace);
+/**
+ * Gems for a payment that did not buy a pack at its price (no tier bonus). The transfer does not say which pack it was for,
+ * so it is credited at the LOWEST gems-per-token rate of the packs on sale at `atSec` (and never above the named pack's
+ * own rate): naming another pack can never pay better than buying the cheapest one.
+ */
+export function proratedGems(item, paidWhole, atSec, packs, grace = 0) {
+  const onSale = packs.filter((it) => onSaleAt(it, atSec, grace));
+  const candidates = [item, ...(onSale.length ? onSale : packs)]; // nothing on sale: still never better than the lowest rate
+  return Math.min(...candidates.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec))));
+}
 /** Burn price in effect at `atSec`, after the early-buyer discount. */
 export function burnPriceAt(item, atSec, isEarly) {
   return burnPriceFor({ priceTokens: priceAt(item, atSec) }, isEarly);

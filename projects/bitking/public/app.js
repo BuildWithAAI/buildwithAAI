@@ -232,6 +232,7 @@ function renderStore() {
   }
   for (const [id, it] of Object.entries(cfg.burnItems || {})) {
     const c = CARDS[it.card], has = !!profile?.entitlements.includes('card_' + it.card), pending = isPending(id);
+    if (profile?.burnPrices && !(id in profile.burnPrices) && !has && !pending) continue; // no longer sold
     const price = profile?.burnPrices?.[id] ?? it.priceTokens;
     const label = has ? 'Owned ✓' : pending ? '⏳ Confirming…' : `🔥 Burn ${price.toLocaleString()}`;
     const el = item(c.name, `<img class="excl" src="assets/${it.card}.webp" alt=""><b>${c.role}</b><br>${c.ability}`, label, !session || !cfg.burnEnabled || has || pending || burning, () => burnForExclusive(id));
@@ -391,8 +392,8 @@ async function settleClaim(pb) {
     if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
     if (session === token) profile = res.profile; // the player may have switched wallets meanwhile
     if (res.alreadyClaimed) toast('Already credited ✓');
-    else if (!burn) toast(res.retired ? `${name} is no longer sold: +${res.credited} gems for what arrived 💎` : res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
-    else if (res.retired) toast(`${name} is no longer available: +${res.credited} gems instead 💎`, 4500);
+    else if (!burn) toast(res.notOnSale ? `${name} was not on sale when that payment landed: +${res.credited} gems for what arrived 💎` : res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
+    else if (res.notOnSale) toast(`${name} was not on sale when that burn landed: +${res.credited} gems instead 💎`, 4500);
     else if (res.underburned) toast(`That burn was below the ${name} price: +${res.credited} gems instead 💎`, 4500);
     else if (res.duplicate) toast(`You already own ${name}: +${res.credited} gems instead 💎`, 4000);
     else toast(`🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!`, 4000);
@@ -476,6 +477,7 @@ async function burnForExclusive(itemId) {
     try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
     if (profile.entitlements.includes('card_' + it.card)) return toast(`You already own ${name}`);
     const price = profile.burnPrices[itemId];
+    if (price === undefined) { delete cfg.burnItems[itemId]; return toast(`${name} is no longer available`, 3000); } // retired since this tab loaded
     if (!confirm(`Burn ${price.toLocaleString()} tokens to unlock ${name}?\n\nBurned tokens are destroyed forever and removed from the total supply. This cannot be undone.`)) return;
     toast('Preparing burn…', 10000);
     const { web3, spl } = await loadSolana();

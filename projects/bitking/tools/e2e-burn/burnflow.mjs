@@ -125,7 +125,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-e2e-'));
 const port = 40000 + Math.floor(Math.random() * 10000);
 let server;
 async function startServer() {
-  server = spawn(process.execPath, ['server/server.js'], { cwd: GAME, env: { ...process.env, PORT: String(port), BITKING_MINT: MINT.toBase58(), BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcPort}`, CLIENT_RPC_URL: `http://127.0.0.1:${rpcPort}`, BITKING_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'inherit'] });
+  server = spawn(process.execPath, ['--import', new URL('./retired-fixture.mjs', import.meta.url).href, 'server/server.js'], { cwd: GAME, env: { ...process.env, PORT: String(port), BITKING_MINT: MINT.toBase58(), BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcPort}`, CLIENT_RPC_URL: `http://127.0.0.1:${rpcPort}`, BITKING_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((r) => server.stdout.on('data', (d) => String(d).includes('BitKing on') && r()));
 }
 await startServer();
@@ -339,6 +339,18 @@ try {
   await signIn();
   await waitToast(/Bull Champion unlocked/, 30000);
   check('session lost during signing: unlocked after signing in again', (await pending()).length === 0);
+
+  // a tab whose cached store config still lists a character retired since: the fresh profile has no price, so it is not offered
+  await page.route('**/api/config', async (r) => {
+    const res = await r.fetch(); const c = await res.json();
+    c.burnItems.excl_retired = { name: 'Retired Pups', card: 'pups', priceTokens: 250_000 };
+    r.fulfill({ response: res, json: c });
+  });
+  await page.reload(); await page.waitForTimeout(500);
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await page.waitForFunction(() => document.querySelector('#walletBtn').textContent.includes('…'), null, { timeout: 5000 }).catch(() => {});
+  check('stale config: a retired character is not offered for burning', await page.locator('#burnItems .item', { hasText: 'Moon Pups' }).count() === 0 && await page.locator('#burnItems .item').count() === 3, await page.locator('#burnItems').innerText());
+  await page.unroute('**/api/config');
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 3 && db.burns.unlocks === 3, JSON.stringify(db.burns));

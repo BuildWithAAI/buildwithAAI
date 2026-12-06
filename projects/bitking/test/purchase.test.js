@@ -125,11 +125,12 @@ test('config: gem packs show the price in effect now, and hide retired packs', a
   const cfg = (await api('GET', '/api/config')).body;
   assert.deepEqual(cfg.tokenItems.gems_medium, { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 });
   assert.equal(cfg.tokenItems.gems_old, undefined);
+  assert.equal(cfg.tokenItems.gems_tiny, undefined, 'not on sale yet');
 });
 
 test('naming a better-value pack does not raise the rate: short payments get the lowest rate of the packs on sale', async () => {
   const r = await api('POST', '/api/purchase', { itemId: 'gems_large', signature: fakeSig('pouch') }, { token });
-  assert.deepEqual([r.status, r.body.underpaid, r.body.credited], [200, true, 100]); // 10,000 tokens = a Pouch, not 120 at the Vault rate
+  assert.deepEqual([r.status, r.body.underpaid, r.body.credited], [200, true, 100]); // 10,000 tokens = a Pouch: not 120 at the Vault rate, not 80 at the rate of a pack not yet on sale
 });
 
 test('gem packs are judged at the price in effect when the payment landed', async () => {
@@ -141,9 +142,9 @@ test('gem packs are judged at the price in effect when the payment landed', asyn
 
 test('a retired pack: paid before it was retired = credited normally; after = gems at the lowest rate', async () => {
   const before = await api('POST', '/api/purchase', { itemId: 'gems_old', signature: fakeSig('beforeRetire') }, { token });
-  assert.deepEqual([before.status, before.body.retired, before.body.credited], [200, undefined, Math.floor(100 * 1.4)]);
+  assert.deepEqual([before.status, before.body.notOnSale, before.body.credited], [200, undefined, Math.floor(100 * 1.4)]);
   const after = await api('POST', '/api/purchase', { itemId: 'gems_old', signature: fakeSig('afterRetire') }, { token });
-  assert.deepEqual([after.status, after.body.retired, after.body.credited], [200, true, 50]); // 5,000 tokens at 0.01, not the old 0.02
+  assert.deepEqual([after.status, after.body.notOnSale, after.body.credited], [200, true, 50]); // 5,000 tokens at 0.01, not the old 0.02
 });
 
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {
@@ -158,6 +159,7 @@ test('sign-in nonce key rotation (used set full) keeps recent nonces valid and r
   assert.equal(await login(a), 200);
   assert.equal(await login(await fresh()), 200); // 3rd use: rotates to generation 2
   assert.equal(await login(b), 200, 'an unused nonce from the previous generation still works');
+  assert.equal(await login(b), 400, 'and it is single use too');
   assert.equal(await login(a), 400, 'replay refused across the rotation');
   for (let i = 0; i < 3; i++) assert.equal(await login(await fresh()), 200); // fills generation 2: rotates again
   assert.equal(await login(old), 400, 'two rotations later, generation-1 nonces are void');

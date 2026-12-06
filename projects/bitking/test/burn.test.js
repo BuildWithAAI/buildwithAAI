@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole } from '../server/lib.js';
+import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -116,4 +116,23 @@ test('catalog: every exclusive has a positive whole-token price and a real exclu
 test('rawToWhole', () => {
   assert.equal(rawToWhole('344400', 6), 0.3444);
   assert.equal(rawToWhole(String(250_000n * 10n ** 6n), 6), 250_000);
+});
+
+test('on sale: since / retired (with a grace period for claims)', () => {
+  const it = { since: 1000, retired: 2000 };
+  assert.deepEqual([999, 1000, 1999, 2000].map((t) => onSaleAt(it, t)), [false, true, true, false]);
+  assert.equal(onSaleAt(it, 2599, 600), true);
+  assert.equal(onSaleAt(it, 2600, 600), false);
+  assert.equal(onSaleAt({}, 0), true);
+});
+
+test('short payments: lowest rate of the packs on sale then, whatever pack is named', () => {
+  const pouch = { gems: 100, priceTokens: 10_000 }, vault = { gems: 1200, priceTokens: 100_000 };
+  const later = { gems: 20, priceTokens: 2_500, since: 5000 }, gone = { gems: 100, priceTokens: 5_000, retired: 1000 };
+  const packs = [pouch, vault, later, gone];
+  assert.equal(proratedGems(vault, 10_000, 2000, packs), 100, 'Pouch rate, not the Vault rate');
+  assert.equal(proratedGems(gone, 10_000, 2000, packs), 100, 'a retired pack pays the lowest rate');
+  assert.equal(proratedGems(vault, 10_000, 6000, packs), 80, 'a pack added later counts only from its start');
+  const allGone = [{ ...pouch, retired: 1 }, { ...vault, retired: 1 }];
+  assert.equal(proratedGems(allGone[1], 100_000, 2000, allGone), 1000, 'nothing on sale: still the lowest rate');
 });

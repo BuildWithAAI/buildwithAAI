@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, base58Decode, ipKey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { isPubkey, base58Decode, ipKey, onSaleAt, proratedGems, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -28,12 +28,12 @@ const MAX_CLAIMS_PER_WALLET = 2;
 const STATUS_BATCH_MS = 250; // unknown signatures cost at most ~4 getSignatureStatuses calls per second in total
 const BALANCE_TTL_MS = Number(process.env.BITKING_BALANCE_TTL_MS ?? 30_000); // holder balance cache (tiers)
 
-// Catalog sanity: `retired` is the unix second an item stopped being sold (a boolean would retire it for every past claim too).
+// Catalog sanity: `since` / `retired` are the unix seconds an item went on / off sale (a boolean would apply to every past claim).
 for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
-  if ('retired' in it && !Number.isFinite(it.retired)) throw new Error(`catalog ${id}: retired must be a unix time in seconds`);
+  for (const k of ['since', 'retired']) if (k in it && !Number.isFinite(it[k])) throw new Error(`catalog ${id}: ${k} must be a unix time in seconds`);
 }
-/** True when the item was no longer sold at unix time `atSec` (a transaction's blockTime). */
-const retiredAt = (item, atSec) => Number.isFinite(item.retired) && atSec >= item.retired;
+// A transaction signed just before an item was retired can land a little later: claims allow this much.
+const RETIRE_GRACE_SEC = 600;
 
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
@@ -255,7 +255,7 @@ async function profileFor(wallet) {
     dailyGems: tier.daily,
     entitlements: [...entitlements],
     // the price that applies right now, exactly as a burn landing now is judged
-    burnPrices: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, burnPriceAt(it, nowSec(), early)])),
+    burnPrices: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => onSaleAt(it, nowSec())).map(([id, it]) => [id, burnPriceAt(it, nowSec(), early)])),
   };
 }
 
@@ -312,7 +312,7 @@ async function claimSignature(req, body, items, settle) {
     if (!by) return null;
     if (by !== w) return [409, { error: 'signature_already_used' }];
     const rec = peekPlayer(w).purchases.find((x) => x.sig === sig) || {};
-    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned, underpaid: rec.underpaid, retired: rec.retired,
+    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned, underpaid: rec.underpaid, notOnSale: rec.notOnSale,
       burnedTokens: rec.burnedRaw ? rawToWhole(rec.burnedRaw, rec.decimals) : undefined, profile: await profileFor(w) }])();
   };
   const early = settled(); if (early) return early;
@@ -330,15 +330,6 @@ async function claimSignature(req, body, items, settle) {
     const n = (walletClaims.get(w) || 1) - 1;
     if (n) walletClaims.set(w, n); else walletClaims.delete(w);
   }
-}
-/**
- * Gems for a payment that did not buy a pack at its price (no tier bonus). The transfer does not say which pack it was for,
- * so it is credited at the LOWEST gems-per-token rate of the packs on sale (and never above the named pack's own rate):
- * naming another pack can never pay better than buying the cheapest one.
- */
-function proratedGems(item, paidWhole, atSec) {
-  const packs = [item, ...Object.values(TOKEN_ITEMS).filter((it) => !retiredAt(it, atSec))];
-  return Math.min(...packs.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec))));
 }
 function recordBurn(w, item, sig, burnedRaw, decimals, unlocked) {
   const s = db.burns;
@@ -359,10 +350,10 @@ function authed(req, max = 60) {
 const routes = {
   'GET /api/config': async () => [200, {
     tokenEnabled: TOKEN_ENABLED, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
-    // retired items are no longer sold, but claims for them are still credited
-    tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => !retiredAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
+    // only items on sale now (claims for retired items are still credited)
+    tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => onSaleAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
     gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
-    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => !retiredAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
+    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => onSaleAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
   }],
 
   // Public burn tracker: tokens destroyed through the store, plus the live on-chain supply.
@@ -388,18 +379,18 @@ const routes = {
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
       const ent = 'card_' + item.card;
-      const retired = retiredAt(item, tx.blockTime); // burned after the character stopped being sold
+      const onSale = onSaleAt(item, tx.blockTime, RETIRE_GRACE_SEC); // false: burned when the character was not sold
       let result;
-      if (check.ok && !retired && !ownsEntitlement(w, ent)) {
+      if (check.ok && onSale && !ownsEntitlement(w, ent)) {
         p.entitlements.push(ent);
         result = { unlocked: item.card };
       } else {
         // Already owned, short of the price, or no longer sold: the tokens are gone either way, so pay them back as gems.
         const gems = refund(check.burned);
         p.gems += gems;
-        result = !check.ok ? { underburned: true, credited: gems, price } : retired ? { retired: true, credited: gems } : { duplicate: true, credited: gems };
+        result = !check.ok ? { underburned: true, credited: gems, price } : !onSale ? { notOnSale: true, credited: gems } : { duplicate: true, credited: gems };
       }
-      if (result.credited === 0) return [402, { error: 'item_retired' }]; // dust burned for a retired item
+      if (result.credited === 0) return [402, { error: 'not_on_sale' }]; // dust burned for an item not on sale
       p.purchases.push({ sig, itemId, kind: 'burn', burnedRaw: check.burned, decimals: check.decimals, at: Date.now(), ...result });
       recordBurn(w, item, sig, check.burned, check.decimals, !!result.unlocked);
       db.usedSignatures[sig] = w;
@@ -436,7 +427,7 @@ const routes = {
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
     return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
       // Priced at the time of the payment (blockTime), like burns: a later price change never strands a pending claim.
-      const price = priceAt(item, tx.blockTime), retired = retiredAt(item, tx.blockTime);
+      const price = priceAt(item, tx.blockTime), onSale = onSaleAt(item, tx.blockTime, RETIRE_GRACE_SEC);
       const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
       const credit = async (result) => {
         const p = player(w);
@@ -446,16 +437,16 @@ const routes = {
         save();
         return [200, { ...result, profile: await profileFor(w) }];
       };
-      if (check.ok && !retired) {
+      if (check.ok && onSale) {
         const prof = await profileFor(w);
         const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
         if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
         return credit({ credited: Math.floor(item.gems * prof.gemMultiplier) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
-      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime) : 0;
-      if (gems < 1) return [402, { error: check.ok ? 'item_retired' : check.reason }];
-      return credit(check.ok ? { credited: gems, retired: true } : { credited: gems, underpaid: true, price });
+      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime, Object.values(TOKEN_ITEMS), RETIRE_GRACE_SEC) : 0;
+      if (gems < 1) return [402, { error: check.ok ? 'not_on_sale' : check.reason }];
+      return credit(check.ok ? { credited: gems, notOnSale: true } : { credited: gems, underpaid: true, price });
     });
   },
 

@@ -57,6 +57,7 @@ const TXS = {
   [fakeSig('victim')]: burnTx(250_000),
   [fakeSig('retiredNow')]: burnTx(250_000),
   [fakeSig('retiredBefore')]: aged(2),
+  [fakeSig('grace')]: burnTx(250_000),
 };
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
@@ -160,6 +161,9 @@ test('burn store end to end', async () => {
   assert.equal(cfg.tokenEnabled, false, 'gem packs stay off without a treasury');
   assert.ok(cfg.burnItems.excl_champion && cfg.burnItems.excl_astro && cfg.burnItems.excl_shogun);
   assert.equal(cfg.burnItems.excl_retired, undefined, 'retired items are not offered');
+  assert.equal(cfg.burnItems.excl_grace, undefined, 'hidden from the moment it is retired');
+  const prof = (await api('GET', '/api/profile', null, token)).body;
+  assert.ok(prof.burnPrices.excl_champion && !('excl_retired' in prof.burnPrices) && !('excl_grace' in prof.burnPrices), 'a stale tab cannot price a retired burn');
   assert.ok(!Object.values(cfg.gemItems).some((it) => String(it.grants.entitlement).startsWith('card_')), 'no exclusive cards for gems');
 
   assert.equal((await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig(1) })).status, 401);
@@ -267,12 +271,14 @@ test('signatures must be 64 bytes, and one bad entry cannot fail everyone\'s bat
   assert.deepEqual([p.status, p.body.retry], [503, true]);
 });
 
-test('a retired character: a burn from before it was retired unlocks it; a later burn becomes gems', async () => {
+test('a retired character: a burn from before it was retired (or within 10 min after) unlocks it; a later burn becomes gems', async () => {
   const after = await api('POST', '/api/burn', { itemId: 'excl_retired', signature: fakeSig('retiredNow') }, token);
-  assert.deepEqual([after.status, after.body.retired, after.body.unlocked, after.body.credited], [200, true, undefined, Math.floor(250_000 * 550 / 50_000)]);
+  assert.deepEqual([after.status, after.body.notOnSale, after.body.unlocked, after.body.credited], [200, true, undefined, Math.floor(250_000 * 550 / 50_000)]);
   assert.ok(!after.body.profile.entitlements.includes('card_pups'));
   const before = await api('POST', '/api/burn', { itemId: 'excl_retired', signature: fakeSig('retiredBefore') }, token);
   assert.deepEqual([before.status, before.body.unlocked], [200, 'pups']);
+  const grace = await api('POST', '/api/burn', { itemId: 'excl_grace', signature: fakeSig('grace') }, token);
+  assert.deepEqual([grace.status, grace.body.unlocked], [200, 'rider'], 'signed just before the retirement, landed just after');
 });
 
 let replay;
