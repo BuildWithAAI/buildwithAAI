@@ -40,7 +40,9 @@ function renderMenu() {
   const tb = $('tierBox');
   if (profile) {
     tb.classList.remove('hidden');
-    tb.innerHTML = `Tier: <b>${profile.tier}</b>${profile.early ? ' · <b>⭐ Early Buyer</b>' : ''} · Gem bonus +${Math.round((profile.gemMultiplier - 1) * 100)}%`;
+    tb.innerHTML = profile.balanceError // the server could not read the balance: its tier and bonus are unknown, not zero
+      ? `Tier: <b>?</b>${profile.early ? ' · <b>⭐ Early Buyer</b>' : ''} · balance unavailable right now`
+      : `Tier: <b>${profile.tier}</b>${profile.early ? ' · <b>⭐ Early Buyer</b>' : ''} · Gem bonus +${Math.round((profile.gemMultiplier - 1) * 100)}%`;
   } else tb.classList.add('hidden');
 }
 const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
@@ -53,7 +55,7 @@ $('battleBtn').onclick = async () => {
   try { await assetsReady; } finally { battleStarting = false; }
   if (activeScreen() !== 'menu') return; // the player opened Deck or Store meanwhile
   reloadSave();
-  if (save.deck.some((k) => !CARDS[k])) return toast('Your deck has a card from a newer version of the game. Reload the page.', 3500);
+  if (save.deck.some((k) => !CARDS[k])) return toast('Your deck has a card this version of the game does not know. Reload the page, or remove it in Deck.', 4000);
   if (save.deck.length !== 8) return toast(`Your deck has ${save.deck.length}/8 cards. Open Deck to finish it.`, 3000);
   const locked = save.deck.filter((k) => !owned(k)).map((k) => CARDS[k].name);
   if (locked.length) return toast(profile ? `This wallet does not own ${locked.join(', ')}. Swap it out in Deck.` : `Connect your wallet to play with ${locked.join(', ')}.`, 3500);
@@ -117,6 +119,15 @@ function renderDeck() {
       };
     }
     row.appendChild(up); list.appendChild(row);
+  }
+  // cards this version does not know (saved by a newer version in another tab, or removed by an update): a reload fixes
+  // the first, only removing them fixes the second
+  for (const key of new Set(save.deck.filter((k) => !CARDS[k]))) {
+    const row = document.createElement('div');
+    row.className = 'row unknown';
+    row.innerHTML = '<div class="info"><b>Unknown card</b> ✅<br><small class="abil">From another version of the game. Tap to remove it from your deck.</small></div>';
+    row.querySelector('.info').onclick = () => { editSave(() => { save.deck = save.deck.filter((k) => k !== key); }); renderDeck(); };
+    list.appendChild(row);
   }
   if (save.deck.length < 8) list.insertAdjacentHTML('afterbegin', '<p style="color:#ffd23f">Add cards until your deck has 8.</p>');
 }
@@ -254,7 +265,9 @@ function renderStore() {
   }
   if (!session) perks.innerHTML = '<div class="perk">Connect your wallet to buy with the token and unlock holder perks.</div>';
   else {
-    perks.innerHTML = `<div class="perk">${short(profile.wallet)} · Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? `<br>⭐ <b>Early Buyer</b>: Genesis tower aura + ${cfg.earlyBuyer.burnDiscountPct}% off exclusive characters` : ''} <button class="pill" id="signOutBtn">Sign out</button></div>`;
+    const holder = profile.balanceError ? 'balance unavailable right now (gem packs still get your tier bonus when credited)'
+      : `Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>`;
+    perks.innerHTML = `<div class="perk">${short(profile.wallet)} · ${holder}${profile.early ? `<br>⭐ <b>Early Buyer</b>: Genesis tower aura + ${cfg.earlyBuyer.burnDiscountPct}% off exclusive characters` : ''} <button class="pill" id="signOutBtn">Sign out</button></div>`;
     $('signOutBtn').onclick = signOut;
     if (profile.canClaimEarly) perks.appendChild(claimBtn(`Claim ${cfg.earlyBuyer.welcomeGems} early-buyer gems`, 'early'));
     if (profile.canClaimDaily) perks.appendChild(claimBtn(`Claim daily ${profile.dailyGems} gems`, 'daily'));
@@ -284,12 +297,13 @@ function renderStore() {
   if (session) kickRetry();
   for (const [id, it] of Object.entries(cfg.tokenItems)) {
     const mult = profile?.gemMultiplier || 1; // bonus rounded like the server's gemsWithBonus
-    ti.appendChild(item(it.name, `${it.gems} gems${mult > 1 ? ` → <b>${Math.floor((it.gems * Math.round(mult * 100)) / 100)}</b> with your bonus` : ''}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
+    const bonus = profile?.balanceError ? ' + your tier bonus' : mult > 1 ? ` → <b>${Math.floor((it.gems * Math.round(mult * 100)) / 100)}</b> with your bonus` : '';
+    ti.appendChild(item(it.name, `${it.gems} gems${bonus}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
   }
   if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Token payments are not configured on this server yet.</p>');
   for (const [id, it] of Object.entries(cfg.gemItems)) {
     const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
-    gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost, () => spendGems(id, it)));
+    gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost || spending, () => spendGems(id, it)));
   }
   $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile?.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${cfg.earlyBuyer.bonus * 100}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
 }
@@ -308,18 +322,21 @@ function claimBtn(label, kind) {
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
 /** Buy `shown` (the offer exactly as this button showed it: the server refuses it if the offer changed since). */
+let spending = false; // one gem purchase at a time: a double tap must not buy twice
 async function spendGems(itemId, shown) {
+  if (spending) return;
+  spending = true;
+  if (activeScreen() === 'store') renderStore(); // greys the buttons out
   const t = session;
   try { if (!adopt(t, (await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t)).profile)) return; }
   catch (e) {
     if (e.message === 'price_changed') { // the store changed since this tab showed it: show the new offer, charge nothing
       cfg = null; await loadConfig();
-      if (activeScreen() === 'store') renderStore();
       return toast('This offer just changed. Check it and tap again.', 3500);
     }
     if (e.status !== 401) toast(e.message);
     return;
-  }
+  } finally { spending = false; if (activeScreen() === 'store') renderStore(); }
   // bought: a failed gold pull does not undo that (the gold stays on the server and comes with the next pull)
   let pulled = true;
   try { await pullGold(); } catch { pulled = false; }
@@ -461,13 +478,15 @@ async function neverLanded(pb) {
  * is still credited. Already-credited ones come back as `alreadyClaimed` (silently). Returns how many were added; never throws.
  * The RPC lists every transaction that merely MENTIONS the wallet, and anyone can send one with a BitKing memo, so a
  * candidate is kept only if this wallet paid its fee (the client always builds ours that way). Ones that are not ours
- * are remembered while the scan reaches them, so a flood of fakes is worked through 100 per sign-in.
+ * are remembered while the scan reaches them, so a flood of fakes is worked through 100 per sign-in. One list per wallet:
+ * a scan prunes only the list of the wallet it scanned (another wallet's sign-in must not forget this one's fakes).
  */
-const FOREIGN_KEY = 'bitking.foreignClaims.v1';
+const OLD_FOREIGN_KEY = 'bitking.foreignClaims.v1', foreignKey = (w) => `${OLD_FOREIGN_KEY}.${w}`;
 async function recoverClaims(wallet) {
   try {
     if (!(await loadConfig())) return 0;
-    const foreign = JSON.parse(localStorage.getItem(FOREIGN_KEY) || '[]');
+    // the device-wide list of older versions: the first wallet to sign in keeps what its scan still reaches
+    const foreign = [...JSON.parse(localStorage.getItem(foreignKey(wallet)) || '[]'), ...JSON.parse(localStorage.getItem(OLD_FOREIGN_KEY) || '[]')];
     const known = new Set([...pendingClaims().map((x) => x.signature), ...settledClaims(), ...foreign]);
     const found = [], scanned = new Set();
     let before;
@@ -505,7 +524,10 @@ async function recoverClaims(wallet) {
     }));
     // Remembered for as long as the scan still reaches them (30 days / 20,000 transactions), never cut by count:
     // a forgotten fake would take a slot again and could keep an older real claim out of reach.
-    try { localStorage.setItem(FOREIGN_KEY, JSON.stringify([...foreign.filter((sig) => scanned.has(sig)), ...notMine.map((x) => x.signature)])); } catch { /* storage full */ }
+    try {
+      localStorage.setItem(foreignKey(wallet), JSON.stringify([...new Set([...foreign.filter((sig) => scanned.has(sig)), ...notMine.map((x) => x.signature)])]));
+      localStorage.removeItem(OLD_FOREIGN_KEY);
+    } catch { /* storage full */ }
     const now = new Set(pendingClaims().map((x) => x.signature)); // may have changed while scanning
     const add = mine.filter((x) => !now.has(x.signature));
     if (add.length) setPendingClaims([...pendingClaims(), ...add]);
@@ -588,12 +610,15 @@ async function retryPending() {
 }
 
 /** After the wallet sent a transaction: wait for it, then claim it. Never reports "failed": the tokens may be gone. */
+const CONFIRM_WAIT_MS = 90_000; // a blockhash lives about 60-90 s; a browser RPC that stopped answering would never end the wait
 async function finishClaim(conn, pb, blockhash) {
   const mine = () => sessionWallet() === pb.wallet;
   claiming.add(pb.signature);
   try {
-    try { await conn.confirmTransaction({ signature: pb.signature, blockhash, lastValidBlockHeight: pb.lastValidBlockHeight }, 'confirmed'); }
-    catch { /* timeout or expiry here does not prove anything; the server and the chain decide */ }
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), CONFIRM_WAIT_MS);
+    try { await conn.confirmTransaction({ signature: pb.signature, blockhash, lastValidBlockHeight: pb.lastValidBlockHeight, abortSignal: stop.signal }, 'confirmed'); }
+    catch { /* timeout or expiry here does not prove anything; the server (its own RPC) and the chain decide */ }
+    finally { clearTimeout(timer); }
     for (let i = 0; i < 4 && mine(); i++) {
       if (await settleClaim(pb)) { removePending(pb.signature); return true; }
       if (mine()) await sleep(3000);

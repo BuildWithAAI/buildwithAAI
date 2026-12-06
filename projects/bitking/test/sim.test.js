@@ -268,4 +268,5 @@ test('card text names every damage and splash the rules apply', () => {
     if (c.splash) assert.match(c.ability, /splash/i, k);
     if (c.active?.dmg) assert.match(c.ability, new RegExp(`\\b${c.active.dmg} (area )?damage`), k);
   }
+  assert.match(CARDS.ronin.ability, /dashes to enemy units .*\(not buildings\)/, 'the Moon Dash never goes to a tower or building');
 });

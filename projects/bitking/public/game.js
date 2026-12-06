@@ -57,7 +57,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   const inArena = (p) => p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
   function tryPlay(p) {
     const err = b.play('p', selected, p.x, p.y);
-    if (err === 'bad_drop') { ui.toast(p.y < POCKET_TOP && b.guardDown.e[p.x < W / 2 ? 0 : 1] ? 'Too deep: deploy between the fallen tower and the river' : 'Deploy on your side of the river'); return false; }
+    if (err === 'bad_drop') { ui.toast(p.y < POCKET_TOP && b.guardDown.e[p.x < W / 2 ? 0 : 1] ? 'Too deep: the pocket reaches 5 tiles from the river (highlighted)' : 'Deploy on your side of the river'); return false; }
     if (err === 'no_bits') { ui.toast('Not enough Bits'); return false; }
     if (err === 'champion_alive') { ui.toast('Your Champion is already on the field'); return false; }
     if (err) return false;

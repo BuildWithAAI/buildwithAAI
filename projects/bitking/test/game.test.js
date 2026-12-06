@@ -1,7 +1,8 @@
 // The battle screen (public/game.js) on a minimal fake DOM: level matching, input messages, the ability button.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lvlMult, DECK_CARDS, CARDS } from '../public/sim.js';
+import fs from 'node:fs';
+import { lvlMult, DECK_CARDS, CARDS, POCKET_TOP, RIVER_TOP, TILE } from '../public/sim.js';
 
 const noop = () => {};
 const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : /^create(Linear|Radial)Gradient$/.test(k) ? () => ({ addColorStop: noop }) : noop), set: (t, k, v) => ((t[k] = v), true) });
@@ -64,13 +65,16 @@ test('a drop too deep in the pocket says where the pocket is', () => {
     assert.equal(toasts.length, n + 1);
     return toasts.at(-1);
   };
-  assert.equal(drop(60, 100), 'Too deep: deploy between the fallen tower and the river');
+  assert.equal(drop(60, 100), 'Too deep: the pocket reaches 5 tiles from the river (highlighted)');
   assert.equal(drop(300, 100), 'Deploy on your side of the river', 'that side still has its tower');
-  assert.equal(drop(60, 215), 'Too deep: deploy between the fallen tower and the river', 'the message and the rule share one edge');
+  assert.equal(drop(60, 215), 'Too deep: the pocket reaches 5 tiles from the river (highlighted)', 'the message and the rule share one edge');
   assert.equal(b.ents.filter((u) => u.team === 'p' && u.key === 'knight').length, 0);
   const n = toasts.length;
   canvas.listeners.pointerdown.forEach((f) => f({ clientX: 60, clientY: 216 }));
   assert.deepEqual([toasts.length, b.ents.filter((u) => u.team === 'p' && u.key === 'knight').length], [n, 1], 'the pocket itself takes the drop');
+  // the README and the message state the same depth as the rule
+  assert.equal((RIVER_TOP - POCKET_TOP) / TILE, 5);
+  assert.match(fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /Pocket: .*up to 5 tiles from the river/);
 });
 
 test('the Champion ability button is hidden and inert once the match is over', () => {

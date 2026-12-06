@@ -19,6 +19,8 @@ const GAME = path.resolve(HERE, '..', '..');
 const OUT = path.join(HERE, 'out'); fs.mkdirSync(OUT, { recursive: true });
 const kp = web3.Keypair.generate();
 const WALLET = kp.publicKey.toBase58();
+const kpB = web3.Keypair.generate(); // a second wallet used on the same device
+let activeKp = kp; // the account the fake Phantom has selected
 const MINT = new web3.PublicKey('Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6');
 const DECIMALS = 6;
 const ATA = spl.getAssociatedTokenAddressSync(MINT, kp.publicKey, false, spl.TOKEN_PROGRAM_ID).toBase58();
@@ -35,11 +37,17 @@ const seen = (s) => txs[s] && !hidden.has(s);
 const BLOCKHASH = web3.Keypair.generate().publicKey.toBase58();
 const rpcPort = 30000 + Math.floor(Math.random() * 10000);
 const rpcLog = [];
+let browserRpcDown = false, wsSilent = false; // the browser's RPC stops answering (the server's own RPC still works)
+const scanned = []; // addresses getSignaturesForAddress was asked for
+let getTxCalls = 0;
+const ataOf = (addr) => spl.getAssociatedTokenAddressSync(MINT, new web3.PublicKey(addr), false, spl.TOKEN_PROGRAM_ID).toBase58();
+const mentions = (t, addr) => t.transaction.message.accountKeys.some((k) => [addr, ataOf(addr)].includes(k.pubkey ?? k));
 const rpc = http.createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', '*');
   res.setHeader('access-control-allow-methods', 'POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.end();
+  if (browserRpcDown && req.headers.origin) { res.statusCode = 503; return res.end('{}'); } // only the page's requests
   let body = ''; for await (const c of req) body += c;
   const reqs = JSON.parse(body);
   if (!Array.isArray(reqs) && reqs.method === 'getSignaturesForAddress' && sigsDelay) await new Promise((r) => setTimeout(r, sigsDelay));
@@ -54,13 +62,14 @@ const rpc = http.createServer(async (req, res) => {
       case 'getBlockHeight': result = blockHeight; break;
       case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (seen(s) ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
       case 'getTransaction': { // like a node without v1 support; encoding 'json' gives accountKeys as plain strings
+        getTxCalls++;
         const t = seen(params[0]) ? txs[params[0]] : null, max = params[1]?.maxSupportedTransactionVersion;
         if (max === 1) { error = { code: -32602, message: 'Invalid params: unsupported maxSupportedTransactionVersion 1' }; break; }
         if (t?.version === 1) { error = { code: -32015, message: 'Transaction version (1) is not supported by the requesting client' }; break; }
         result = t && params[1]?.encoding === 'json' ? { ...t, transaction: { ...t.transaction, message: { ...t.transaction.message, accountKeys: t.transaction.message.accountKeys.map((k) => k.pubkey ?? k) } } } : t;
         break;
       }
-      case 'getSignaturesForAddress': result = Object.keys(txs).filter(seen).reverse().map((signature) => { // newest first, memo as the RPC formats it
+      case 'getSignaturesForAddress': scanned.push(params[0]); result = Object.keys(txs).filter(seen).filter((s) => mentions(txs[s], params[0])).reverse().map((signature) => { // newest first, memo as the RPC formats it
         const t = txs[signature], m = t.transaction.message.instructions.find((i) => i.program === 'spl-memo')?.parsed;
         return { signature, slot: 100, err: null, memo: m ? `[${m.length}] ${m}` : null, blockTime: t.blockTime, confirmationStatus: 'confirmed' };
       }); break;
@@ -85,7 +94,7 @@ wss.on('connection', (ws) => ws.on('message', (m) => {
   if (msg.method === 'signatureSubscribe') {
     const id = subId++;
     ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: id }));
-    setTimeout(() => ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'signatureNotification', params: { result: { context: { slot: 100 }, value: { err: null } }, subscription: id } })), 50);
+    if (!wsSilent) setTimeout(() => ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'signatureNotification', params: { result: { context: { slot: 100 }, value: { err: null } }, subscription: id } })), 50);
   } else if (msg.method?.endsWith('Unsubscribe')) ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: true }));
   else ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: subId++ }));
 }));
@@ -180,7 +189,8 @@ try {
     await page.click('#walletBtn');
     await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Connected'), null, { timeout: 15000 });
   }
-  await page.exposeFunction('__nodeSignMessage', (b64) => Buffer.from(crypto.sign(null, Buffer.from(b64, 'base64'), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(kp.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' }))).toString('base64'));
+  await page.exposeFunction('__nodeSignMessage', (b64) => Buffer.from(crypto.sign(null, Buffer.from(b64, 'base64'), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(activeKp.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' }))).toString('base64'));
+  await page.exposeFunction('__nodeWallet', () => activeKp.publicKey.toBase58());
   let duringSign = null; // optional async hook run while the "wallet popup" is open
   let duringConnect = null; // optional async hook run while Phantom's connect/unlock popup is open
   let onPackTx = null; // receives a gem-pack transaction (not a burn) instead of sending it
@@ -203,7 +213,7 @@ try {
     window.phantom = { solana: {
       isPhantom: true, publicKey: null,
       // like Phantom: no key until connect() on each page load. onlyIfTrusted is refused here (worst case: site not trusted).
-      async connect(opts) { window.__connects = (window.__connects || 0) + 1; if (opts?.onlyIfTrusted) throw new Error('User rejected the request.'); await window.__nodeOnConnect?.(); const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey(WALLET); return { publicKey: this.publicKey }; },
+      async connect(opts) { window.__connects = (window.__connects || 0) + 1; if (opts?.onlyIfTrusted) throw new Error('User rejected the request.'); await window.__nodeOnConnect?.(); const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey((await window.__nodeWallet?.()) ?? WALLET); return { publicKey: this.publicKey }; },
       async disconnect() { this.publicKey = null; },
       async signMessage(bytes) { let s = ''; for (const b of bytes) s += String.fromCharCode(b); const sig = atob(await window.__nodeSignMessage(btoa(s))); return { signature: Uint8Array.from(sig, (c) => c.charCodeAt(0)) }; },
       async signAndSendTransaction(tx) { const m = tx.serializeMessage(); let s = ''; for (const b of m) s += String.fromCharCode(b); return { signature: await window.__nodeSendTx(btoa(s)) }; },
@@ -417,7 +427,7 @@ try {
   await page.reload(); await page.waitForTimeout(500);
   await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
   await page.waitForFunction(() => document.querySelector('#walletBtn').textContent.includes('…'), null, { timeout: 5000 }).catch(() => {});
-  check('stale config: a retired character is not offered for burning', await page.locator('#burnItems .item', { hasText: 'Moon Pups' }).count() === 0 && await page.locator('#burnItems .item').count() === 3, await page.locator('#burnItems').innerText());
+  check('stale config: a retired character is not offered for burning', await page.locator('#burnItems .item', { hasText: 'Moon Pups' }).count() === 0 && await page.locator('#burnItems .item').count() === 4, await page.locator('#burnItems').innerText());
   await page.unroute('**/api/config');
 
   // a character added by a newer deploy than this tab's game code (unknown card, but priced): skipped, the store still renders
@@ -435,7 +445,7 @@ try {
   await page.reload(); await page.waitForTimeout(500);
   await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
   await page.waitForTimeout(500);
-  check('unknown card from a newer deploy: skipped, rest of the store renders', errors.length === pageErrorsBefore && await page.locator('#burnItems .item').count() === 3 && await page.locator('#gemItems .item').count() > 0, JSON.stringify(errors.slice(pageErrorsBefore)));
+  check('unknown card from a newer deploy: skipped, rest of the store renders', errors.length === pageErrorsBefore && await page.locator('#burnItems .item').count() === 4 && await page.locator('#gemItems .item').count() > 0, JSON.stringify(errors.slice(pageErrorsBefore)));
   await page.unroute('**/api/config'); await page.unroute('**/api/profile');
 
   // another device: a burn landed but was never claimed there, and this browser has no record of it.
@@ -473,8 +483,9 @@ try {
     const dbNow = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
     check('lost claim from another device: recovered on sign-in and credited', dbNow.usedSignatures[lostSig] === WALLET && dbNow.players[WALLET].gems === gemsBefore + 55 && (await pending()).length === 0, `gems ${gemsBefore} -> ${dbNow.players[WALLET].gems}`);
     check('recovery: already-credited burns claimed again silently', !toasts.some((t) => /Already credited/.test(t)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.settledClaims.v1') || '[]').length)) === 4, JSON.stringify(toasts));
-    check('recovery ignores a memo transaction the wallet did not pay for (remembered, never claimed)', !claimPosts.includes(fakeSig) && (await page.evaluate((s) => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1') || '[]').includes(s), fakeSig)), JSON.stringify(claimPosts.length));
-    const foreignNow = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1') || '[]'));
+    const foreignNow = await page.evaluate((w) => JSON.parse(localStorage.getItem('bitking.foreignClaims.v1.' + w) || '[]'), WALLET);
+    check('recovery ignores a memo transaction the wallet did not pay for (remembered for this wallet, never claimed)', !claimPosts.includes(fakeSig) && foreignNow.includes(fakeSig), JSON.stringify(claimPosts.length));
+    check('the device-wide list of older versions is folded into the wallet list once', await page.evaluate(() => localStorage.getItem('bitking.foreignClaims.v1')) === null);
     check('recovery files transactions of a version it cannot read as not ours (they cannot block real claims)', v1Sigs.every((x) => foreignNow.includes(x)) && v1Sigs.every((x) => !claimPosts.includes(x)), `${v1Sigs.filter((x) => foreignNow.includes(x)).length}/60`);
     check('recovery forgets fakes only once the scan no longer reaches them', !foreignNow.includes(staleForeign) && foreignNow.includes(fakeSig));
     check('recovery skips gem-pack memos on a burn-only server', !claimPosts.includes(packSig) && !(await pending()).some((x) => x.signature === packSig));
@@ -517,7 +528,15 @@ try {
     await tab2.evaluate(() => { const v = JSON.parse(localStorage.getItem('bitking.save.v1')); v.deck = [...v.deck.slice(0, 7), 'future_hero']; localStorage.setItem('bitking.save.v1', JSON.stringify(v)); });
     await page.waitForTimeout(300);
     await page.click('#deck .back'); await page.click('#battleBtn'); await page.waitForTimeout(200);
-    check('a deck saved by a newer version in another tab: no crash, Battle says to reload', errors.length === errorsBefore && /newer version/.test(await toastText()) && await page.locator('#battle.active').count() === 0, `${JSON.stringify(errors.slice(errorsBefore))} ${await toastText()}`);
+    check('a deck saved by a newer version in another tab: no crash, Battle says to reload or remove it', errors.length === errorsBefore && /does not know\. Reload the page, or remove it in Deck/.test(await toastText()) && await page.locator('#battle.active').count() === 0, `${JSON.stringify(errors.slice(errorsBefore))} ${await toastText()}`);
+    // after an update removed a card, a reload does not help: the Deck screen shows it and a tap removes it
+    await page.click('#deckBtn'); await page.waitForTimeout(200);
+    const unknown = page.locator('#deckList .row.unknown');
+    const shownUnknown = await unknown.count();
+    await unknown.locator('.info').click(); await page.waitForTimeout(200);
+    const deckNow = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).deck);
+    check('an unknown card in the deck is listed in Deck and a tap removes it', shownUnknown === 1 && !deckNow.includes('future_hero') && deckNow.length === 7 && await unknown.count() === 0, JSON.stringify(deckNow));
+    await page.click('#deck .back');
     await tab2.evaluate((d) => { const v = JSON.parse(localStorage.getItem('bitking.save.v1')); v.deck = d; localStorage.setItem('bitking.save.v1', JSON.stringify(v)); }, deckBefore);
     await tab2.close();
     await page.waitForTimeout(200);
@@ -582,6 +601,36 @@ try {
     await page.click('#store .back');
   }
 
+  // a double tap on a gem-store item buys it once
+  {
+    const spends = [], onReq = (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/spend')) spends.push(1); };
+    page.on('request', onReq);
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').dblclick();
+    await waitToast(/Purchased/, 10000); await page.waitForTimeout(500);
+    page.off('request', onReq);
+    check('a double tap on a gem-store item buys it once', spends.length === 1, `${spends.length} purchases`);
+    await page.click('#store .back');
+  }
+
+  // the server cannot read the holder balance: tier, balance and bonus are shown as unknown, not as zero
+  {
+    await page.route('**/api/profile', async (r) => {
+      const res = await r.fetch(); const j = await res.json();
+      Object.assign(j, { balance: 0, balanceError: 'balance_unavailable', tier: 'Peasant', gemMultiplier: 1, canClaimDaily: false, dailyGems: 0 }); // as profileFor answers then
+      await r.fulfill({ response: res, json: j });
+    });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    const menuTier = await page.textContent('#tierBox');
+    await page.click('#storeBtn'); await page.waitForSelector('#tokenItems .item');
+    const perk = await page.textContent('#perks'), pack = await page.locator('#tokenItems .item').first().innerText();
+    check('balance unavailable: menu and store say so instead of showing Peasant / balance 0 / +0%', /balance unavailable/.test(menuTier) && !/Peasant/.test(menuTier) && /balance unavailable/.test(perk) && !/Peasant|balance 0/.test(perk) && /your tier bonus/.test(pack), `${menuTier} | ${perk.slice(0, 120)} | ${pack.replace(/\s+/g, ' ')}`);
+    await page.unroute('**/api/profile');
+    await page.click('#store .back');
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+  }
+
   // gem packs (this server sells none: the store config is faked to sell the Pouch)
   {
     const SQUADS = new web3.PublicKey('SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf');
@@ -627,6 +676,59 @@ try {
   check('claim past the 30-day window: dropped with a message', (await pending()).length === 0, await toastText());
   await page.click('#store .back');
 
+  // two wallets on one device: signing in with the second must not make the first forget the fakes it already checked,
+  // or a flood of them keeps an older real claim of the first out of reach for good
+  {
+    const realSig = landBurn(5_000n, 'BitKing burn: excl_astro'); // sent from another device, never claimed here
+    for (let i = 0; i < 110; i++) { // newer spam that mentions the wallet's token account, paid for by someone else
+      const sig = encodeB58(crypto.randomBytes(64));
+      txs[sig] = structuredClone(txs[realSig]);
+      txs[sig].transaction.message.accountKeys[0] = { pubkey: web3.Keypair.generate().publicKey.toBase58(), signer: true, writable: true, source: 'transaction' };
+    }
+    const claimed = [];
+    const onReq = (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn')) claimed.push(JSON.parse(r.postData()).signature); };
+    page.on('request', onReq);
+    const signOutNow = async () => { await page.click('#storeBtn'); await page.click('#signOutBtn'); await page.click('#store .back'); };
+    const scanDone = async (addr, minTx) => { // the scan asked for this address, then made its lookups
+      const n0 = scanned.filter((a) => a === addr).length, t0 = getTxCalls;
+      await signIn();
+      const end = Date.now() + 20000;
+      while (Date.now() < end && (scanned.filter((a) => a === addr).length === n0 || getTxCalls - t0 < minTx)) await page.waitForTimeout(100);
+      await page.waitForTimeout(800);
+    };
+    await signOutNow(); await scanDone(WALLET, 100); // A: works through the newest 100, the real claim is past them
+    const firstReached = claimed.includes(realSig);
+    await signOutNow(); activeKp = kpB; await scanDone(kpB.publicKey.toBase58(), 0); // B on the same device
+    await signOutNow(); activeKp = kp; await scanDone(WALLET, 1); // A again: the fakes it checked are skipped
+    const end = Date.now() + 15000;
+    while (Date.now() < end && !claimed.includes(realSig)) await page.waitForTimeout(100);
+    page.off('request', onReq);
+    check('two wallets on one device: the second sign-in of the first still gets past the fakes it checked', !firstReached && claimed.includes(realSig), `first ${firstReached}, claimed ${claimed.includes(realSig)}`);
+    await page.waitForTimeout(1000);
+  }
+
+  // the browser's RPC stops answering right after a burn is sent (the server's RPC still sees it): the wait for it is
+  // bounded, so the claim goes to the server instead of hanging with every burn button disabled
+  {
+    await page.clock.install(); // fake timers (time still flows) so the bounded wait can be fast-forwarded
+    await page.reload(); await page.waitForTimeout(500);
+    await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+    await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Rocket Shiba') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    const claims = [];
+    const onReq = (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn')) claims.push(1); };
+    page.on('request', onReq);
+    duringSign = async () => { browserRpcDown = true; wsSilent = true; };
+    await burnBtn('Rocket Shiba').click();
+    await page.waitForTimeout(4000);
+    const before = claims.length;
+    await page.clock.fastForward(91_000);
+    await waitToast(/Spare Rocket unlocked/, 20000).catch(() => {});
+    page.off('request', onReq);
+    check('a stalled browser RPC after a burn: no claim while waiting, then the bounded wait ends and the server credits it', before === 0 && /Spare Rocket unlocked/.test(await toastText()), `${before} claims before, toast "${await toastText()}"`);
+    browserRpcDown = false; wsSilent = false;
+    await page.click('#store .back');
+  }
+
   // a double tap on BATTLE while the card art is still loading starts one battle, with one result and one reward
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -647,8 +749,8 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 5 && db.burns.unlocks === 3, JSON.stringify(db.burns));
-  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[149]|429|502)/.test(e)); // injected failures; expected 401/404/409 replies
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 7 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[149]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
   await browser.close(); server.kill(); rpc.close(); wss.close(); fs.rmSync(dataDir, { recursive: true, force: true });

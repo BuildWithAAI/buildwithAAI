@@ -25,7 +25,7 @@ export const CARDS = {
   bolt: { name: 'Pump Bolt', role: 'Small spell', size: 40, cost: 2, type: 'spell', dmg: 160, radius: 40, towerMult: 0.2, stun: 0.5,
     ability: 'Stuns for 0.5s and resets attacks (not towers). 20% damage to towers.' },
   ronin: { name: 'Shiba Ronin', role: 'Assassin', size: 48, cost: 4, type: 'unit', hp: 580, dmg: 140, hit: 1.0, range: 14, speed: SPEED.fast, r: 10, sight: 120,
-    dash: { min: 40, max: 90, speed: 220, cooldown: 3 }, ability: 'Moon Dash: dashes to targets 2-4.5 tiles away, untouchable while dashing.' },
+    dash: { min: 40, max: 90, speed: 220, cooldown: 3 }, ability: 'Moon Dash: dashes to enemy units 2-4.5 tiles away (not buildings), untouchable while dashing.' },
   pups: { name: 'Moon Pups', role: 'Air swarm', size: 32, cost: 3, type: 'unit', count: 3, hp: 150, dmg: 50, hit: 0.8, range: 10, speed: SPEED.fast, r: 7, sight: 110, air: true,
     ability: 'Flying: crosses the river anywhere. Only units that hit air, towers, spells and Tongue Lash can hit them.' },
   oracle: { name: 'Ribbit Oracle', role: 'Healer', size: 44, cost: 3, type: 'unit', hp: 360, dmg: 50, hit: 1.2, range: 70, speed: SPEED.medium, r: 9, sight: 110, ranged: true, hitsAir: true,
