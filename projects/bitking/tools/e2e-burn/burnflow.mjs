@@ -801,6 +801,7 @@ try {
     const save0 = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')));
     const btn = page.locator('#deckList .row', { hasText: 'Swamp Sniper' }).locator('button', { hasText: '⬆' });
     const cost = Number((await btn.textContent()).replace(/\D/g, ''));
+    await btn.scrollIntoViewIfNeeded();
     const box = await btn.boundingBox();
     await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
