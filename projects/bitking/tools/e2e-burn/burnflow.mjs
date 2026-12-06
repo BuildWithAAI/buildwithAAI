@@ -598,6 +598,7 @@ try {
     const shown = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
     await waitToast(/This offer just changed/, 8000);
+    check('a toast does not swallow taps on what is under it', await page.evaluate(() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(); return !t.classList.contains('hidden') && r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== t; }));
     const after = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
     check('a gem-store price changed since the tab loaded: refused, nothing charged, new price shown', /49 💎/.test(shown) && /50 💎/.test(after) && gemsBefore === await page.evaluate(() => document.querySelector('#gemPill')?.textContent), `${shown.replace(/\s+/g, ' ')} -> ${after.replace(/\s+/g, ' ')}`);
     await page.unroute('**/api/config');

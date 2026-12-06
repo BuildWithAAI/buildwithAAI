@@ -78,7 +78,7 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { padd
 .overlay { position: absolute; inset: 0; background: #000b; display: flex; align-items: center; justify-content: center; z-index: 10; }
 .panel { background: linear-gradient(#4B1E8C, #1a0f3a); border: 3px solid var(--gold); border-radius: 22px; padding: 26px; text-align: center; width: 82%; box-shadow: 0 0 40px #F7931A55; }
 .panel h2 { font-size: 34px; margin: 0 0 8px; color: var(--gold); }
-.toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: #12122Bee; border: 2px solid var(--gold); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 20; max-width: 90%; text-align: center; }
+.toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: #12122Bee; border: 2px solid var(--gold); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 20; max-width: 90%; text-align: center; pointer-events: none; } /* a message, not a control: taps reach what is under it */
 
 .lore-intro { font-size: 14px; line-height: 1.45; opacity: .9; background: linear-gradient(135deg, #F7931A22, #4B1E8C66); border: 2px solid #FFC93C55; border-radius: 16px; padding: 12px 14px; margin-top: 10px; }
 .tribe { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; color: var(--gold); font-size: 17px; }
