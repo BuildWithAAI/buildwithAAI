@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT } from '../public/sim.js';
+import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT, RIVER_MID } from '../public/sim.js';
 
 const deck = (first) => [first, ...DECK_CARDS.filter((k) => k !== first && !CARDS[k].exclusive)].slice(0, 8);
 function battle(pFirst, eFirst = 'knight', extra = {}) {
@@ -155,5 +155,46 @@ test('card text matches the rules: "hits air" on exactly the cards that hit air,
     const row = rows.find((l) => l.startsWith(`| ${CARDS[k].name} |`) || l.startsWith(`| ${CARDS[k].name} 🔥 |`));
     assert.ok(row, `README row for ${k}`);
     assert.equal(row.split('|')[4].trim(), CARDS[k].ability, k);
+  }
+});
+
+test('Shiba Ronin: a dash only goes to the target it started on (never on to a tower, never across the river)', () => {
+  // seed 3: the Gremlin the Ronin dashes at dies mid-dash (the Ronin used to dash on to the guard tower over the water)
+  const b = createBattle({ decks: { p: deck('ronin'), e: deck('swarm') }, seed: 3 });
+  b.bits.p = b.bits.e = 10;
+  b.hands.e[0] = 'swarm'; b.play('e', 0, 180, 290);
+  run(b, 4.5);
+  b.hands.p[0] = 'ronin'; b.play('p', 0, 140, 500);
+  const r = b.ents.find((u) => u.key === 'ronin');
+  let dashes = 0, was = false, side;
+  for (let i = 0; i < 400 && r.hp > 0 && !b.over; i++) {
+    b.step(0.05);
+    if (r.dashing && !was) { dashes++; side = r.y > RIVER_MID; }
+    if (r.dashing) {
+      assert.equal(r.target?.kind, 'unit', `dashing at a ${r.target?.kind}`);
+      assert.equal(r.y > RIVER_MID, side, 'crossed the river while dashing');
+    }
+    was = r.dashing;
+  }
+  assert.ok(dashes >= 1, 'the Ronin dashed');
+});
+
+test('Frog Pond: destroyed by a spell, its 2 death Froglets are not killed by that same spell', () => {
+  for (const [spell, casts] of [['fireball', 2], ['bolt', 4]]) {
+    const b = createBattle({ decks: { p: deck('pond'), e: deck(spell) }, seed: 1 });
+    b.hands.p[0] = 'pond'; b.bits.p = 10; b.play('p', 0, 180, 520);
+    const pond = b.ents.find((u) => u.key === 'pond');
+    let born = [];
+    for (let n = 0; n < casts && pond.hp > 0; n++) {
+      b.bits.e = 10; b.hands.e[0] = spell; b.play('e', 0, pond.x, pond.y);
+      for (let i = 0; i < 40 && pond.hp > 0; i++) {
+        const before = new Set(b.ents);
+        b.step(0.05);
+        if (pond.hp <= 0) born = b.ents.filter((u) => !before.has(u) && u.key === 'froglet');
+      }
+    }
+    assert.ok(pond.hp <= 0, `${spell} x${casts} destroys the Pond`);
+    assert.equal(born.length, 2, spell);
+    assert.ok(born.every((f) => f.hp === f.maxHp), `${spell}: death Froglets hit by the spell that killed the Pond: ${born.map((f) => f.hp)}`);
   }
 });

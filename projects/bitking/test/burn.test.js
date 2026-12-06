@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, duplicateRate, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
+import { checkBurn, duplicateRate, earlyTermsAt, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -173,4 +173,29 @@ test('short payments: lowest rate of the packs on sale then, whatever pack is na
   const allGone = [{ ...pouch, retired: 1 }, { ...vault, retired: 1 }];
   assert.equal(proratedGems(allGone[1], '100000', 0, 2000, allGone), 1000, 'nothing on sale: still the lowest rate');
   assert.equal(proratedGems(allGone[1], '100000', 0, 2000, [...allGone, later]), 1000, '...of the packs that had started by then');
+});
+
+test('burn refunds while the Chest is retired: the lowest gems-per-token rate of the packs on sale', async () => {
+  const { TOKEN_ITEMS } = await import('../server/catalog.js');
+  const chest = TOKEN_ITEMS.gems_medium, old = { ...chest };
+  try {
+    chest.retired = 5000;
+    assert.deepEqual(duplicateRate(4999), { gems: 550, tokens: 50_000 }, 'still on sale: the Chest');
+    // on sale after: Pouch 100 per 10,000 (1 per 100 tokens) and Vault 1,200 per 100,000 (1.2 per 100): the Pouch
+    assert.deepEqual(duplicateRate(5000), { gems: TOKEN_ITEMS.gems_small.gems, tokens: TOKEN_ITEMS.gems_small.priceTokens });
+  } finally { for (const k of Object.keys(chest)) delete chest[k]; Object.assign(chest, old); }
+});
+
+test('early-buyer terms are judged as of the transaction (previousTerms), the most generous within the grace', () => {
+  const old = { ...EARLY_BUYER };
+  try {
+    Object.assign(EARLY_BUYER, { burnDiscountPct: 0, bonus: 0.2, previousTerms: [{ burnDiscountPct: 25, bonus: 0.5, until: 1000 }] });
+    assert.deepEqual(earlyTermsAt(999), { burnDiscountPct: 25, bonus: 0.5 });
+    assert.deepEqual(earlyTermsAt(1000), { burnDiscountPct: 0, bonus: 0.2 });
+    assert.deepEqual(earlyTermsAt(1500, 600), { burnDiscountPct: 25, bonus: 0.5 }, 'signed just before the change');
+    assert.deepEqual(earlyTermsAt(1600, 600), { burnDiscountPct: 0, bonus: 0.2 });
+    assert.equal(burnPriceAt({ priceTokens: 250_000 }, 999, true), 187_500, 'a burn from before the discount ended keeps it');
+    assert.equal(burnPriceAt({ priceTokens: 250_000 }, 2000, true), 250_000);
+    assert.equal(burnPriceAt({ priceTokens: 250_000 }, 999, false), 250_000, 'not an early buyer');
+  } finally { delete EARLY_BUYER.previousTerms; Object.assign(EARLY_BUYER, old); }
 });

@@ -106,4 +106,5 @@ test('tiers and multipliers', () => {
   assert.equal(tierFor(1e12).name, 'BitKing');
   assert.equal(gemMultiplier(tierFor(0), true), 1.5);
   assert.equal(gemMultiplier(tierFor(1_000_000), false), 1.25);
+  assert.equal(gemMultiplier(tierFor(0), true, 0.2), 1.2, 'early bonus as of a transaction');
 });

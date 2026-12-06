@@ -22,7 +22,7 @@ export const CARDS = {
   fireball: { name: 'Liquidation', role: 'Big spell', size: 40, cost: 4, type: 'spell', dmg: 320, radius: 55, towerMult: 0.28, knockback: 18,
     ability: 'Heavy area damage and knockback. 28% damage to towers.' },
   bolt: { name: 'Pump Bolt', role: 'Small spell', size: 40, cost: 2, type: 'spell', dmg: 160, radius: 40, towerMult: 0.2, stun: 0.5,
-    ability: 'Stuns for 0.5s and resets attacks. 20% damage to towers.' },
+    ability: 'Stuns for 0.5s and resets attacks (not towers). 20% damage to towers.' },
   ronin: { name: 'Shiba Ronin', role: 'Assassin', size: 48, cost: 4, type: 'unit', hp: 580, dmg: 140, hit: 1.0, range: 14, speed: SPEED.fast, r: 10, sight: 120,
     dash: { min: 40, max: 90, speed: 220, cooldown: 3 }, ability: 'Moon Dash: dashes to targets 2-4.5 tiles away, untouchable while dashing.' },
   pups: { name: 'Moon Pups', role: 'Air swarm', size: 32, cost: 3, type: 'unit', count: 3, hp: 150, dmg: 50, hit: 0.8, range: 10, speed: SPEED.fast, r: 7, sight: 110, air: true,
@@ -30,13 +30,13 @@ export const CARDS = {
   oracle: { name: 'Ribbit Oracle', role: 'Healer', size: 44, cost: 3, type: 'unit', hp: 360, dmg: 50, hit: 1.2, range: 70, speed: SPEED.medium, r: 9, sight: 110, ranged: true, hitsAir: true,
     heal: { amount: 40, radius: 60, every: 1.5 }, ability: 'Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don\'t stack). Hits air.' },
   sniper: { name: 'Swamp Sniper', role: 'Ranged control', size: 42, cost: 4, type: 'unit', hp: 300, dmg: 150, hit: 1.8, range: 100, speed: SPEED.medium, r: 9, sight: 130, ranged: true, hitsAir: true,
-    slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s. Hits air.' },
+    slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s (not towers). Hits air.' },
   champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 780, dmg: 122, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,
     active: { kind: 'stampede', name: 'Stampede', duration: 2.5, cooldown: 14, speedMult: 2, dmgMult: 1.75, knockback: 14 },
     ability: 'Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
   astro: { name: 'Astro Alpha', role: 'Champion · flying', size: 56, cost: 5, type: 'unit', hp: 600, dmg: 75, hit: 1.2, range: 14, speed: SPEED.medium, r: 12, sight: 120, air: true, hitsAir: true, exclusive: true,
     active: { kind: 'moonshot', name: 'Moonshot', cooldown: 14, leap: 0.8, range: 150, dmg: 100, radius: 45, stun: 0.6 },
-    ability: 'Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun. 14s cooldown. Flying, hits air.' },
+    ability: 'Moonshot (tap the button): rockets onto its target, or else the nearest enemy, within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun (not towers). 14s cooldown. Flying, hits air.' },
   shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 880, dmg: 92, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
     active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 13, range: 130, dmg: 60, stun: 0.8 },
     ability: 'Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
@@ -170,7 +170,7 @@ export function createBattle(opts) {
   }
   function cancelMomentum(o) { o.charged = false; o.stampT = 0; o.moved = 0; if (o.dashing) { o.dashing = false; o.invulnT = 0; o.dashCd = CARDS[o.key].dash.cooldown; } }
   function areaDamage(x, y, radius, amt, team, { towerMult = 1, air = true, ground = true, stun = 0, knockback = 0, pull = 0 } = {}) {
-    for (const o of b.ents) {
+    for (const o of b.ents.slice()) { // a snapshot: units spawned by a death in this blast (Frog Pond) are not hit by it
       if (o.team === team || o.hp <= 0 || o.leapT > 0) continue;
       if (o.air ? !air : !ground) continue;
       if (Math.hypot(o.x - x, o.y - y) > radius + o.r) continue;
@@ -387,8 +387,10 @@ export function createBattle(opts) {
       u.cd = Math.max(u.cd, 0.3);
       // Ronin dash
       if (c.dash && !u.dashing && u.dashCd <= 0 && !isBuilding(t) && d >= c.dash.min && d <= c.dash.max && (u.y > RIVER_MID) === (t.y > RIVER_MID)) {
-        u.dashing = true; u.invulnT = 1;
+        u.dashing = true; u.invulnT = 1; u.dashTo = t;
       }
+      // a dash only goes to the target it started on, on the same side of the river: retargeted or crossing, it stops
+      if (u.dashing && (t !== u.dashTo || (u.y > RIVER_MID) !== (t.y > RIVER_MID))) cancelMomentum(u);
       if (u.dashing) { moveToward(u, t.x, t.y, dt, c.dash.speed); continue; }
       let speed = u.speed * slowF;
       if (c.active?.kind === 'stampede' && u.stampT > 0) speed *= c.active.speedMult;

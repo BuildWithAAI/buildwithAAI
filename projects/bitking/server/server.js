@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, isSmallOrderKey, duplicateRate, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { isPubkey, isSmallOrderKey, duplicateRate, earlyTermsAt, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -41,17 +41,34 @@ const BALANCE_TTL_MS = Number(process.env.BITKING_BALANCE_TTL_MS ?? 30_000); // 
 
 // Catalog sanity: `since` / `retired` are the unix seconds an item went on / off sale (a boolean would apply to every past claim).
 for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
+  // ids travel in the on-chain memo; claim recovery reads them back with [A-Za-z0-9_]+
+  if (!/^[A-Za-z0-9_]+$/.test(id)) throw new Error(`catalog ${id}: item ids may use only letters, digits and _`);
   for (const k of ['since', 'retired']) if (k in it && !Number.isFinite(it[k])) throw new Error(`catalog ${id}: ${k} must be a unix time in seconds`);
   for (const pp of it.previousPrices || []) {
     if (!Number.isFinite(pp.until) || !Number.isSafeInteger(pp.priceTokens) || pp.priceTokens <= 0) throw new Error(`catalog ${id}: previousPrices entries need a whole-token priceTokens and an until in unix seconds`);
   }
 }
+if (TIERS[0]?.min !== 0 || TIERS.some((t, i) => i > 0 && !(t.min > TIERS[i - 1].min))) throw new Error('catalog: TIERS must be sorted by ascending min, starting at 0');
+for (const t of [EARLY_BUYER, ...(EARLY_BUYER.previousTerms || [])]) {
+  if (!Number.isInteger(t.burnDiscountPct) || t.burnDiscountPct < 0 || t.burnDiscountPct > 100 || !(Number.isFinite(t.bonus) && t.bonus >= 0)) throw new Error('catalog EARLY_BUYER: burnDiscountPct must be a whole percent 0-100 and bonus a number >= 0 (previousTerms entries too)');
+}
+for (const t of EARLY_BUYER.previousTerms || []) if (!Number.isFinite(t.until)) throw new Error('catalog EARLY_BUYER.previousTerms: each entry needs an until in unix seconds');
 if (!TOKEN_ITEMS.gems_medium) throw new Error('catalog: keep gems_medium (Chest of Gems): it sets the burn refund rate (retire it instead of deleting it)');
 // A transaction signed just before an item was retired or repriced can land a little later: claims allow this much.
 const CHANGE_GRACE_SEC = 600;
 const PULL_KEEP_MS = 365 * 24 * 3600_000; // gold-pull records (see /api/withdraw-gold)
 
-const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
+// Early buyers: server/early-buyers.json (BITKING_EARLY_BUYERS_FILE: tests). An entry is a wallet address, or for a wallet
+// taken off the list, { "wallet": "...", "until": <unix seconds of the removal> }: its burns and gem-pack payments that
+// landed before then (or within the grace, signed just before) keep the early-buyer terms.
+const earlyBuyers = new Set(), formerEarlyBuyers = new Map();
+for (const e of JSON.parse(fs.readFileSync(process.env.BITKING_EARLY_BUYERS_FILE || path.join(ROOT, 'server/early-buyers.json'), 'utf8'))) {
+  if (typeof e === 'string' && isPubkey(e)) earlyBuyers.add(e);
+  else if (isPubkey(e?.wallet) && Number.isInteger(e.until) && e.until >= 1e9 && e.until < 1e10) formerEarlyBuyers.set(e.wallet, Math.max(e.until, formerEarlyBuyers.get(e.wallet) ?? 0));
+  else throw new Error(`early-buyers.json: expected a wallet address or { "wallet": address, "until": unixSeconds }, got ${JSON.stringify(e)}`);
+}
+/** Early buyer for a transaction that landed at `atSec`? */
+const isEarlyAt = (wallet, atSec) => earlyBuyers.has(wallet) || atSec < (formerEarlyBuyers.get(wallet) ?? -Infinity) + CHANGE_GRACE_SEC;
 
 // ---------- persistence ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -61,8 +78,15 @@ db.burns ??= { totalRaw: '0', decimals: null, count: 0, recent: [] };
 db.burns.unlocks ??= Object.values(db.players).reduce((n, p) => n + (p.purchases || []).filter((x) => x.kind === 'burn' && x.unlocked).length, 0);
 function save() {
   const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db));
-  fs.renameSync(tmp, DB_FILE);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(db));
+    fs.renameSync(tmp, DB_FILE);
+  } catch (e) {
+    // This change is in memory but not on disk. Stop before anyone is told it is done: no reply is sent, so the client
+    // keeps its claim or gold pull pending and retries; a restart (by a supervisor) reloads the last saved db.json.
+    console.error(`Cannot write ${DB_FILE}, stopping so no unsaved credit is ever reported: ${e.message}`);
+    process.exit(1);
+  }
 }
 const newPlayer = () => ({ gems: 0, gold: 0, entitlements: [], earlyClaimed: false, lastDaily: 0, purchases: [] });
 /** Player row for a write (creates it). */
@@ -273,7 +297,7 @@ async function profileFor(wallet, minSlot) {
   if (early) EARLY_BUYER.entitlements.forEach((e) => entitlements.add(e));
   return {
     wallet, gems: p.gems, gold: p.gold, balance, balanceError, tier: tier.name, early,
-    gemMultiplier: gemMultiplier(tier, early),
+    gemMultiplier: gemMultiplier(tier, early, earlyTermsAt(nowSec()).bonus),
     canClaimEarly: early && !p.earlyClaimed,
     canClaimDaily: tier.daily > 0 && Date.now() - p.lastDaily >= 20 * 3600 * 1000,
     dailyGems: tier.daily,
@@ -403,7 +427,7 @@ const routes = {
     return claimSignature(req, body, BURN_ITEMS, async (w, item, itemId, sig, tx) => {
       // Priced at the time of the burn (blockTime), so a later price change never strands a pending claim;
       // the lowest price of the CHANGE_GRACE_SEC before it, for a burn signed just before a price rise.
-      const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w), CHANGE_GRACE_SEC);
+      const price = burnPriceAt(item, tx.blockTime, isEarlyAt(w, tx.blockTime), CHANGE_GRACE_SEC); // early-buyer status and discount as of the burn
       const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
       const rate = duplicateRate(nowSec()); // what the Chest sells for now
       const refund = (raw) => ratioGems(raw, check.decimals, rate.gems, rate.tokens);
@@ -480,7 +504,7 @@ const routes = {
         // Tier as of the payment: the wallet's balance with this payment added back (all its token accounts),
         // and never below what the paying account held just before it.
         const before = Math.max(prof.balance + rawToWhole(check.paid, check.decimals), rawToWhole(check.preBalance, check.decimals));
-        const mult = gemMultiplier(tierFor(before), prof.early);
+        const mult = gemMultiplier(tierFor(before), isEarlyAt(w, tx.blockTime), earlyTermsAt(tx.blockTime, CHANGE_GRACE_SEC).bonus); // early terms as of the payment
         return credit({ credited: gemsWithBonus(item.gems, mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.

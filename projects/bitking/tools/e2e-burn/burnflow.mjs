@@ -563,6 +563,25 @@ try {
   check('claim past the 30-day window: dropped with a message', (await pending()).length === 0, await toastText());
   await page.click('#store .back');
 
+  // a double tap on BATTLE while the card art is still loading starts one battle, with one result and one reward
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => { // fast-forward battles: every frame is 50 ms of game time
+      let now = 0; performance.now = () => now;
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb((now += 50)), 0);
+      window.cancelAnimationFrame = (id) => clearTimeout(id);
+    });
+    await ctx.route('**/assets/**', async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue(); }); // slow first visit
+    const p2 = await ctx.newPage();
+    await p2.goto(`http://127.0.0.1:${port}/`);
+    await p2.evaluate(() => { const b = document.getElementById('battleBtn'); b.click(); b.click(); });
+    await p2.waitForSelector('#result:not(.hidden)', { timeout: 180000 });
+    await p2.waitForTimeout(5000); // a second battle would end now too
+    const s = await p2.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')));
+    check('double tap on BATTLE while the art loads: one battle, one result', s.wins + s.losses + s.draws === 1, JSON.stringify({ gold: s.gold, wins: s.wins, losses: s.losses, draws: s.draws }));
+    await ctx.close();
+  }
+
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 5 && db.burns.unlocks === 3, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[14]|429|502)/.test(e)); // injected failures; expected 401/404 replies

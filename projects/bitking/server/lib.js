@@ -68,8 +68,22 @@ export function tierFor(balanceWhole) {
   return t;
 }
 
-export function gemMultiplier(tier, isEarly) {
-  return 1 + tier.bonus + (isEarly ? EARLY_BUYER.bonus : 0);
+export function gemMultiplier(tier, isEarly, earlyBonus = EARLY_BUYER.bonus) {
+  return 1 + tier.bonus + (isEarly ? earlyBonus : 0);
+}
+
+/**
+ * Early-buyer terms { burnDiscountPct, bonus } in effect at unix time `atSec`. Old terms are kept in
+ * EARLY_BUYER.previousTerms = [{ burnDiscountPct, bonus, until }] (like previousPrices). `grace`: the most generous
+ * terms in effect during [atSec - grace, atSec], for transactions signed just before a change.
+ */
+export function earlyTermsAt(atSec, grace = 0) {
+  const cur = { burnDiscountPct: EARLY_BUYER.burnDiscountPct || 0, bonus: EARLY_BUYER.bonus || 0 };
+  if (!Number.isFinite(atSec)) return cur;
+  const prev = EARLY_BUYER.previousTerms || [];
+  const at = (t) => prev.filter((p) => t < p.until).sort((a, b) => a.until - b.until)[0] ?? cur;
+  const seen = [at(atSec), at(atSec - grace), ...prev.map((p) => p.until).filter((u) => u > atSec - grace && u <= atSec).map(at)];
+  return { burnDiscountPct: Math.max(...seen.map((x) => x.burnDiscountPct)), bonus: Math.max(...seen.map((x) => x.bonus)) };
 }
 
 function sumRaw(balances, mint, owner) {
@@ -115,8 +129,8 @@ export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSe
 }
 
 /** Whole tokens a wallet must burn for an exclusive item (early buyers get a discount). */
-export function burnPriceFor(item, isEarly) {
-  const pct = isEarly ? EARLY_BUYER.burnDiscountPct || 0 : 0;
+export function burnPriceFor(item, isEarly, discountPct = EARLY_BUYER.burnDiscountPct || 0) {
+  const pct = isEarly ? discountPct : 0;
   return Math.ceil((item.priceTokens * (100 - pct)) / 100);
 }
 
@@ -126,9 +140,6 @@ export function burnPriceFor(item, isEarly) {
  * `grace`: the LOWEST price in effect during [atSec - grace, atSec], for claims of transactions signed
  * at the old price just before a change landed after it.
  */
-/** Burn refund rate: the Chest of Gems at the price the store sells it for at `atSec` (a scheduled change counts only once it applies). */
-export const duplicateRate = (atSec) => ({ gems: TOKEN_ITEMS.gems_medium.gems, tokens: priceAt(TOKEN_ITEMS.gems_medium, atSec) });
-
 export function priceAt(item, atSec, grace = 0) {
   if (!Number.isFinite(atSec)) return item.priceTokens;
   const prev = item.previousPrices || [];
@@ -144,6 +155,20 @@ export function priceAt(item, atSec, grace = 0) {
  * `grace` extends the end, for claims of transactions signed just before the item was retired.
  */
 export const onSaleAt = (item, atSec, grace = 0) => !(Number.isFinite(item.since) && atSec < item.since) && !(Number.isFinite(item.retired) && atSec >= item.retired + grace);
+
+/**
+ * Burn refund rate at `atSec`: the Chest of Gems at the price the store sells it for (a scheduled change counts only
+ * once it applies). While the Chest is not on sale (retired), the lowest gems-per-token rate of the packs on sale, as
+ * for a short pack payment; if no pack is on sale, the Chest's last price.
+ */
+export function duplicateRate(atSec) {
+  const rate = (it) => ({ gems: it.gems, tokens: priceAt(it, atSec) });
+  const chest = TOKEN_ITEMS.gems_medium;
+  if (onSaleAt(chest, atSec)) return rate(chest);
+  const onSale = Object.values(TOKEN_ITEMS).filter((it) => onSaleAt(it, atSec)).map(rate);
+  // r is a lower rate than lo: r.gems / r.tokens < lo.gems / lo.tokens, compared exactly
+  return onSale.reduce((lo, r) => (BigInt(r.gems) * BigInt(lo.tokens) < BigInt(lo.gems) * BigInt(r.tokens) ? r : lo), onSale[0] ?? rate(chest));
+}
 /**
  * Gems for a payment that did not buy a pack at its price (no tier bonus). The transfer does not say which pack it was for,
  * so it is credited at the LOWEST gems-per-token rate of the packs on sale at `atSec` (and never above the named pack's
@@ -159,9 +184,9 @@ export function proratedGems(item, paidRaw, decimals, atSec, packs, grace = 0) {
 export function ratioGems(raw, decimals, gems, wholeTokens) {
   return Number((BigInt(raw || '0') * BigInt(gems)) / (BigInt(wholeTokens) * 10n ** BigInt(decimals || 0)));
 }
-/** Burn price in effect at `atSec` (lowest during the `grace` seconds before it), after the early-buyer discount. */
+/** Burn price in effect at `atSec` (lowest during the `grace` seconds before it), after the early-buyer discount then in effect. */
 export function burnPriceAt(item, atSec, isEarly, grace = 0) {
-  return burnPriceFor({ priceTokens: priceAt(item, atSec, grace) }, isEarly);
+  return burnPriceFor({ priceTokens: priceAt(item, atSec, grace) }, isEarly, earlyTermsAt(atSec, grace).burnDiscountPct);
 }
 
 /**

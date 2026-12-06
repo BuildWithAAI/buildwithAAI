@@ -60,6 +60,10 @@ const TXS = {
   [fakeSig('grace')]: burnTx(250_000),
   [fakeSig('rise')]: burnTx(250_000),
   [fakeSig('ninety')]: burnTx(90_000),
+  [fakeSig('early2days')]: (() => { const t = burnTx(187_500); t.blockTime -= 2 * 86400; return t; })(), // 25% off, burned while early
+  [fakeSig('earlyGrace')]: (() => { const t = burnTx(187_500); t.blockTime = Math.floor(Date.now() / 1000) - 86400 + 300; return t; })(), // landed 5 min after both ended (signed before)
+  [fakeSig('earlyNow')]: burnTx(187_500), // the same, after the discount ended and the wallet left the list
+  [fakeSig('diskfull')]: burnTx(250_000),
 };
 let supplyDelay = 0, supplyNull = false;
 let lateVisible = false;
@@ -392,4 +396,71 @@ test('malformed request URLs do not crash the server', async () => {
   }
   assert.equal((await api('GET', '/api/config')).status, 200, 'still up');
   assert.equal(gameProc.exitCode, null);
+});
+
+/** Run `fn` against another server instance (same helpers, other base URL). */
+async function onServer(env, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-alt-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000), saved = base;
+  const proc = await spawnGame({ PORT: String(p2), BITKING_DATA_DIR: dir, ...env(dir) });
+  base = `http://127.0.0.1:${p2}`;
+  try { await fn(proc, dir, p2); } finally { base = saved; proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('early-buyer status and discount are judged as of the burn: a discounted burn from before both ended still unlocks', async () => {
+  // fixture: the 25% discount ended yesterday; this wallet was taken off the list yesterday too
+  await onServer((dir) => {
+    fs.writeFileSync(path.join(dir, 'early.json'), JSON.stringify([{ wallet: WALLET, until: Math.floor(Date.now() / 1000) - 86400 }]));
+    return { BITKING_EARLY_BUYERS_FILE: path.join(dir, 'early.json') };
+  }, async () => {
+    const t = (await login(ME)).body.token;
+    const before = await api('POST', '/api/burn', { itemId: 'excl_astro', signature: fakeSig('early2days') }, t);
+    assert.deepEqual([before.status, before.body.unlocked], [200, 'astro'], JSON.stringify(before.body));
+    const grace = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('earlyGrace') }, t);
+    assert.deepEqual([grace.status, grace.body.unlocked], [200, 'champion'], 'landed within 10 minutes of the change: signed before it');
+    const after = await api('POST', '/api/burn', { itemId: 'excl_shogun', signature: fakeSig('earlyNow') }, t);
+    assert.deepEqual([after.status, after.body.underburned, after.body.unlocked], [200, true, undefined], 'the same burn today is short');
+    assert.equal((await api('GET', '/api/profile', null, t)).body.early, false);
+  });
+});
+
+test('a database that cannot be written stops the server before it reports the credit; after a restart the claim succeeds', async () => {
+  await onServer(() => ({}), async (proc, dir, p2) => {
+    const t = (await login(ME)).body.token;
+    fs.mkdirSync(path.join(dir, 'db.json.tmp')); // every write now fails (EISDIR), like a full or read-only disk
+    const exited = new Promise((r) => proc.once('exit', r));
+    await assert.rejects(api('POST', '/api/burn', { itemId: 'excl_astro', signature: fakeSig('diskfull') }, t), 'no reply, so the client keeps the claim pending');
+    assert.equal(await exited, 1);
+    fs.rmdirSync(path.join(dir, 'db.json.tmp'));
+    const again = await spawnGame({ PORT: String(p2), BITKING_DATA_DIR: dir });
+    try {
+      const r = await api('POST', '/api/burn', { itemId: 'excl_astro', signature: fakeSig('diskfull') }, t);
+      assert.deepEqual([r.status, r.body.unlocked, r.body.alreadyClaimed], [200, 'astro', undefined]);
+    } finally { again.kill(); }
+  });
+});
+
+test('catalog and early-buyer mistakes stop the server at startup', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-cfg-'));
+  const cat = pathToFileURL(path.join(ROOT, 'server/catalog.js')).href;
+  try {
+    const cases = [
+      [`C.TOKEN_ITEMS['gems-xl'] = { name: 'XL', gems: 10, priceTokens: 1000 };`, {}, /item ids may use only letters, digits and _/],
+      [`C.TIERS.push({ name: 'Pleb+', min: 10_000, bonus: 0.05, daily: 5 });`, {}, /TIERS must be sorted/],
+      [`C.EARLY_BUYER.previousTerms = [{ burnDiscountPct: 25, until: 1767225600 }];`, {}, /EARLY_BUYER/],
+      ['', { BITKING_EARLY_BUYERS_FILE: path.join(dir, 'bad-early.json') }, /early-buyers\.json: expected a wallet address/],
+    ];
+    fs.writeFileSync(path.join(dir, 'bad-early.json'), JSON.stringify(['not-a-wallet']));
+    for (const [i, [src, env, msg]] of cases.entries()) {
+      const fx = path.join(dir, `fx${i}.mjs`);
+      fs.writeFileSync(fx, `import * as C from '${cat}';\n${src}\n`);
+      const out = await new Promise((resolve) => {
+        const p = spawn(process.execPath, ['--import', pathToFileURL(fx).href, 'server/server.js'], { cwd: ROOT, env: { ...process.env, PORT: '0', BITKING_DATA_DIR: dir, BITKING_MINT: MINT, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+        let err = ''; p.stderr.on('data', (d) => (err += d));
+        p.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) { p.kill(); resolve('started'); } });
+        p.once('close', (code) => resolve(code ? err : 'exited 0'));
+      });
+      assert.match(out, msg, src || JSON.stringify(env));
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -11,6 +11,9 @@
 //   payment: at the lowest pack rate).
 // - ADDING A GEM PACK later: set `since: <unix time in seconds>` (when it goes on sale), so it does not change how
 //   payments that landed before it are credited.
+// - CHANGING WHAT AN ITEM GIVES (a pack's `gems`, a burn item's `card`): never edit it in place (pending claims would
+//   get the new amount). Retire the item and add a new id with the new value and `since` set to the same time.
+// - Item ids: letters, digits and _ only (they travel in the on-chain memo; the server refuses to start otherwise).
 export const TOKEN_ITEMS = {
   gems_small: { name: 'Pouch of Gems', gems: 100, priceTokens: 10_000 },
   gems_medium: { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 },
@@ -18,7 +21,7 @@ export const TOKEN_ITEMS = {
 };
 // Burn refunds (duplicate, below the price, not on sale) pay the Chest of Gems rate at the price the store sells it
 // for at that moment (lib.js duplicateRate), so repricing the Chest reprices refunds too: a refund never pays more
-// gems per token than buying the Chest would.
+// gems per token than buying the Chest would. While the Chest is retired: the lowest rate of the packs on sale.
 
 // Exclusive characters. The ONLY way to get them: burn tokens from your own wallet.
 // A burn destroys the tokens (total supply goes down); nobody receives them, not even the treasury.
@@ -42,7 +45,7 @@ export const GEM_ITEMS = {
   royal_skin: { name: 'Golden Bull Tower Aura', cost: 200, grants: { entitlement: 'skin_royal' } },
 };
 
-// Holder tiers by CURRENT token balance (whole tokens). Thresholds are placeholders.
+// Holder tiers by CURRENT token balance (whole tokens). Thresholds are placeholders. Keep them sorted by `min`, starting at 0.
 export const TIERS = [
   { name: 'Peasant', min: 0, bonus: 0, daily: 0 },
   { name: 'Squire', min: 100_000, bonus: 0.10, daily: 10 },
@@ -57,4 +60,8 @@ export const EARLY_BUYER = {
   welcomeGems: 500, // one-time claim
   entitlements: ['skin_genesis'],
   burnDiscountPct: 25, // exclusive characters cost 25% fewer tokens to burn
+  // CHANGING OR ENDING burnDiscountPct / bonus: keep the old terms with the time of the change (like previousPrices),
+  // so burns and payments already sent keep the terms they were sent under:
+  //   previousTerms: [{ burnDiscountPct: 25, bonus: 0.50, until: 1767225600 /* unix time of the change */ }],
+  // Taking a wallet OFF early-buyers.json: replace its address with { "wallet": "<address>", "until": <unix time> }.
 };

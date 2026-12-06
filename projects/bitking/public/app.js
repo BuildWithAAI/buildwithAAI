@@ -46,13 +46,17 @@ function renderMenu() {
 const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 
 // ---------- battle ----------
+let battleStarting = false;
 $('battleBtn').onclick = async () => {
+  if (battleStarting) return; // a second tap while the card art loads would start a second battle
+  battleStarting = true;
+  try { await assetsReady; } finally { battleStarting = false; }
+  if (activeScreen() !== 'menu') return; // the player opened Deck or Store meanwhile
   reloadSave();
   if (save.deck.some((k) => !CARDS[k])) return toast('Your deck has a card from a newer version of the game. Reload the page.', 3500);
   if (save.deck.length !== 8) return toast(`Your deck has ${save.deck.length}/8 cards. Open Deck to finish it.`, 3000);
   const locked = save.deck.filter((k) => !owned(k)).map((k) => CARDS[k].name);
   if (locked.length) return toast(profile ? `This wallet does not own ${locked.join(', ')}. Swap it out in Deck.` : `Connect your wallet to play with ${locked.join(', ')}.`, 3500);
-  await assetsReady;
   show('battle');
   const skin = save.skin && profile?.entitlements.includes(save.skin) ? save.skin : null;
   startBattle({

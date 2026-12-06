@@ -46,6 +46,8 @@ const TXS = {
   [fakeSig('oldTreasury')]: aged(payTx(50_000, 2_000_000, OLD_TREASURY), 2), // paid the old treasury before the move
   [fakeSig('oldTreasuryGrace')]: { ...payTx(10_000, 2_000_000, OLD_TREASURY), blockTime: SWITCH + 300 }, // signed just before the move
   [fakeSig('oldTreasuryShort')]: aged(payTx(5_000, 2_000_000, OLD_TREASURY), 2), // short payment to the old treasury before the move
+  [fakeSig('earlyPaid')]: aged(payTx(50_000), 3), // paid while this wallet was still an early buyer (+50% then)
+  [fakeSig('notEarlyPaid')]: aged(payTx(50_000), 2.25), // paid after it was taken off the list
   [fakeSig('oldTreasuryLate')]: payTx(50_000, 2_000_000, OLD_TREASURY), // paid the old treasury a day after the move
 };
 let liveBalance = 6_000_000; // Lord
@@ -66,11 +68,12 @@ test.before(async () => {
   }).listen(0);
   await new Promise((r) => rpcServer.once('listening', r));
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-pay-'));
+  fs.writeFileSync(path.join(dataDir, 'early.json'), JSON.stringify([{ wallet: WALLET, until: Math.floor(Date.now() / 1000) - 2.5 * 86400 }])); // taken off the list 2.5 days ago
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   gameProc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')).href, 'server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', BITKING_ORIGIN: 'https://play.bitking.test', BITKING_PREVIOUS_TREASURIES: ` ${OLD_TREASURY}@${SWITCH} `, SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', BITKING_ORIGIN: 'https://play.bitking.test', BITKING_PREVIOUS_TREASURIES: ` ${OLD_TREASURY}@${SWITCH} `, BITKING_EARLY_BUYERS_FILE: path.join(dataDir, 'early.json'), SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -227,6 +230,13 @@ test('after moving the treasury, payments already sent to the old one are still 
   assert.deepEqual([short.status, short.body.underpaid, short.body.credited], [200, true, 50], 'short: credited for what arrived (Pouch rate)');
   const late = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('oldTreasuryLate') }, { token });
   assert.deepEqual([late.status, late.body.error], [402, 'underpaid']);
+});
+
+test('the early-buyer gem bonus is judged as of the payment: membership then and the bonus then (+50%, now +20%)', async () => {
+  const early = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('earlyPaid') }, { token });
+  const later = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('notEarlyPaid') }, { token });
+  assert.deepEqual([early.status, later.status], [200, 200]);
+  assert.equal(early.body.credited - later.body.credited, 275, `${early.body.credited} vs ${later.body.credited}: +50% of 550`);
 });
 
 test('a malformed BITKING_PREVIOUS_TREASURIES stops the server at startup', async () => {
