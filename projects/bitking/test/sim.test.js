@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createBattle, CARDS, DECK_CARDS, RIVER_TOP, RIVER_BOT } from '../public/sim.js';
 
 const deck = (first) => [first, ...DECK_CARDS.filter((k) => k !== first && !CARDS[k].exclusive)].slice(0, 8);
@@ -145,4 +146,14 @@ test('Tongue Lash cannot grab a hidden Anon Sage', () => {
   const sage = b.ents.find((u) => u.key === 'mage');
   assert.ok(sage.hidden);
   assert.equal(b.ability('p'), 'no_target');
+});
+
+test('card text matches the rules: "hits air" on exactly the cards that hit air, and the README table matches the game', () => {
+  for (const [k, c] of Object.entries(CARDS)) if (c.type !== 'spell') assert.equal(/hits air/i.test(c.ability), !!c.hitsAir, k);
+  const rows = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8').split('\n');
+  for (const k of DECK_CARDS) {
+    const row = rows.find((l) => l.startsWith(`| ${CARDS[k].name} |`) || l.startsWith(`| ${CARDS[k].name} 🔥 |`));
+    assert.ok(row, `README row for ${k}`);
+    assert.equal(row.split('|')[4].trim(), CARDS[k].ability, k);
+  }
 });

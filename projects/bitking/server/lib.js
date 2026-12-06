@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { TIERS, EARLY_BUYER } from './catalog.js';
+import { TIERS, EARLY_BUYER, TOKEN_ITEMS } from './catalog.js';
 
 /** Legacy SPL Token and Token-2022 program ids (both show up as program "spl-token" in jsonParsed). */
 export const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
@@ -126,6 +126,9 @@ export function burnPriceFor(item, isEarly) {
  * `grace`: the LOWEST price in effect during [atSec - grace, atSec], for claims of transactions signed
  * at the old price just before a change landed after it.
  */
+/** Burn refund rate: the Chest of Gems at the price the store sells it for at `atSec` (a scheduled change counts only once it applies). */
+export const duplicateRate = (atSec) => ({ gems: TOKEN_ITEMS.gems_medium.gems, tokens: priceAt(TOKEN_ITEMS.gems_medium, atSec) });
+
 export function priceAt(item, atSec, grace = 0) {
   if (!Number.isFinite(atSec)) return item.priceTokens;
   const prev = item.previousPrices || [];

@@ -22,13 +22,15 @@ const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 const WALLET = b58(publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
 const MINT = 'Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6';
 const TREASURY = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e';
+const OLD_TREASURY = b58(crypto.createHash('sha256').update('old treasury').digest());
+const SWITCH = Math.floor(Date.now() / 1000) - 86400; // the treasury moved yesterday (BITKING_PREVIOUS_TREASURIES)
 const raw = (whole) => String(BigInt(whole) * 10n ** 6n);
-function payTx(whole, from = 2_000_000) { // `from`: the paying account's balance before the payment
+function payTx(whole, from = 2_000_000, treasury = TREASURY) { // `from`: the paying account's balance before the payment
   const bal = (idx, owner, w) => ({ accountIndex: idx, mint: MINT, owner, uiTokenAmount: { amount: raw(w), decimals: 6 } });
   return {
     blockTime: Math.floor(Date.now() / 1000) - 5, slot: 777, version: 'legacy',
     transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: 'Vote111111111111111111111111111111111111111', signer: false }, { pubkey: 'Stake11111111111111111111111111111111111111', signer: false }], instructions: [] } },
-    meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, from), bal(2, TREASURY, 0)], postTokenBalances: [bal(1, WALLET, from - whole), bal(2, TREASURY, whole)] },
+    meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, from), bal(2, treasury, 0)], postTokenBalances: [bal(1, WALLET, from - whole), bal(2, treasury, whole)] },
   };
 }
 const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - days * 86400 });
@@ -41,6 +43,10 @@ const TXS = {
   [fakeSig('rise')]: payTx(10_000), // gems_rise cost 10,000 until 5 minutes ago (fixture)
   [fakeSig('tier')]: payTx(50_000), // paid from 2,000,000 tokens (Knight); the live balance read later may be lower
   [fakeSig('split')]: payTx(100_000, 600_000), // paid from an account holding 600,000 of the wallet's 1,050,000
+  [fakeSig('oldTreasury')]: aged(payTx(50_000, 2_000_000, OLD_TREASURY), 2), // paid the old treasury before the move
+  [fakeSig('oldTreasuryGrace')]: { ...payTx(10_000, 2_000_000, OLD_TREASURY), blockTime: SWITCH + 300 }, // signed just before the move
+  [fakeSig('oldTreasuryShort')]: aged(payTx(5_000, 2_000_000, OLD_TREASURY), 2), // short payment to the old treasury before the move
+  [fakeSig('oldTreasuryLate')]: payTx(50_000, 2_000_000, OLD_TREASURY), // paid the old treasury a day after the move
 };
 let liveBalance = 6_000_000; // Lord
 let balanceDown = false, slowTx = false;
@@ -64,7 +70,7 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   gameProc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')).href, 'server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', BITKING_ORIGIN: 'https://play.bitking.test', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', BITKING_ORIGIN: 'https://play.bitking.test', BITKING_PREVIOUS_TREASURIES: ` ${OLD_TREASURY}@${SWITCH} `, SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -209,6 +215,33 @@ test('a lost gold-pull reply is still returned after many pulls from other devic
     assert.equal((await api('POST', '/api/withdraw-gold', { id: i.toString(16).padStart(32, '0') }, { token })).body.gold, 1000);
   }
   assert.equal((await api('POST', '/api/withdraw-gold', { id: lost }, { token })).body.gold, 1000, 'the first device gets its gold again');
+});
+
+test('after moving the treasury, payments already sent to the old one are still credited; later ones are not', async () => {
+  const before = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('oldTreasury') }, { token });
+  assert.equal(before.status, 200, JSON.stringify(before.body));
+  assert.ok(before.body.credited >= 550, String(before.body.credited));
+  const grace = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('oldTreasuryGrace') }, { token });
+  assert.equal(grace.status, 200, 'landed 5 minutes after the move (signed in a tab that still had the old address)');
+  const short = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('oldTreasuryShort') }, { token });
+  assert.deepEqual([short.status, short.body.underpaid, short.body.credited], [200, true, 50], 'short: credited for what arrived (Pouch rate)');
+  const late = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('oldTreasuryLate') }, { token });
+  assert.deepEqual([late.status, late.body.error], [402, 'underpaid']);
+});
+
+test('a malformed BITKING_PREVIOUS_TREASURIES stops the server at startup', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-prev-'));
+  try {
+    for (const value of ['nope', OLD_TREASURY, `${OLD_TREASURY}@${SWITCH}000`, `${OLD_TREASURY}@${SWITCH}@1`, `notakey@${SWITCH}`]) {
+      const outcome = await new Promise((resolve) => {
+        const p = spawn(process.execPath, ['server/server.js'], { cwd: ROOT, env: { ...process.env, PORT: '0', BITKING_DATA_DIR: dir, BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, BITKING_PREVIOUS_TREASURIES: value }, stdio: ['ignore', 'pipe', 'pipe'] });
+        let err = ''; p.stderr.on('data', (d) => (err += d));
+        p.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) { p.kill(); resolve('started'); } });
+        p.once('exit', (code) => resolve(code ? err : 'exited 0'));
+      });
+      assert.match(outcome, /BITKING_PREVIOUS_TREASURIES: expected address@unixSeconds/, value);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {

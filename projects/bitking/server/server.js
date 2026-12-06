@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, duplicateRate, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, isSmallOrderKey, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, isSmallOrderKey, duplicateRate, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -12,6 +12,13 @@ const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || undefined;
 const MINT = process.env.BITKING_MINT || '';
 const TREASURY = process.env.BITKING_TREASURY || '';
+// Treasuries used before BITKING_TREASURY was moved: "address@unixSecondsOfTheSwitch,...". Payments that landed there
+// before the switch (or up to CHANGE_GRACE_SEC after, from tabs that read the old address) are still credited.
+const PREVIOUS_TREASURIES = (process.env.BITKING_PREVIOUS_TREASURIES || '').split(',').map((e) => e.trim()).filter(Boolean).map((e) => {
+  const [address, until, extra] = e.split('@');
+  if (extra !== undefined || !isPubkey(address) || !/^\d{10}$/.test(until ?? '')) throw new Error(`BITKING_PREVIOUS_TREASURIES: expected address@unixSeconds[,address@unixSeconds...], got "${e}"`);
+  return { address, until: Number(until) };
+});
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
 // RPC the browser uses to build transactions. Never put a keyed/private RPC URL here.
 const CLIENT_RPC = process.env.CLIENT_RPC_URL || 'https://api.mainnet-beta.solana.com';
@@ -398,7 +405,7 @@ const routes = {
       // the lowest price of the CHANGE_GRACE_SEC before it, for a burn signed just before a price rise.
       const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w), CHANGE_GRACE_SEC);
       const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
-      const rate = duplicateRate();
+      const rate = duplicateRate(nowSec()); // what the Chest sells for now
       const refund = (raw) => ratioGems(raw, check.decimals, rate.gems, rate.tokens);
       // Below the price: refunded as gems, unless it is dust worth less than one gem.
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
@@ -453,7 +460,11 @@ const routes = {
     return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
       // Priced at the time of the payment (blockTime) with the same grace as burns: a later price change never strands a pending claim.
       const price = priceAt(item, tx.blockTime, CHANGE_GRACE_SEC), onSale = onSaleAt(item, tx.blockTime, CHANGE_GRACE_SEC);
-      const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
+      // The current treasury, plus old ones for payments that landed before their switch (+ grace). Each is checked
+      // on its own and the best result is used, so one transaction paying two of them is never counted twice.
+      const treasuries = [TREASURY, ...PREVIOUS_TREASURIES.filter((t) => tx.blockTime < t.until + CHANGE_GRACE_SEC).map((t) => t.address)];
+      const checks = treasuries.map((treasury) => checkPayment(tx, { wallet: w, mint: MINT, treasury, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC }));
+      const check = checks.find((c) => c.ok) ?? checks.reduce((a, c) => (BigInt(c.paid ?? '0') > BigInt(a.paid ?? '0') ? c : a));
       const credit = async (result) => {
         const p = player(w);
         p.gems += result.credited;

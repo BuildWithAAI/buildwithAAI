@@ -1,7 +1,10 @@
-// Preloaded (node --import) before the server in server.test.js: burn items retired yesterday and 5 minutes ago.
-import { BURN_ITEMS } from '../../server/catalog.js';
+// Preloaded (node --import) before the server in server.test.js: burn items retired yesterday and 5 minutes ago,
+// and a Chest of Gems price cut scheduled for tomorrow (refunds must keep paying today's 50,000-token price).
+import { BURN_ITEMS, TOKEN_ITEMS } from '../../server/catalog.js';
 
 const now = Math.floor(Date.now() / 1000);
 BURN_ITEMS.excl_retired = { name: 'Retired Pups', card: 'pups', priceTokens: 250_000, retired: now - 86400 };
 BURN_ITEMS.excl_grace = { name: 'Just Retired', card: 'rider', priceTokens: 250_000, retired: now - 580 }; // near the end of the 10-minute grace
+TOKEN_ITEMS.gems_medium.priceTokens = 25_000;
+TOKEN_ITEMS.gems_medium.previousPrices = [{ priceTokens: 50_000, until: now + 86400 }];
 BURN_ITEMS.excl_rise = { name: 'Price Rise', card: 'whale', priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: now - 300 }] }; // rose 5 minutes ago

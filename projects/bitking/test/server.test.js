@@ -310,7 +310,7 @@ test('sign-in message: Sign In With Solana format naming the site (without BITKI
   assert.equal((await login(ME)).status, 200);
 });
 
-test('burn refunds are exact: 90,000 tokens below the price pay 990 gems at the Chest rate', async () => {
+test('burn refunds are exact: 90,000 tokens below the price pay 990 gems at the Chest rate the store sells now (not a scheduled cut)', async () => {
   const r = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('ninety') }, token);
   assert.deepEqual([r.status, r.body.underburned, r.body.credited], [200, true, 990]);
 });

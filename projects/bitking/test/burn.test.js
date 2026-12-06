@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
+import { checkBurn, duplicateRate, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -117,13 +117,16 @@ test('price changes: a claim is judged at the lowest price in effect during the 
   const pouch = { gems: 100, priceTokens: 10_000, previousPrices: [{ priceTokens: 5_000, until: 2000 }] };
   assert.equal(proratedGems(pouch, '10000', 0, 2100, [pouch], 600), 200, 'short payments use the same grace');
 });
-test('burn refunds follow the Chest of Gems price (repricing the packs reprices refunds)', async () => {
-  const { TOKEN_ITEMS, duplicateRate } = await import('../server/catalog.js');
-  const chest = TOKEN_ITEMS.gems_medium, old = chest.priceTokens;
+test('burn refunds follow the price the store sells the Chest of Gems for (repricing the Chest reprices refunds)', async () => {
+  const { TOKEN_ITEMS } = await import('../server/catalog.js');
+  const chest = TOKEN_ITEMS.gems_medium, old = { ...chest };
   try {
     chest.priceTokens = 100_000;
-    assert.deepEqual(duplicateRate(), { gems: chest.gems, tokens: 100_000 });
-  } finally { chest.priceTokens = old; }
+    assert.deepEqual(duplicateRate(5000), { gems: chest.gems, tokens: 100_000 });
+    chest.priceTokens = 25_000; chest.previousPrices = [{ priceTokens: 50_000, until: 6000 }]; // a cut scheduled for t = 6000
+    assert.deepEqual(duplicateRate(5999), { gems: chest.gems, tokens: 50_000 }, 'a scheduled cut does not count before it applies');
+    assert.deepEqual(duplicateRate(6000), { gems: chest.gems, tokens: 25_000 });
+  } finally { for (const k of Object.keys(chest)) delete chest[k]; Object.assign(chest, old); }
 });
 test('gem math is exact integer math (no floating-point shortfall)', () => {
   assert.equal(ratioGems(String(90_000n * 10n ** 6n), 6, 550, 50_000), 990, '90,000 tokens at the Chest rate (float math gave 989)');

@@ -46,11 +46,11 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Liquidation | 4 | Big spell | Heavy area damage and knockback. 28% damage to towers. |
 | Pump Bolt | 2 | Small spell | Stuns for 0.5s and resets attacks. 20% damage to towers. |
 | Shiba Ronin | 4 | Assassin | Moon Dash: dashes to targets 2-4.5 tiles away, untouchable while dashing. |
-| Moon Pups | 3 | Air swarm | Flying: crosses the river anywhere. Only ranged units, towers and spells can hit them. |
+| Moon Pups | 3 | Air swarm | Flying: crosses the river anywhere. Only units that hit air, towers, spells and Tongue Lash can hit them. |
 | Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s. Hits air. |
 | Bull Champion 🔥 | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
-| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun. 14s cooldown. Flying. |
+| Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun. 14s cooldown. Flying, hits air. |
 | Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
 | Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
@@ -65,6 +65,7 @@ Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](
 |---|---|
 | Token mint (Pump.fun CA). Enough for the burn store | `BITKING_MINT` |
 | Wallet that receives gem-pack payments (optional) | `BITKING_TREASURY` |
+| After moving the treasury: the old address and the unix time (seconds) of the switch, comma-separated (`address@1767225600,...`). Payments that landed there before the switch, or up to 10 minutes after, are still credited. Keep each for at least 30 days | `BITKING_PREVIOUS_TREASURIES` |
 | Server RPC (can be a private/keyed URL) | `SOLANA_RPC_URL` |
 | Browser RPC (public only, never keyed) | `CLIENT_RPC_URL` |
 | Data folder | `BITKING_DATA_DIR` (default `data/`) |
@@ -87,7 +88,7 @@ Bull Champion, Astro Alpha and Swamp Shogun can **only** be unlocked by burning 
 3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ the price in effect **when the burn landed** (or the lowest price of the 10 minutes before it: a burn signed just before a price rise still unlocks); the wallet's balance really dropped; it landed < 30 days ago; the signature was never used by another wallet. Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
 4. The signature is saved on the device before anything else. If the chain or the server is slow, the claim stays pending (button shows ⏳) and retries by itself; it is never reported as failed. It is dropped only when the server finally rejects it, when the chain proves the transaction never landed (unknown signature and expired blockhash: no tokens spent), or once it is past the 30-day claim window (the player is told).
    On every sign-in the client also asks the chain RPC (`getSignaturesForAddress`) for this wallet's transactions of the last 30 days (at most 20,000 back) with a `BitKing burn:` / `BitKing pack:` memo of a kind this server sells, and claims any this device has not settled. So a claim left pending on another device or browser, or lost with cleared site data, is still credited; ones already credited are answered silently. That list also holds transactions that only *mention* the wallet, which anyone can send with a fake memo, so each candidate is kept only if this wallet paid its fee (`getTransaction`, up to 100 per sign-in); fakes, and transactions of a version this client never sends, are remembered and skipped while the scan still reaches them. Up to 100 candidates are checked per sign-in, so a flood of fakes delays recovery by one sign-in per 100. Claims saved on the device are retried first, without waiting for this scan. `CLIENT_RPC_URL` must serve `getSignaturesForAddress` and `getTransaction` for 30 days; if it does not, only claims saved on the device are retried.
-5. Burns are not wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate (taken from the Chest's current price in `server/catalog.js`, so repricing the packs reprices refunds). Exception: a burn worth less than 1 gem (under ~91 tokens at today's placeholder price) is refused and not credited.
+5. Burns are not wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate (the price the store sells the Chest for at the moment of the claim, so repricing the Chest reprices refunds; a price scheduled in `previousPrices` counts only once it applies). Exception: a burn worth less than 1 gem (under ~91 tokens at today's placeholder price) is refused and not credited.
 6. Repeating a claim is safe (the same wallet gets the stored result again). Someone else posting your signature cannot block or steal it.
 
 Public burn tracker in the Store (`GET /api/burns`): total burned through the game, number of burns (`count`), characters unlocked (`unlocks`; a duplicate or underpriced burn is refunded as gems, so it counts as a burn but not an unlock), live on-chain supply.
@@ -95,6 +96,7 @@ Public burn tracker in the Store (`GET /api/burns`): total burned through the ga
 Prices (whole tokens, **placeholders**): `BURN_ITEMS` and `TOKEN_ITEMS` in `server/catalog.js`. Claims can arrive up to 30 days after the transaction, so:
 - **Changing a price:** keep the old one in `previousPrices` (see the comment there) so transactions already sent are judged at their price. A claim is judged at the lowest price in effect when it landed or in the 10 minutes before (it may have been signed just before the change), so after a rise the old price still works for 10 minutes. The store always quotes the current price.
 - **Removing an item:** set `retired: <unix time in seconds>` instead of deleting it. From then on it is hidden from the store (open tabs refuse the burn too). Transactions that landed before that time, or up to 10 minutes after (signed just before), are still credited normally, so pending claims are safe. Later ones only get gems: a burn as if it were a duplicate, a gem-pack payment at the lowest pack rate.
+- **Moving the treasury:** list the old address in `BITKING_PREVIOUS_TREASURIES` with the time of the switch (see Token store), or payments already sent to it are refused. Never change `BITKING_MINT` once players have paid: claims for the old token are refused.
 - **Adding a gem pack later:** set `since: <unix time in seconds>` (when it goes on sale), so it does not change how payments that landed before it are credited.
 
 ### Gem packs (transfer)
