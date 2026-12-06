@@ -317,7 +317,7 @@ async function profileFor(wallet, minSlot) {
   return {
     rev: db.rev, wallet, gems: p.gems, gold: p.gold, balance, balanceError, tier: tier.name, early,
     gemMultiplier: gemMultiplier(tier, early, earlyTermsAt(nowSec()).bonus),
-    canClaimEarly: early && !p.earlyClaimed,
+    canClaimEarly: early && !p.earlyClaimed && EARLY_BUYER.welcomeGems > 0, // 0: the gift ended (the claim is kept for a later one)
     canClaimDaily: tier.daily > 0 && Date.now() - p.lastDaily >= 20 * 3600 * 1000,
     dailyGems: tier.daily,
     entitlements: [...entitlements],
@@ -471,7 +471,11 @@ const routes = {
       recordBurn(w, item, sig, check.burned, check.decimals, !!result.unlocked);
       db.usedSignatures[sig] = w;
       save();
-      return [200, { ...result, burnedTokens: rawToWhole(check.burned, check.decimals), profile: await profileFor(w, tx.slot ?? 0) }]; // the balance after the burn (its tier)
+      // the balance after the burn (its tier); an RPC node still behind the burn's slot cannot read it yet: then the latest
+      // balance it has, rather than a profile with no balance at all
+      let prof = await profileFor(w, tx.slot ?? 0);
+      if (prof.balanceError) prof = await profileFor(w);
+      return [200, { ...result, burnedTokens: rawToWhole(check.burned, check.decimals), profile: prof }];
     });
   },
 

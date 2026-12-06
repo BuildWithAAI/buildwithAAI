@@ -80,6 +80,8 @@ test.before(async () => {
     rpcCalls.push({ method, params });
     if (method === 'getSignatureStatuses' && params[0][0] === SLOW) await new Promise((r) => setTimeout(r, 400));
     if (method === 'getTokenSupply' && supplyDelay) await new Promise((r) => setTimeout(r, supplyDelay));
+    // a node still at slot 4999 (load-balanced RPCs): a read that must include a later slot fails
+    if (method === 'getTokenAccountsByOwner' && params[2]?.minContextSlot > 4999) return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32016, message: 'Minimum context slot has not been reached' } }));
     // like a real node with a parameter it cannot parse: the WHOLE batch fails
     if (method === 'getSignatureStatuses' && params[0].includes(POISON)) return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid param: WrongSize' } }));
     const result = method === 'getTransaction' ? (visible(params[0]) ? TXS[params[0]] : null)
@@ -522,4 +524,11 @@ test('a stored balance that is not a number buys nothing', async () => {
     const r = await call('POST', '/api/spend', { itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }, t);
     assert.deepEqual([r.status, r.body.error], [402, 'not_enough_gems']);
   } finally { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the reply to a burn read on an RPC node behind its slot still shows the balance (the latest it has), not "unavailable"', async () => {
+  TXS[fakeSig('slotAhead')] = { ...burnTx(250_000), slot: 5000 };
+  const r = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('slotAhead') }, token);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.profile.balanceError, r.body.profile.tier, r.body.profile.balance], [null, 'Knight', 1_500_000]);
 });

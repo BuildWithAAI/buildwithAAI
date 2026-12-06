@@ -874,12 +874,13 @@ try {
   // the early-buyer bonus in the tier table is a whole percent, like every other percentage (0.55 * 100 is not 55 exactly)
   { // a visitor's tab (no wallet), so it costs this wallet's request budget nothing
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.route('**/api/config', async (r) => { const res = await r.fetch(); const j = await res.json(); j.earlyBuyer.bonus = 0.55; await r.fulfill({ response: res, json: j }); });
+    await ctx.route('**/api/config', async (r) => { const res = await r.fetch(); const j = await res.json(); j.earlyBuyer.bonus = 0.55; j.earlyBuyer.welcomeGems = 0; await r.fulfill({ response: res, json: j }); });
     const p2 = await ctx.newPage();
     await p2.goto(`http://127.0.0.1:${port}/`);
     await p2.click('#storeBtn'); await p2.waitForSelector('#tierTable tr');
     const row = await p2.locator('#tierTable tr', { hasText: 'Early buyer' }).innerText();
     check('the early-buyer bonus shows as a whole percent', /\+55% extra/.test(row), row);
+    check('an ended welcome gift (0 gems) shows as —, not "0💎 once"', /—/.test(row) && !/0💎/.test(row), row);
     for (let i = 0; i < 2; i++) { await p2.click('#store .back'); await p2.click('#storeBtn'); await p2.waitForSelector('#tierTable tr'); }
     const notes = await p2.locator('#store p', { hasText: 'Token payments are not configured' }).count();
     check('the store opened three times: one "not configured" notice, not three', notes === 1, `${notes} notices`);
@@ -1067,6 +1068,18 @@ try {
   // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh
   await page.waitForTimeout(61_000);
 
+  // the reply to a claim is lost after the server settled it: the answer to the next try (already claimed) still says what
+  // happened (here a burn below the price, refunded in gems), not just "Already credited"
+  {
+    const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
+    await page.route('**/api/burn', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+    await page.click('#storeBtn'); // the Store retries pending claims: the first reply is lost, the retry 5 s later is answered
+    await waitToast(/Astro Alpha.*\+\d+ gems instead|Already credited/, 20000).catch(() => {});
+    check('a claim whose reply was lost: the next try still says what happened (refunded in gems), not just "Already credited"', /below the Astro Alpha price: \+\d+ gems instead/.test(await toastText()) && (await pending()).length === 0, await toastText());
+    await page.click('#store .back');
+  }
+
   // signing in while the Store is open (a slow sign-in): once it completes, the Store shows the signed-in state
   {
     await page.click('#storeBtn'); await page.click('#signOutBtn'); await page.click('#store .back');
@@ -1138,7 +1151,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 13 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 14 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {

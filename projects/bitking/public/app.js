@@ -348,7 +348,7 @@ function renderStore(kick = true) {
     const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
     gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost || spending, () => spendGems(id, it)));
   }
-  $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile && !profile.balanceError && profile.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${Math.round(cfg.earlyBuyer.bonus * 100)}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
+  $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile && !profile.balanceError && profile.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${Math.round(cfg.earlyBuyer.bonus * 100)}% extra</td><td>${cfg.earlyBuyer.welcomeGems > 0 ? `${cfg.earlyBuyer.welcomeGems}💎 once` : '—'}</td></tr></table>`;
 }
 function item(title, desc, price, disabled, onBuy) {
   const d = document.createElement('div'); d.className = 'item';
@@ -647,12 +647,14 @@ async function settleClaim(pb) {
     const res = await api('POST', burn ? '/api/burn' : '/api/purchase', { itemId: pb.itemId, signature: pb.signature }, token);
     if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
     adopt(token, res.profile); // the player may have switched wallets meanwhile
-    if (res.alreadyClaimed) { if (!pb.recovered) toast('Already credited ✓'); }
+    // settled before (by another tab of this wallet, or a reply lost on the way): its outcome is still news to this tab
+    const outcome = res.unlocked || res.credited !== undefined;
+    if (res.alreadyClaimed && (pb.recovered || !outcome)) { if (!pb.recovered) toast('Already credited ✓'); }
     else if (!burn) toast(res.notOnSale ? `${name} was not on sale when that payment landed: +${res.credited} gems for what arrived 💎` : res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
     else if (res.notOnSale) toast(`${name} was not on sale when that burn landed: +${res.credited} gems instead 💎`, 4500);
     else if (res.underburned) toast(`That burn was below the ${name} price: +${res.credited} gems instead 💎`, 4500);
     else if (res.duplicate) toast(`You already own ${name}: +${res.credited} gems instead 💎`, 4000);
-    else toast(`🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!`, 4000);
+    else toast(res.burnedTokens !== undefined ? `🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!` : `${name} unlocked!`, 4000);
     return true;
   } catch (e) {
     if (e.final) { // the game server's definitive no (e.g. someone else's transaction)
