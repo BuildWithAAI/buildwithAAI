@@ -58,7 +58,9 @@ const TXS = {
   [fakeSig('retiredNow')]: burnTx(250_000),
   [fakeSig('retiredBefore')]: aged(2),
   [fakeSig('grace')]: burnTx(250_000),
+  [fakeSig('rise')]: burnTx(250_000),
 };
+let supplyDelay = 0;
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
 const rpcCalls = [];
@@ -70,6 +72,7 @@ test.before(async () => {
     const { method, params } = JSON.parse(body);
     rpcCalls.push({ method, params });
     if (method === 'getSignatureStatuses' && params[0][0] === SLOW) await new Promise((r) => setTimeout(r, 400));
+    if (method === 'getTokenSupply' && supplyDelay) await new Promise((r) => setTimeout(r, supplyDelay));
     // like a real node with a parameter it cannot parse: the WHOLE batch fails
     if (method === 'getSignatureStatuses' && params[0].includes(POISON)) return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid param: WrongSize' } }));
     const result = method === 'getTransaction' ? (visible(params[0]) ? TXS[params[0]] : null)
@@ -279,6 +282,34 @@ test('a retired character: a burn from before it was retired (or within 10 min a
   assert.deepEqual([before.status, before.body.unlocked], [200, 'pups']);
   const grace = await api('POST', '/api/burn', { itemId: 'excl_grace', signature: fakeSig('grace') }, token);
   assert.deepEqual([grace.status, grace.body.unlocked], [200, 'rider'], 'signed just before the retirement, landed just after');
+});
+
+test('a burn signed at the old price just before a price rise (landed within 10 minutes) unlocks', async () => {
+  const r = await api('POST', '/api/burn', { itemId: 'excl_rise', signature: fakeSig('rise') }, token);
+  assert.deepEqual([r.status, r.body.unlocked, r.body.underburned], [200, 'whale', undefined]);
+  assert.equal(r.body.profile.burnPrices.excl_rise, 300_000, 'the store quotes the new price');
+});
+
+test('a forged tag with a non-ASCII character is refused (401/400), not a server error', async () => {
+  const [w, exp] = token.split('.');
+  const tag = 'é' + 'A'.repeat(42); // 43 characters, as long as a real tag, but 44 bytes
+  assert.equal((await api('GET', '/api/profile', null, `${w}.${exp}.${tag}`)).status, 401);
+  assert.equal((await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig(1) }, `${w}.${exp}.${tag}`)).status, 401);
+  const { nonce } = (await api('POST', '/api/nonce', { wallet: WALLET })).body;
+  const [issued, rand] = nonce.split('.');
+  assert.equal((await api('POST', '/api/login', { wallet: WALLET, nonce: `${issued}.${rand}.${tag}`, signature: 'x' })).status, 400);
+});
+
+test('the public burn tracker shares one supply lookup between concurrent requests', async () => {
+  gameProc.kill(); await new Promise((r) => gameProc.once('exit', r));
+  await startGame(); // empty supply cache
+  supplyDelay = 300;
+  try {
+    const before = rpcCalls.filter((c) => c.method === 'getTokenSupply').length;
+    const rs = await Promise.all(Array.from({ length: 20 }, () => api('GET', '/api/burns')));
+    assert.ok(rs.every((r) => r.status === 200 && r.body.supply.tokens === 999_500_000));
+    assert.equal(rpcCalls.filter((c) => c.method === 'getTokenSupply').length - before, 1);
+  } finally { supplyDelay = 0; }
 });
 
 let replay;

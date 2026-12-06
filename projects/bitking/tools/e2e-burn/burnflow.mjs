@@ -53,6 +53,10 @@ const rpc = http.createServer(async (req, res) => {
       case 'getBlockHeight': result = blockHeight; break;
       case 'getSignatureStatuses': result = { ...ctx, value: params[0].map((s) => (seen(s) ? { slot: 100, confirmations: null, err: null, confirmationStatus: 'confirmed', status: { Ok: null } } : null)) }; break;
       case 'getTransaction': result = seen(params[0]) ? txs[params[0]] : null; break;
+      case 'getSignaturesForAddress': result = Object.keys(txs).filter(seen).reverse().map((signature) => { // newest first, memo as the RPC formats it
+        const t = txs[signature], m = t.transaction.message.instructions.find((i) => i.program === 'spl-memo')?.parsed;
+        return { signature, slot: 100, err: null, memo: m ? `[${m.length}] ${m}` : null, blockTime: t.blockTime, confirmationStatus: 'confirmed' };
+      }); break;
       case 'getTokenSupply': result = { ...ctx, value: { amount: (999_000_000n * 10n ** 6n - burnedRaw).toString(), decimals: DECIMALS, uiAmount: 0, uiAmountString: '0' } }; break;
       case 'getTokenAccountsByOwner': result = { ...ctx, value: params[0] !== WALLET ? [] : [{ pubkey: ATA, account: { executable: false, lamports: 2039280, owner: spl.TOKEN_PROGRAM_ID.toBase58(), rentEpoch: 0, space: 165,
         data: { program: 'spl-token', space: 165, parsed: { type: 'account', info: { isNative: false, mint: MINT.toBase58(), owner: WALLET, state: 'initialized',
@@ -277,6 +281,33 @@ try {
   check('price changed while the confirm dialog was open: refused, nothing burned', sent.length === sentBeforePriceChange && profileCalls === 2, await toastText());
   await page.unroute('**/api/profile');
 
+  // the character was unlocked elsewhere (another tab) while the confirm dialog was open: refused, nothing burned
+  profileCalls = 0;
+  await page.route('**/api/profile', async (r) => {
+    const res = await r.fetch(); const j = await res.json();
+    if (++profileCalls >= 2) j.entitlements.push('card_champion');
+    r.fulfill({ response: res, json: j });
+  });
+  await burnBtn('Bull Champion').click();
+  await waitToast(/already own Bull Champion\. Nothing was burned/, 20000);
+  check('unlocked elsewhere while the dialog was open: refused, nothing burned', sent.length === sentBeforePriceChange && profileCalls === 2, await toastText());
+  await page.unroute('**/api/profile');
+  await page.reload(); await page.waitForTimeout(500); // back to the real profile (the faked one said Owned)
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Bull Champion') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+
+  // the session ends while the dialog is open (the check after it gets 401): the sign-in prompt stays, nothing burned
+  profileCalls = 0;
+  await page.route('**/api/profile', async (r) => (++profileCalls >= 2 ? r.fulfill({ status: 401, json: { error: 'login_required' } }) : r.continue()));
+  await burnBtn('Bull Champion').click();
+  await waitToast(/Session expired/, 20000);
+  await page.waitForTimeout(300);
+  check('session ended while the dialog was open: sign-in prompt kept, nothing burned', sent.length === sentBeforePriceChange && /Session expired/.test(await toastText()), await toastText());
+  await page.unroute('**/api/profile');
+  await page.click('#store .back');
+  await signIn();
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+
   // deck: Astro now available, and only one champion allowed
   await page.click('#store .back'); await page.click('#deckBtn'); await page.waitForTimeout(200);
   const astroRow = page.locator('.row', { hasText: 'Astro Alpha' });
@@ -365,8 +396,59 @@ try {
   check('stale config: a retired character is not offered for burning', await page.locator('#burnItems .item', { hasText: 'Moon Pups' }).count() === 0 && await page.locator('#burnItems .item').count() === 3, await page.locator('#burnItems').innerText());
   await page.unroute('**/api/config');
 
+  // a character added by a newer deploy than this tab's game code (unknown card, but priced): skipped, the store still renders
+  await page.route('**/api/config', async (r) => {
+    const res = await r.fetch(); const c = await res.json();
+    c.burnItems.excl_future = { name: 'Future Hero', card: 'future_hero', priceTokens: 250_000 };
+    r.fulfill({ response: res, json: c });
+  });
+  await page.route('**/api/profile', async (r) => {
+    const res = await r.fetch(); const j = await res.json();
+    if (j.burnPrices) j.burnPrices.excl_future = 250_000;
+    r.fulfill({ response: res, json: j });
+  });
+  const pageErrorsBefore = errors.length;
+  await page.reload(); await page.waitForTimeout(500);
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await page.waitForTimeout(500);
+  check('unknown card from a newer deploy: skipped, rest of the store renders', errors.length === pageErrorsBefore && await page.locator('#burnItems .item').count() === 3 && await page.locator('#gemItems .item').count() > 0, JSON.stringify(errors.slice(pageErrorsBefore)));
+  await page.unroute('**/api/config'); await page.unroute('**/api/profile');
+
+  // another device: a burn landed but was never claimed there, and this browser has no record of it.
+  // Signing in finds it on-chain by its memo and claims it; burns already credited are not claimed again visibly.
+  {
+    const lost = new web3.Transaction().add(
+      spl.createBurnCheckedInstruction(new web3.PublicKey(ATA), MINT, kp.publicKey, 5_000n * 10n ** 6n, DECIMALS, [], spl.TOKEN_PROGRAM_ID),
+      new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'), data: Buffer.from('BitKing burn: excl_astro') }),
+    );
+    lost.recentBlockhash = BLOCKHASH; lost.feePayer = kp.publicKey;
+    const lostSig = encodeB58(crypto.randomBytes(64));
+    const built = parsedFromMessage(lost.compileMessage(), lostSig);
+    txs[lostSig] = built.tx; burnedRaw += built.amount;
+    await page.click('#store .back');
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.removeItem('bitking.pendingBurns.v1'); localStorage.removeItem('bitking.settledClaims.v1'); });
+    await page.reload(); await page.waitForTimeout(400);
+    const gemsBefore = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gems;
+    const toasts = [];
+    await page.exposeFunction('__toastSeen', (t) => toasts.push(t));
+    await page.evaluate(() => new MutationObserver(() => window.__toastSeen(document.querySelector('#toast').textContent)).observe(document.querySelector('#toast'), { childList: true, characterData: true, subtree: true }));
+    await signIn();
+    await waitToast(/below the Astro Alpha price: \+55 gems instead/, 30000);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').length === 0, null, { timeout: 15000 }).catch(() => {});
+    const dbNow = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
+    check('lost claim from another device: recovered on sign-in and credited', dbNow.usedSignatures[lostSig] === WALLET && dbNow.players[WALLET].gems === gemsBefore + 55 && (await pending()).length === 0, `gems ${gemsBefore} -> ${dbNow.players[WALLET].gems}`);
+    check('recovery: already-credited burns claimed again silently', !toasts.some((t) => /Already credited/.test(t)) && (await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.settledClaims.v1') || '[]').length)) === 4, JSON.stringify(toasts));
+  }
+
+  // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told
+  await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() - 31 * 86400_000 }])), { WALLET, sig: encodeB58(crypto.randomBytes(64)) });
+  await page.click('#storeBtn'); // the store retries pending claims
+  await waitToast(/older than 30 days and can no longer be claimed/, 20000);
+  check('claim past the 30-day window: dropped with a message', (await pending()).length === 0, await toastText());
+  await page.click('#store .back');
+
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 3 && db.burns.unlocks === 3, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 4 && db.burns.unlocks === 3, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[14]|429|502)/.test(e)); // injected failures; expected 401/404 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {

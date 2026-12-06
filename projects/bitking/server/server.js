@@ -31,9 +31,12 @@ const BALANCE_TTL_MS = Number(process.env.BITKING_BALANCE_TTL_MS ?? 30_000); // 
 // Catalog sanity: `since` / `retired` are the unix seconds an item went on / off sale (a boolean would apply to every past claim).
 for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
   for (const k of ['since', 'retired']) if (k in it && !Number.isFinite(it[k])) throw new Error(`catalog ${id}: ${k} must be a unix time in seconds`);
+  for (const pp of it.previousPrices || []) {
+    if (!Number.isFinite(pp.until) || !Number.isSafeInteger(pp.priceTokens) || pp.priceTokens <= 0) throw new Error(`catalog ${id}: previousPrices entries need a whole-token priceTokens and an until in unix seconds`);
+  }
 }
-// A transaction signed just before an item was retired can land a little later: claims allow this much.
-const RETIRE_GRACE_SEC = 600;
+// A transaction signed just before an item was retired or repriced can land a little later: claims allow this much.
+const CHANGE_GRACE_SEC = 600;
 
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
@@ -73,7 +76,11 @@ const SECRET = process.env.BITKING_SECRET || (() => {
 // A short or empty key would let anyone forge sessions: refuse to start.
 if (Buffer.byteLength(SECRET) < 32) throw new Error('Session secret too short: set BITKING_SECRET to 32+ random characters, or delete data/secret');
 const mac = (s) => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
-const sameMac = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const sameMac = (a, b) => {
+  if (typeof a !== 'string') return false;
+  const x = Buffer.from(a), y = Buffer.from(b); // compare BYTE lengths: a non-ASCII tag must not throw
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 const B58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 function issueSession(wallet) {
@@ -212,14 +219,14 @@ function lookupTx(sig) {
   }
   return p;
 }
-let supplyCache = { at: 0, value: null };
-async function mintSupply() {
-  if (Date.now() - supplyCache.at < 60_000) return supplyCache.value;
-  try {
-    const r = await rpc('getTokenSupply', [MINT, { commitment: 'confirmed' }]);
-    supplyCache = { at: Date.now(), value: { tokens: rawToWhole(r.value.amount, r.value.decimals), decimals: r.value.decimals } };
-  } catch { supplyCache = { at: Date.now(), value: null }; }
-  return supplyCache.value;
+// Caches the in-flight lookup, so concurrent requests share one RPC call (a failure is cached as null for the same 60 s).
+let supplyCache = { at: 0, promise: null };
+function mintSupply() {
+  if (supplyCache.promise && Date.now() - supplyCache.at < 60_000) return supplyCache.promise;
+  const promise = rpc('getTokenSupply', [MINT, { commitment: 'confirmed' }])
+    .then((r) => ({ tokens: rawToWhole(r.value.amount, r.value.decimals), decimals: r.value.decimals }), () => null);
+  supplyCache = { at: Date.now(), promise };
+  return promise;
 }
 // Holder balance (for tiers), cached per wallet so profile reads cannot drain the RPC quota.
 const balances = new Map(); // wallet -> { at, promise }
@@ -371,15 +378,16 @@ const routes = {
   'POST /api/burn': async (req, body) => {
     if (!BURN_ENABLED) return [503, { error: 'burn_store_not_configured' }];
     return claimSignature(req, body, BURN_ITEMS, async (w, item, itemId, sig, tx) => {
-      // Priced at the time of the burn (blockTime), so a later price change never strands a pending claim.
-      const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w));
+      // Priced at the time of the burn (blockTime), so a later price change never strands a pending claim;
+      // the lowest price of the CHANGE_GRACE_SEC before it, for a burn signed just before a price rise.
+      const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w), CHANGE_GRACE_SEC);
       const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
       const refund = (raw) => Math.floor(rawToWhole(raw || '0', check.decimals) * DUPLICATE_GEMS_PER_TOKEN);
       // Below the price: refunded as gems, unless it is dust worth less than one gem.
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
       const ent = 'card_' + item.card;
-      const onSale = onSaleAt(item, tx.blockTime, RETIRE_GRACE_SEC); // false: burned when the character was not sold
+      const onSale = onSaleAt(item, tx.blockTime, CHANGE_GRACE_SEC); // false: burned when the character was not sold
       let result;
       if (check.ok && onSale && !ownsEntitlement(w, ent)) {
         p.entitlements.push(ent);
@@ -426,8 +434,8 @@ const routes = {
   'POST /api/purchase': async (req, body) => {
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
     return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
-      // Priced at the time of the payment (blockTime), like burns: a later price change never strands a pending claim.
-      const price = priceAt(item, tx.blockTime), onSale = onSaleAt(item, tx.blockTime, RETIRE_GRACE_SEC);
+      // Priced at the time of the payment (blockTime) with the same grace as burns: a later price change never strands a pending claim.
+      const price = priceAt(item, tx.blockTime, CHANGE_GRACE_SEC), onSale = onSaleAt(item, tx.blockTime, CHANGE_GRACE_SEC);
       const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
       const credit = async (result) => {
         const p = player(w);
@@ -441,10 +449,12 @@ const routes = {
         const prof = await profileFor(w);
         const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
         if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
-        return credit({ credited: Math.floor(item.gems * prof.gemMultiplier) });
+        // Tier as of the payment: the paying account's balance before it, or the live balance if higher (other accounts).
+        const mult = gemMultiplier(tierFor(Math.max(prof.balance, rawToWhole(check.preBalance, check.decimals))), prof.early);
+        return credit({ credited: Math.floor(item.gems * mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
-      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime, Object.values(TOKEN_ITEMS), RETIRE_GRACE_SEC) : 0;
+      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime, Object.values(TOKEN_ITEMS), CHANGE_GRACE_SEC) : 0;
       if (gems < 1) return [402, { error: check.ok ? 'not_on_sale' : check.reason }];
       return credit(check.ok ? { credited: gems, notOnSale: true } : { credited: gems, underpaid: true, price });
     });

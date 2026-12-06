@@ -62,7 +62,7 @@ test('verifies a real ed25519 wallet signature and rejects tampering', () => {
   assert.ok(!verifyWalletSignature(WALLET, msg, sig));
 });
 
-test('accepts an exact payment', () => assert.deepEqual(checkPayment(tx(), args), { ok: true, received: String(10_000e6), paid: String(10_000e6), decimals: 6 }));
+test('accepts an exact payment', () => assert.deepEqual(checkPayment(tx(), args), { ok: true, received: String(10_000e6), paid: String(10_000e6), preBalance: String(50_000e6), decimals: 6 }));
 test('rejects missing tx', () => assert.equal(checkPayment(null, args).reason, 'not_found'));
 test('rejects failed tx', () => assert.equal(checkPayment(tx({ meta: { ...tx().meta, err: { x: 1 } } }), args).reason, 'tx_failed'));
 test('rejects old tx', () => assert.equal(checkPayment(tx(), { ...args, nowSec: 1000 + 7200 }).reason, 'too_old'));

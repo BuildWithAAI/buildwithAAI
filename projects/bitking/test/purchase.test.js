@@ -38,7 +38,10 @@ const TXS = {
   [fakeSig('oldprice')]: aged(payTx(40_000), 2), [fakeSig('nowshort')]: payTx(40_000), // gems_medium cost 40,000 until yesterday (fixture)
   [fakeSig('beforeRetire')]: aged(payTx(5_000), 2), [fakeSig('afterRetire')]: payTx(5_000), // gems_old retired yesterday (fixture)
   [fakeSig('inGrace')]: payTx(5_000), // gems_grace retired ~10 minutes ago (fixture)
+  [fakeSig('rise')]: payTx(10_000), // gems_rise cost 10,000 until 5 minutes ago (fixture)
+  [fakeSig('tier')]: payTx(50_000), // paid from 2,000,000 tokens (Knight); the live balance read later may be lower
 };
+let liveBalance = 6_000_000; // Lord
 let balanceDown = false, slowTx = false;
 const rpcCalls = [];
 let rpcServer, gameProc, base, dataDir;
@@ -51,7 +54,7 @@ test.before(async () => {
     if (method === 'getTransaction' && slowTx) await new Promise((r) => setTimeout(r, 300));
     const result = method === 'getTransaction' ? TXS[params[0]] ?? null
       : method === 'getSignatureStatuses' ? { context: { slot: 1 }, value: params[0].map((s) => (TXS[s] ? { slot: 1, err: null, confirmationStatus: 'confirmed' } : null)) }
-      : method === 'getTokenAccountsByOwner' ? { value: [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 6_000_000 } } } } } }] } : null; // Lord tier
+      : method === 'getTokenAccountsByOwner' ? { value: [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: liveBalance } } } } } }] } : null;
     res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
   }).listen(0);
   await new Promise((r) => rpcServer.once('listening', r));
@@ -149,6 +152,19 @@ test('a retired pack: paid before it was retired = credited normally; after = ge
   assert.deepEqual([after.status, after.body.notOnSale, after.body.credited], [200, true, 50]); // 5,000 tokens at 0.01, not the old 0.02
   const grace = await api('POST', '/api/purchase', { itemId: 'gems_grace', signature: fakeSig('inGrace') }, { token });
   assert.deepEqual([grace.status, grace.body.notOnSale, grace.body.credited], [200, undefined, Math.floor(100 * 1.4)], 'landed within 10 minutes of the retirement: a normal purchase');
+});
+
+test('a payment signed at the old price just before a price rise (landed within 10 minutes) buys the pack', async () => {
+  const r = await api('POST', '/api/purchase', { itemId: 'gems_rise', signature: fakeSig('rise') }, { token });
+  assert.deepEqual([r.status, r.body.underpaid, r.body.credited], [200, undefined, Math.floor(200 * 1.4)]);
+});
+
+test('the tier bonus is the tier the wallet had when it paid, not after the payment left it', async () => {
+  liveBalance = 50_000; // Peasant now; the paying account held 2,000,000 (Knight) before the payment
+  try {
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('tier') }, { token });
+    assert.deepEqual([r.status, r.body.credited], [200, Math.floor(550 * 1.25)]);
+  } finally { liveBalance = 6_000_000; }
 });
 
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {

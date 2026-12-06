@@ -3,6 +3,8 @@
 // Rules for gem packs AND burn items (claims can arrive up to CLAIM_WINDOW_SEC after the transaction):
 // - CHANGING A PRICE: keep the old one so transactions already sent are judged at the price they were sent for, e.g.
 //     priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: 1767225600 /* unix time of the change */ }]
+//   A transaction is judged at the lowest price in effect when it landed or in the 10 minutes before (it may have
+//   been signed at the old price just before the change), so the old price still works for 10 minutes after it.
 // - REMOVING AN ITEM: never delete it while claims may be pending. Set `retired: <unix time in seconds>` instead:
 //   hidden from the store from then on; transactions that landed before it (plus 10 minutes, for transactions signed
 //   just before) are still credited normally; later ones get gems instead (a burn: like a duplicate; a gem-pack

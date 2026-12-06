@@ -69,7 +69,7 @@ function sumRaw(balances, mint, owner) {
 
 /**
  * Check a parsed transaction (getTransaction, jsonParsed) pays `priceTokens` whole tokens
- * of `mint` from `wallet` to `treasury`. Returns { ok, reason?, received? }.
+ * of `mint` from `wallet` to `treasury`. Returns { ok, received, paid, preBalance, decimals } or { ok: false, reason, paid?, decimals? }.
  */
 export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSec = 3600, nowSec = Date.now() / 1000 }) {
   if (!tx) return { ok: false, reason: 'not_found' };
@@ -93,7 +93,8 @@ export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSe
   const paid = received < sent ? received : sent;
   if (received < required) return { ok: false, reason: 'underpaid', paid: (paid > 0n ? paid : 0n).toString(), decimals };
   if (sent < required) return { ok: false, reason: 'payer_mismatch' };
-  return { ok: true, received: received.toString(), paid: paid.toString(), decimals };
+  // `preBalance`: the paying wallet's balance just before this transaction (its holder tier when it paid)
+  return { ok: true, received: received.toString(), paid: paid.toString(), preBalance: preW.total.toString(), decimals };
 }
 
 /** Whole tokens a wallet must burn for an exclusive item (early buyers get a discount). */
@@ -105,11 +106,18 @@ export function burnPriceFor(item, isEarly) {
 /**
  * Price (whole tokens) in effect at unix time `atSec` (a transaction's blockTime).
  * `item.previousPrices` = [{ priceTokens, until }] where `until` is the unix second the price stopped applying.
+ * `grace`: the LOWEST price in effect during [atSec - grace, atSec], for claims of transactions signed
+ * at the old price just before a change landed after it.
  */
-export function priceAt(item, atSec) {
+export function priceAt(item, atSec, grace = 0) {
   if (!Number.isFinite(atSec)) return item.priceTokens;
-  const older = (item.previousPrices || []).filter((p) => atSec < p.until).sort((a, b) => a.until - b.until);
-  return older.length ? older[0].priceTokens : item.priceTokens;
+  const prev = item.previousPrices || [];
+  const at = (t) => {
+    const older = prev.filter((p) => t < p.until).sort((a, b) => a.until - b.until);
+    return older.length ? older[0].priceTokens : item.priceTokens;
+  };
+  const changes = prev.map((p) => p.until).filter((u) => u > atSec - grace && u <= atSec); // each price that started in the window
+  return Math.min(at(atSec), at(atSec - grace), ...changes.map(at));
 }
 /**
  * Was the item on sale at unix time `atSec`? Optional catalog fields `since` / `retired` (unix seconds).
@@ -125,11 +133,11 @@ export function proratedGems(item, paidWhole, atSec, packs, grace = 0) {
   const onSale = packs.filter((it) => onSaleAt(it, atSec, grace));
   const started = packs.filter((it) => !(Number.isFinite(it.since) && atSec < it.since));
   const candidates = [item, ...(onSale.length ? onSale : started)]; // nothing on sale: still never better than the lowest rate
-  return Math.min(...candidates.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec))));
+  return Math.min(...candidates.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec, grace))));
 }
-/** Burn price in effect at `atSec`, after the early-buyer discount. */
-export function burnPriceAt(item, atSec, isEarly) {
-  return burnPriceFor({ priceTokens: priceAt(item, atSec) }, isEarly);
+/** Burn price in effect at `atSec` (lowest during the `grace` seconds before it), after the early-buyer discount. */
+export function burnPriceAt(item, atSec, isEarly, grace = 0) {
+  return burnPriceFor({ priceTokens: priceAt(item, atSec, grace) }, isEarly);
 }
 
 /**

@@ -152,7 +152,9 @@ $('walletBtn').onclick = async () => {
     setSession(res.token, res.profile);
     await pullGold();
     toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : `Connected · Tier ${profile.tier}`);
-    renderMenu(); renderDeck(); kickRetry(true);
+    renderMenu(); renderDeck();
+    await recoverClaims(wallet);
+    kickRetry(true);
   } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
 };
 async function pullGold() {
@@ -232,6 +234,7 @@ function renderStore() {
   }
   for (const [id, it] of Object.entries(cfg.burnItems || {})) {
     const c = CARDS[it.card], has = !!profile?.entitlements.includes('card_' + it.card), pending = isPending(id);
+    if (!c) continue; // added by a newer deploy than this tab's game code: a reload shows it
     if (profile?.burnPrices && !(id in profile.burnPrices) && !has && !pending) continue; // no longer sold
     const price = profile?.burnPrices?.[id] ?? it.priceTokens;
     const label = has ? 'Owned ✓' : pending ? '⏳ Confirming…' : `🔥 Burn ${price.toLocaleString()}`;
@@ -318,6 +321,7 @@ async function buyWithToken(itemId, shown) {
     const tx = new web3.Transaction().add(
       spl.createAssociatedTokenAccountIdempotentInstruction(owner, to, treasury, mint, programId),
       spl.createTransferCheckedInstruction(from, mint, to, owner, amount, decimals, [], programId),
+      new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey(MEMO_PROGRAM), data: new TextEncoder().encode(`BitKing pack: ${itemId}`) }), // lets another device find it
     );
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
@@ -355,7 +359,13 @@ const CLAIM_WINDOW_MS = 30 * 24 * 3600_000; // server: CLAIM_WINDOW_SEC
 const pendingClaims = () => JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
 const setPendingClaims = (l) => localStorage.setItem(PENDING_KEY, JSON.stringify(l));
 const addPending = (pb) => setPendingClaims([...pendingClaims(), pb]);
-const removePending = (sig) => setPendingClaims(pendingClaims().filter((x) => x.signature !== sig));
+// Signatures settled on this device, so recovery does not claim them again on every sign-in.
+const SETTLED_KEY = 'bitking.settledClaims.v1';
+const settledClaims = () => JSON.parse(localStorage.getItem(SETTLED_KEY) || '[]');
+const removePending = (sig) => { // called once a claim is settled
+  setPendingClaims(pendingClaims().filter((x) => x.signature !== sig));
+  localStorage.setItem(SETTLED_KEY, JSON.stringify([...settledClaims().filter((x) => x !== sig), sig].slice(-1000)));
+};
 const isPending = (itemId) => !!session && pendingClaims().some((x) => x.wallet === sessionWallet() && x.itemId === itemId && x.kind !== 'purchase');
 const fmt = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -384,6 +394,35 @@ async function neverLanded(pb) {
   } catch { return false; }
 }
 
+/**
+ * Burns and gem-pack payments this wallet sent within the claim window, found on-chain by their memo, are added to the
+ * pending list: a claim left pending on another device or browser, or whose saved entry was lost (site data cleared),
+ * is still credited. Already-credited ones come back as `alreadyClaimed` (silently). Never throws.
+ */
+async function recoverClaims(wallet) {
+  try {
+    if (!(await loadConfig())) return;
+    const known = new Set([...pendingClaims().map((x) => x.signature), ...settledClaims()]);
+    const found = [];
+    let before;
+    scan: for (let page = 0; page < 5; page++) { // newest first; up to 5,000 transactions back
+      const sigs = await chainRpc('getSignaturesForAddress', [wallet, { limit: 1000, commitment: 'confirmed', ...(before && { before }) }]);
+      for (const s of sigs || []) {
+        if (s.blockTime && Date.now() - s.blockTime * 1000 > CLAIM_WINDOW_MS) break scan;
+        const m = /BitKing (burn|pack): ([A-Za-z0-9_]+)/.exec(s.memo || '');
+        if (m && s.err === null && !known.has(s.signature)) {
+          found.push({ kind: m[1] === 'burn' ? 'burn' : 'purchase', signature: s.signature, itemId: m[2], wallet, at: (s.blockTime || Date.now() / 1000) * 1000, recovered: true });
+        }
+      }
+      if (!sigs || sigs.length < 1000) break;
+      before = sigs.at(-1).signature;
+    }
+    const now = new Set(pendingClaims().map((x) => x.signature)); // may have changed while scanning
+    const add = found.filter((x) => !now.has(x.signature)).slice(0, 100); // the newest 100 (claims are rate-limited)
+    if (add.length) setPendingClaims([...pendingClaims(), ...add]);
+  } catch { /* the chain RPC is optional here: claims saved on this device still work */ }
+}
+
 const claiming = new Set(); // signatures a finishClaim() is working on right now (retryPending leaves them alone)
 
 /** Ask the server to credit one signed transaction. Returns true once settled (credited, or finally rejected). */
@@ -396,7 +435,7 @@ async function settleClaim(pb) {
     const res = await api('POST', burn ? '/api/burn' : '/api/purchase', { itemId: pb.itemId, signature: pb.signature }, token);
     if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
     if (session === token) profile = res.profile; // the player may have switched wallets meanwhile
-    if (res.alreadyClaimed) toast('Already credited ✓');
+    if (res.alreadyClaimed) { if (!pb.recovered) toast('Already credited ✓'); }
     else if (!burn) toast(res.notOnSale ? `${name} was not on sale when that payment landed: +${res.credited} gems for what arrived 💎` : res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
     else if (res.notOnSale) toast(`${name} was not on sale when that burn landed: +${res.credited} gems instead 💎`, 4500);
     else if (res.underburned) toast(`That burn was below the ${name} price: +${res.credited} gems instead 💎`, 4500);
@@ -405,7 +444,7 @@ async function settleClaim(pb) {
     return true;
   } catch (e) {
     if (e.final) { // the game server's definitive no (e.g. someone else's transaction)
-      toast(`${burn ? 'Burn' : 'Payment'} not accepted: ${e.message}`, 4500);
+      if (!pb.recovered) toast(`${burn ? 'Burn' : 'Payment'} not accepted: ${e.message}`, 4500); // a recovered one may not even be ours
       return true;
     }
     // Anything else (not visible yet, busy, signed out, proxy error page, network): keep it and retry.
@@ -413,7 +452,11 @@ async function settleClaim(pb) {
       toast(`The ${burn ? 'burn' : 'payment'} for ${name} never reached Solana. No tokens were spent.`, 4500);
       return true;
     }
-    return Date.now() - pb.at > CLAIM_WINDOW_MS + 3600_000; // past the claim window the server refuses it anyway
+    if (Date.now() - pb.at > CLAIM_WINDOW_MS + 3600_000) { // past the claim window the server refuses it anyway
+      toast(`The ${burn ? 'burn' : 'payment'} for ${name} is older than 30 days and can no longer be claimed.`, 5000);
+      return true;
+    }
+    return false;
   }
 }
 
@@ -503,7 +546,9 @@ async function burnForExclusive(itemId) {
     );
     // The dialog or a Phantom popup may have stayed open past a retirement or a price change: check again. From here on,
     // the blockhash expiry (about a minute) bounds the time until the burn lands, well inside the server's grace.
-    if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return;
+    try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
+    if (profile.entitlements.includes('card_' + it.card)) return toast(`You already own ${name}. Nothing was burned.`, 4000); // e.g. another tab
+    if (isPending(itemId)) return toast(`A burn for ${name} is already confirming. Nothing was burned.`, 4000);
     if (profile.burnPrices[itemId] !== price) {
       if (profile.burnPrices[itemId] === undefined) delete cfg.burnItems[itemId];
       return toast(`${name} is no longer available at that price. Nothing was burned.`, 4000);

@@ -101,6 +101,22 @@ test('burn prices: a burn is priced at the price in effect when it landed', () =
   assert.equal(priceAt(item, 1500), 250_000, 'gem packs use the same history, without the burn discount');
   assert.equal(priceAt({ priceTokens: 10 }, 1500), 10);
 });
+test('price changes: a claim is judged at the lowest price in effect during the grace period before it landed', () => {
+  const item = { priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: 2000 }, { priceTokens: 200_000, until: 1000 }] };
+  assert.equal(priceAt(item, 2000, 600), 250_000, 'just after a rise: still the old price');
+  assert.equal(priceAt(item, 2599, 600), 250_000);
+  assert.equal(priceAt(item, 2600, 600), 300_000, 'grace over');
+  assert.equal(priceAt(item, 1500, 600), 200_000, 'two older prices in the window: the lowest');
+  assert.equal(priceAt(item, 2000), 300_000, 'no grace: the price at that second (store quotes)');
+  const cut = { priceTokens: 100, previousPrices: [{ priceTokens: 150, until: 1000 }] };
+  assert.equal(priceAt(cut, 1000, 600), 100, 'a price cut applies at once');
+  assert.equal(priceAt(cut, 999, 600), 150);
+  const brief = { priceTokens: 300, previousPrices: [{ priceTokens: 500, until: 1000 }, { priceTokens: 100, until: 1100 }] };
+  assert.equal(priceAt(brief, 1200, 600), 100, 'a price that started and ended inside the window counts');
+  assert.equal(burnPriceAt(item, 2100, true, 600), burnPriceFor({ priceTokens: 250_000 }, true));
+  const pouch = { gems: 100, priceTokens: 10_000, previousPrices: [{ priceTokens: 5_000, until: 2000 }] };
+  assert.equal(proratedGems(pouch, 10_000, 2100, [pouch], 600), 200, 'short payments use the same grace');
+});
 test('underburn reports the verified amount (so it can be refunded), but only what the balance really lost', () => {
   assert.deepEqual(checkBurn(synth([burnIx(100_000)], 500_000, 400_000), S), { ok: false, reason: 'underburned', burned: String(100_000n * 10n ** 6n), decimals: 6 });
   assert.equal(checkBurn(synth([burnIx(100_000)], 500_000, 500_000), S).burned, '0');
