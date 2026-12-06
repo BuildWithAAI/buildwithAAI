@@ -931,7 +931,8 @@ try {
     await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
     // the treasury moves while Phantom's unlock popup is open (after a reload Phantom has no key until connect())
     const packTxs = [], sentBefore = sent.length;
-    onPackTx = (m) => { packTxs.push(m); throw new Error('User rejected the request.'); };
+    const armPack = () => { onPackTx = (m) => { packTxs.push(m); throw new Error('User rejected the request.'); }; }; // one-shot: armed again before each tap
+    armPack();
     duringConnect = async () => { treasuryNow = web3.Keypair.generate().publicKey.toBase58(); };
     await pouch.click();
     await waitToast(/store changed while your wallet was open\. Nothing was sent/, 15000);
@@ -958,7 +959,7 @@ try {
       await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
       const shown = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
       const txsBefore = packTxs.length, sentNow = sent.length;
-      await pouch.click();
+      armPack(); await pouch.click();
       await waitToast(/Your gem bonus is now/, 15000).catch(() => {});
       check('gem pack: the tier bonus dropped since the button was drawn: told so, nothing signed', /\b140\b/.test(shown) && /Your gem bonus is now \+\d+% \(tier [^)]+\)\. Nothing was sent/.test(await toastText()) && packTxs.length === txsBefore && sent.length === sentNow,
         `${shown.replace(/\s+/g, ' ')} | ${await toastText()} | ${packTxs.length - txsBefore} signed`);
@@ -968,7 +969,7 @@ try {
       await page.route(fresh, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j, { balance: 0, balanceError: 'balance_unavailable', tier: 'Peasant', gemMultiplier: 1 }); await r.fulfill({ response: res, json: j }); });
       await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
       const shown2 = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
-      await pouch.click();
+      armPack(); await pouch.click();
       await waitToast(/cannot be checked right now/, 15000).catch(() => {});
       check('gem pack: the bonus the button showed cannot be checked right before signing: nothing signed', /with your bonus/.test(shown2) && /Your gem bonus cannot be checked right now\. Nothing was sent/.test(await toastText()) && packTxs.length === txsBefore && sent.length === sentNow,
         `${shown2.replace(/\s+/g, ' ')} | ${await toastText()} | ${packTxs.length - txsBefore} signed`);
@@ -978,7 +979,7 @@ try {
       const portal = (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Sign in to the Wi-Fi</body></html>' });
       await page.route(fresh, portal);
       await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
-      await pouch.click();
+      armPack(); await pouch.click();
       await waitToast(/Purchase (failed|not sent)/, 15000).catch(() => {});
       const portalToast = await toastText();
       await page.unroute(fresh);
@@ -1008,7 +1009,7 @@ try {
       await page.waitForFunction((a) => !JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').some((x) => x.signature === a), sigA, { timeout: 15000 }).catch(() => {});
       const stillShown = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
       await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
-      await pouch.click();
+      armPack(); await pouch.click();
       await waitToast(/Your gem bonus is now|Purchase/, 15000).catch(() => {});
       const pinnedToast = await toastText();
       openGate();
