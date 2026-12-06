@@ -14,7 +14,9 @@ Goal: prove the battles are fun before adding more economy.
 
 **Balance pass done:** shared rules engine (`public/sim.js`), one ability per card, level matching, overtime, pocket deploys, AI-vs-AI simulator. Watchlist: Ribbit Oracle (~44% vs bots).
 
-**Mechanics pass done:** side towers 1250 HP / 42 dmg, overtime tower decay, drag-to-deploy with range preview, 2-card preview, Champion Stampede button, King wake alert, new cards Rocket Shiba (fast win condition), Frog Pond (spawner), Rug Pull (pull spell). Bot games: overtime 75% → 57%, tiebreak 45% → 7%. Still missing: more air (an air tank or air win condition).
+**Mechanics pass done:** side towers 1250 HP / 42 dmg, overtime tower decay, drag-to-deploy with range preview, 2-card preview, Champion Stampede button, King wake alert, new cards Rocket Shiba (fast win condition), Frog Pond (spawner), Rug Pull (pull spell). Bot games: overtime 75% → 57%, tiebreak 45% → 7%. Air role now covered by Astro Alpha (exclusive).
+
+**Burn store done:** exclusive Champions (Bull Champion, Astro Alpha, Swamp Shogun) unlock only by burning the token (`BurnChecked`, verified on-chain), max 1 Champion per deck, public burn tracker, early buyers 25% off. Champions sit in the same 45–55% band as other cards.
 
 ## Phase 2 — Real PvP
 - [ ] Move battle logic to a shared TypeScript simulation (fixed-point math, seeded randomness; no `Math.sin/cos` in game logic)

@@ -65,6 +65,12 @@ Hooded wizards who study the unknown script left on the Genesis Block. No one ha
 ## Abilities = character
 Each fighter's ability comes from its story: HODL Knight gets tougher when hurt (Diamond Hands), Anon Sage is untargetable until it acts, the Whale flops when it dies, Mining Rig ramps its hashrate, Shiba Ronin dashes, Bull Champion stampedes. Full list: README → Art & characters.
 
+## The Burned Offerings (exclusive Champions)
+Legends of Blockhaven do not fight for gold. They answer only to **offerings**: tokens burned and gone forever. Each one burned makes the realm's supply of Bits a little rarer.
+- **Bull Champion** (Bull Kingdom): the BitKing's guard. *Stampede*: charges, then a crushing knock-back blow.
+- **Astro Alpha** (Moon Pack): first shiba on the moon, flies in a jet suit. *Moonshot*: rockets onto a foe and slams down.
+- **Swamp Shogun** (Marsh Clans): toad warlord of the Liquidity Swamp. *Tongue Lash*: yanks the biggest threat to him.
+
 ## Story Hooks (seasons / content)
 1. **Season 1: The Halving Moon.** Once every four years the moon splits in half and the Bits flow slower. Both kingdoms race to stockpile. (Event: slower energy, double rewards.)
 2. **Season 2: Rug of the Marsh.** Someone pulls the great rug that covers the Liquidity Swamp, and the frogs want it back. (Frog cards featured.)

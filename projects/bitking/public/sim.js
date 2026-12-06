@@ -9,7 +9,7 @@ const SPEED = { slow: 20, medium: 26, fast: 36, veryFast: 46 }; // px/s (≈1.0 
 export const CARDS = {
   knight: { name: 'HODL Knight', role: 'Mini-tank', size: 46, cost: 3, type: 'unit', hp: 680, dmg: 80, hit: 1.1, range: 14, speed: SPEED.medium, r: 10, sight: 110,
     diamondHands: 0.25, ability: 'Diamond Hands: below half HP, takes 25% less damage.' },
-  archers: { name: 'Laser Eyes', role: 'Ranged support', size: 38, cost: 3, type: 'unit', count: 2, hp: 205, dmg: 38, hit: 1.0, range: 95, speed: SPEED.medium, r: 8, sight: 120, ranged: true, hitsAir: true,
+  archers: { name: 'Laser Eyes', role: 'Ranged support', size: 38, cost: 3, type: 'unit', count: 2, hp: 195, dmg: 34, hit: 1.0, range: 95, speed: SPEED.medium, r: 8, sight: 120, ranged: true, hitsAir: true,
     focus: 0.1, ability: 'Laser Focus: +10% damage per hit on the same target (max +30%). Hits air.' },
   golem: { name: 'The Whale', role: 'Win condition', size: 66, cost: 5, type: 'unit', hp: 1900, dmg: 120, hit: 1.5, range: 14, speed: SPEED.slow, r: 14, sight: 0, buildingsOnly: true,
     deathDmg: { dmg: 140, radius: 40 }, ability: 'Targets buildings only. Belly Flop: deals 140 area damage when it dies.' },
@@ -17,7 +17,7 @@ export const CARDS = {
     firstHitMult: 2, ability: 'Send It: each Gremlin\'s first hit deals double damage.' },
   mage: { name: 'Anon Sage', role: 'Splash support', size: 44, cost: 4, type: 'unit', hp: 330, dmg: 95, hit: 1.4, range: 85, speed: SPEED.medium, r: 9, sight: 120, ranged: true, splash: 28, hitsAir: true,
     stealth: true, ability: 'Anonymous: cannot be targeted until its first attack (spells still hit). Splash, hits air.' },
-  cannon: { name: 'Mining Rig', role: 'Building · tank killer', size: 50, cost: 4, type: 'building', hp: 500, dmg: 50, hit: 0.8, range: 105, r: 13, lifetime: 30,
+  cannon: { name: 'Mining Rig', role: 'Building · tank killer', size: 50, cost: 4, type: 'building', hp: 540, dmg: 50, hit: 0.8, range: 105, r: 13, lifetime: 30,
     ramp: [4, 8], ability: 'Hashrate: damage doubles after 4 hits on the same target, and doubles again after 8. Ground only. Pulls buildings-only units.' },
   fireball: { name: 'Liquidation', role: 'Big spell', size: 40, cost: 4, type: 'spell', dmg: 320, radius: 55, towerMult: 0.28, knockback: 18,
     ability: 'Heavy area damage and knockback. 28% damage to towers.' },
@@ -32,8 +32,15 @@ export const CARDS = {
   sniper: { name: 'Swamp Sniper', role: 'Ranged control', size: 42, cost: 4, type: 'unit', hp: 300, dmg: 150, hit: 1.8, range: 100, speed: SPEED.medium, r: 9, sight: 130, ranged: true, hitsAir: true,
     slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s. Hits air.' },
   champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 940, dmg: 145, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,
-    stampede: { duration: 2.5, cooldown: 14, speedMult: 2, dmgMult: 1.75, knockback: 14 }, ability: 'Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
-  rider: { name: 'Rocket Shiba', role: 'Fast win condition', size: 50, cost: 4, type: 'unit', hp: 800, dmg: 125, hit: 1.5, range: 12, speed: SPEED.veryFast, r: 11, sight: 0, buildingsOnly: true,
+    active: { kind: 'stampede', name: 'Stampede', duration: 2.5, cooldown: 14, speedMult: 2, dmgMult: 1.75, knockback: 14 },
+    ability: 'Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
+  astro: { name: 'Astro Alpha', role: 'Champion · flying', size: 56, cost: 5, type: 'unit', hp: 700, dmg: 85, hit: 1.2, range: 14, speed: SPEED.medium, r: 12, sight: 120, air: true, hitsAir: true, exclusive: true,
+    active: { kind: 'moonshot', name: 'Moonshot', cooldown: 14, leap: 0.8, range: 150, dmg: 120, radius: 45, stun: 0.6 },
+    ability: 'Moonshot (tap the button): rockets onto the nearest enemy within 7.5 tiles, untouchable for 0.8s, then slams down for 120 area damage and a 0.6s stun. 14s cooldown. Flying.' },
+  shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 1100, dmg: 115, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
+    active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 11, range: 130, dmg: 60, stun: 0.8 },
+    ability: 'Tongue Lash (tap the button): yanks the toughest enemy within 6.5 tiles next to the Shogun and stuns it for 0.8s. Pulls flying units too. 11s cooldown.' },
+  rider: { name: 'Rocket Shiba', role: 'Fast win condition', size: 50, cost: 4, type: 'unit', hp: 840, dmg: 125, hit: 1.5, range: 12, speed: SPEED.veryFast, r: 11, sight: 0, buildingsOnly: true,
     riverJump: true, ability: 'Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only.' },
   pond: { name: 'Frog Pond', role: 'Spawner building', size: 52, cost: 5, type: 'building', hp: 640, dmg: 0, hit: 1, range: 0, r: 14, lifetime: 40,
     spawner: { key: 'froglet', every: 5, onDeath: 2 }, ability: 'Spawns a Froglet every 5s for 40s, and 2 more when destroyed.' },
@@ -45,6 +52,19 @@ export const CARDS = {
 };
 /** Cards a player can put in a deck. */
 export const DECK_CARDS = Object.keys(CARDS).filter((k) => !CARDS[k].token);
+/** Champions are the exclusive cards with an active ability. A deck may hold at most one. */
+export const isChampion = (k) => !!CARDS[k]?.active;
+export const MAX_CHAMPIONS = 1;
+/** Build an 8-card deck from a shuffled pool, keeping at most one champion. */
+export function fillDeck(start, pool, size = 8) {
+  const d = start.slice(0, size);
+  for (const k of pool) {
+    if (d.length >= size) break;
+    if (d.includes(k) || (isChampion(k) && d.some(isChampion))) continue;
+    d.push(k);
+  }
+  return d;
+}
 export const DEFAULT_DECK = ['knight', 'archers', 'golem', 'swarm', 'mage', 'cannon', 'fireball', 'bolt'];
 export const lvlMult = (lvl) => 1 + 0.1 * (lvl - 1);
 
@@ -104,7 +124,7 @@ export function createBattle(opts) {
   function canHit(u, o) {
     if (!o || o.team === u.team || o.hp <= 0) return false;
     if (o.air && !u.hitsAir) return false;
-    if (o.hidden) return false;
+    if (o.hidden || o.leapT > 0) return false;
     if (u.buildingsOnly && !isBuilding(o)) return false;
     return true;
   }
@@ -126,7 +146,7 @@ export function createBattle(opts) {
         air: !!c.air, hitsAir: !!c.hitsAir, ranged: !!c.ranged, splash: c.splash || 0, buildingsOnly: !!c.buildingsOnly, lifetime: c.lifetime,
         cd: 0.5, target: null, retarget: 0, spawnT, stunT: 0, slowT: 0, invulnT: 0,
         hidden: !!c.stealth, struck: false, focusId: 0, focus: 0, rampId: 0, rampHits: 0, moved: 0, charged: false, dashing: false, dashCd: 0,
-        healCd: c.heal ? c.heal.every : 0, healedAt: -9, spawnCd: c.spawner ? 1 : 0, stampT: 0, abilCd: 0, walkT: rng() * 6, hitT: 0, atkT: 9, face: 1,
+        healCd: c.heal ? c.heal.every : 0, healedAt: -9, spawnCd: c.spawner ? 1 : 0, stampT: 0, abilCd: 0, leapT: 0, leapTo: null, walkT: rng() * 6, hitT: 0, atkT: 9, face: 1,
       });
     }
   }
@@ -151,7 +171,7 @@ export function createBattle(opts) {
   function cancelMomentum(o) { o.charged = false; o.stampT = 0; o.moved = 0; if (o.dashing) { o.dashing = false; o.invulnT = 0; o.dashCd = CARDS[o.key].dash.cooldown; } }
   function areaDamage(x, y, radius, amt, team, { towerMult = 1, air = true, ground = true, stun = 0, knockback = 0, pull = 0 } = {}) {
     for (const o of b.ents) {
-      if (o.team === team || o.hp <= 0) continue;
+      if (o.team === team || o.hp <= 0 || o.leapT > 0) continue;
       if (o.air ? !air : !ground) continue;
       if (Math.hypot(o.x - x, o.y - y) > radius + o.r) continue;
       damage(o, o.kind === 'tower' ? amt * towerMult : amt, team);
@@ -195,7 +215,7 @@ export function createBattle(opts) {
     if (c.focus) { u.focus = u.focusId === t.id ? Math.min(3, u.focus + 1) : 0; u.focusId = t.id; mult *= 1 + c.focus * u.focus; }
     if (c.ramp) { u.rampHits = u.rampId === t.id ? u.rampHits + 1 : 1; u.rampId = t.id; mult *= u.rampHits > c.ramp[1] ? 4 : u.rampHits > c.ramp[0] ? 2 : 1; }
     let kb = 0;
-    if (c.stampede && u.charged) { mult *= c.stampede.dmgMult; kb = c.stampede.knockback; u.charged = false; }
+    if (c.active?.kind === 'stampede' && u.charged) { mult *= c.active.dmgMult; kb = c.active.knockback; u.charged = false; }
     u.moved = 0;
     const dmg = u.dmg * mult;
     if (u.ranged || u.kind === 'tower' || u.kind === 'building') {
@@ -294,7 +314,7 @@ export function createBattle(opts) {
       if (u.stunT > 0) { u.stunT -= dt; continue; }
       const slowF = u.slowT > 0 ? CARDS.sniper.slow.mult : 1;
       if (u.slowT > 0) u.slowT -= dt;
-      if (u.invulnT > 0 && !u.dashing) u.invulnT = 0;
+      if (u.invulnT > 0 && !u.dashing && !(u.leapT > 0)) u.invulnT = 0;
       if (u.kind === 'building') {
         u.hp -= (u.maxHp / u.lifetime) * dt; if (u.hp <= 0) { onDeath(u); continue; }
         const sp = CARDS[u.key].spawner;
@@ -320,6 +340,20 @@ export function createBattle(opts) {
       }
       // mobile unit
       const c = CARDS[u.key];
+      if (u.abilCd > 0) u.abilCd -= dt;
+      if (u.leapT > 0) { // Moonshot in flight
+        const k = Math.min(1, dt / u.leapT);
+        u.x += (u.leapTo.x - u.x) * k; u.y += (u.leapTo.y - u.y) * k; u.walkT += dt * 10;
+        u.leapT -= dt;
+        if (u.leapT <= 0) {
+          u.leapT = 0; u.invulnT = 0;
+          const a = c.active, m = lvlMult(u.level);
+          areaDamage(u.x, u.y, a.radius, a.dmg * m, u.team, { stun: a.stun });
+          b.fx.push({ x: u.x, y: u.y, t: 0.5, max: 0.5, kind: 'blast', r: a.radius });
+          u.target = null; u.cd = 0.2;
+        }
+        continue;
+      }
       if (c.heal && (u.healCd -= dt) <= 0) {
         u.healCd = c.heal.every;
         let healed = false;
@@ -334,7 +368,6 @@ export function createBattle(opts) {
         if (healed) b.fx.push({ x: u.x, y: u.y, t: 0.5, max: 0.5, kind: 'heal', r: c.heal.radius });
       }
       if (u.dashCd > 0) u.dashCd -= dt;
-      if (u.abilCd > 0) u.abilCd -= dt;
       if (u.stampT > 0) u.stampT -= dt;
       // target lock: keep the current target while it is in reach
       const locked = canHit(u, u.target) && dist(u, u.target) <= reachOf(u, u.target);
@@ -357,7 +390,7 @@ export function createBattle(opts) {
       }
       if (u.dashing) { moveToward(u, t.x, t.y, dt, c.dash.speed); continue; }
       let speed = u.speed * slowF;
-      if (c.stampede && u.stampT > 0) speed *= c.stampede.speedMult;
+      if (c.active?.kind === 'stampede' && u.stampT > 0) speed *= c.active.speedMult;
       pathStep(u, t, dt, speed);
     }
 
@@ -396,17 +429,52 @@ export function createBattle(opts) {
     for (const team of b.tick % 2 ? ['p', 'e'] : ['e', 'p']) if (opts.ai?.[team]) ai[team].step(dt);
   };
 
-  /** Champion ability (Stampede). Returns null or an error string. */
-  b.champion = (team) => b.ents.find((u) => u.team === team && CARDS[u.key]?.stampede && u.hp > 0) || null;
+  /** Champion active ability. Returns null on success or an error string. */
+  b.champion = (team) => b.ents.find((u) => u.team === team && CARDS[u.key]?.active && u.hp > 0) || null;
+  b.abilityTarget = (u) => {
+    const a = CARDS[u.key].active;
+    if (a.kind === 'moonshot') {
+      if (canHit(u, u.target) && dist(u, u.target) <= a.range) return u.target;
+      let best = null, bd = Infinity;
+      for (const o of b.ents) { if (!canHit(u, o)) continue; const d = dist(u, o); if (d <= a.range && d < bd) { bd = d; best = o; } }
+      return best;
+    }
+    if (a.kind === 'tongue') {
+      let best = null;
+      for (const o of b.ents) {
+        if (o.team === u.team || o.kind !== 'unit' || o.hp <= 0 || o.invulnT > 0 || o.leapT > 0 || o.spawnT > 0) continue;
+        if (dist(u, o) > a.range) continue;
+        if (!best || o.maxHp > best.maxHp || (o.maxHp === best.maxHp && dist(u, o) < dist(u, best))) best = o;
+      }
+      return best;
+    }
+    return null;
+  };
   b.ability = (team) => {
     const u = b.champion(team);
     if (!u) return 'no_champion';
-    if (u.spawnT > 0 || u.stunT > 0) return 'not_ready';
+    if (u.spawnT > 0 || u.stunT > 0 || u.leapT > 0) return 'not_ready';
     if (u.abilCd > 0) return 'cooldown';
-    const s = CARDS[u.key].stampede;
-    u.stampT = s.duration; u.charged = true; u.abilCd = s.cooldown;
-    b.fx.push({ x: u.x, y: u.y, t: 0.4, max: 0.4, kind: 'wake', r: 34 });
-    onEvent({ type: 'ability', team });
+    const a = CARDS[u.key].active, m = lvlMult(u.level);
+    if (a.kind === 'stampede') {
+      u.stampT = a.duration; u.charged = true;
+      b.fx.push({ x: u.x, y: u.y, t: 0.4, max: 0.4, kind: 'wake', r: 34 });
+    } else if (a.kind === 'moonshot') {
+      const t = b.abilityTarget(u);
+      if (!t) return 'no_target';
+      u.leapT = a.leap; u.leapTo = { x: t.x, y: t.y }; u.invulnT = a.leap + 0.05; u.target = null;
+    } else if (a.kind === 'tongue') {
+      const t = b.abilityTarget(u);
+      if (!t) return 'no_target';
+      const dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy) || 1, gap = u.r + t.r + 4;
+      b.fx.push({ x: u.x, y: u.y, x2: t.x, y2: t.y, t: 0.35, max: 0.35, kind: 'tongue', r: 0 });
+      t.x = clamp(u.x + (dx / d) * gap, t.r, W - t.r); t.y = clamp(u.y + (dy / d) * gap, t.r, H - t.r);
+      cancelMomentum(t); t.target = null; t.stunT = Math.max(t.stunT, a.stun); t.cd = Math.max(t.cd, t.hit);
+      damage(t, a.dmg * m, team);
+      u.target = t.hp > 0 && canHit(u, t) ? t : u.target;
+    }
+    u.abilCd = a.cooldown;
+    onEvent({ type: 'ability', team, key: u.key });
     return null;
   };
 
@@ -484,9 +552,18 @@ function makeAI(b, team, rng, skill) {
   return {
     step(dt) {
       const champ = b.champion(team);
-      if (champ && champ.target && champ.abilCd <= 0 && champ.spawnT <= 0) {
-        const d = Math.hypot(champ.target.x - champ.x, champ.target.y - champ.y);
-        if (d > 50 && d < 160) b.ability(team);
+      if (champ && champ.abilCd <= 0 && champ.spawnT <= 0 && champ.stunT <= 0 && !(champ.leapT > 0)) {
+        const a = CARDS[champ.key].active;
+        if (a.kind === 'stampede' && champ.target) {
+          const d = Math.hypot(champ.target.x - champ.x, champ.target.y - champ.y);
+          if (d > 50 && d < 160) b.ability(team);
+        } else if (a.kind === 'moonshot') {
+          const t = b.abilityTarget(champ);
+          if (t && Math.hypot(t.x - champ.x, t.y - champ.y) > 40) b.ability(team);
+        } else if (a.kind === 'tongue') {
+          const t = b.abilityTarget(champ);
+          if (t && (CARDS[t.key].buildingsOnly || t.maxHp >= 600 || t.ranged) && Math.hypot(t.x - champ.x, t.y - champ.y) > champ.range + champ.r + t.r + 10) b.ability(team);
+        }
       }
       think -= dt;
       if (think > 0) return;
@@ -530,9 +607,9 @@ function makeAI(b, team, rng, skill) {
       if (spawner && rng() < 0.5) return void place(spawner, laneX < W / 2 ? 120 : 240, 70);
       const units = opts.filter((o) => o.c.type === 'unit');
       if (!units.length) return;
-      const tank = units.find((o) => o.c.buildingsOnly || o.k === 'champion' || o.k === 'knight');
+      const tank = units.find((o) => o.c.buildingsOnly || o.c.active || o.k === 'knight');
       const pick = tank || units.sort((a, c) => c.c.cost - a.c.cost)[0];
-      const backline = pick.k === 'golem' || pick.k === 'champion';
+      const backline = pick.k === 'golem' || !!pick.c.active;
       place(pick, laneX + (rng() * 16 - 8), backline ? 120 : 290);
     },
   };

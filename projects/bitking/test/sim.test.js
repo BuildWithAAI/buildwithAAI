@@ -77,3 +77,51 @@ test('King wakes when hit and emits an event', () => {
   run(b, 2);
   assert.ok(king.active && ev.includes('kingAwake'));
 });
+
+test('Moonshot: Astro Alpha leaps untouchable onto a target, then slams', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'astro'), 180, 400);
+  b.play('e', handIdx(b, 'e', 'knight'), 180, 300);
+  run(b, 1.1);
+  const a = b.champion('p');
+  assert.equal(a.key, 'astro');
+  const k = b.ents.find((u) => u.team === 'e' && u.key === 'knight');
+  const hp0 = k.hp;
+  assert.equal(b.ability('p'), null);
+  assert.ok(a.leapT > 0 && a.invulnT > 0);
+  const aHp = a.hp;
+  run(b, 0.4);
+  assert.equal(a.hp, aHp, 'untouchable mid-leap');
+  run(b, 0.6);
+  assert.ok(a.leapT === 0 && k.hp < hp0 - 100, 'slam damage landed');
+  assert.equal(b.ability('p'), 'cooldown');
+});
+
+test('Moonshot: no target in range -> refused, no cooldown spent', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'astro'), 180, 600);
+  run(b, 1.1);
+  assert.equal(b.ability('p'), 'no_target');
+  assert.equal(b.champion('p').abilCd, 0);
+});
+
+test('Tongue Lash: Swamp Shogun yanks the toughest enemy next to it and stuns it', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'shogun'), 150, 400);
+  run(b, 1.1);
+  assert.equal(b.play('e', handIdx(b, 'e', 'golem'), 120, 300), null);
+  assert.equal(b.play('e', handIdx(b, 'e', 'swarm'), 200, 300), null);
+  run(b, 1.05);
+  const s = b.champion('p');
+  const whale = b.ents.find((u) => u.key === 'golem');
+  assert.equal(b.ability('p'), null);
+  assert.ok(Math.hypot(whale.x - s.x, whale.y - s.y) <= s.r + whale.r + 5, 'pulled next to the Shogun');
+  assert.ok(whale.stunT > 0.5);
+});
+
+test('one champion per deck', async () => {
+  const { fillDeck, isChampion, DECK_CARDS } = await import('../public/sim.js');
+  const d = fillDeck(['champion'], DECK_CARDS);
+  assert.equal(d.length, 8);
+  assert.equal(d.filter(isChampion).length, 1);
+});

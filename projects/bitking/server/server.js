@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, BURN_CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, burnPriceFor, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -15,13 +15,15 @@ const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
 const CLIENT_RPC = process.env.CLIENT_RPC_URL || 'https://api.mainnet-beta.solana.com';
 const DATA_DIR = process.env.BITKING_DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const TOKEN_ENABLED = isPubkey(MINT) && isPubkey(TREASURY);
+const BURN_ENABLED = isPubkey(MINT); // exclusive characters (burn) need only the mint
+const TOKEN_ENABLED = BURN_ENABLED && isPubkey(TREASURY); // gem packs (transfer to treasury)
 
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
 // ---------- persistence ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) : { players: {}, usedSignatures: {} };
+db.burns ??= { totalRaw: '0', decimals: null, count: 0, recent: [] };
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -49,6 +51,31 @@ async function rpc(method, params) {
   if (j.error) throw new Error(`rpc ${method}: ${j.error.message}`);
   return j.result;
 }
+/** getTransaction (jsonParsed). Asks for v1 transactions; falls back to v0 for RPCs that do not know v1 yet. */
+async function getTx(sig) {
+  for (let i = 0; i < 6; i++) {
+    const opts = { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 };
+    let tx = null;
+    try { tx = await rpc('getTransaction', [sig, opts]); }
+    catch (e) {
+      if (!/version/i.test(e.message)) throw e;
+      tx = await rpc('getTransaction', [sig, { ...opts, maxSupportedTransactionVersion: 0 }]);
+    }
+    if (tx) return tx;
+    await sleep(2000);
+  }
+  return null;
+}
+let supplyCache = { at: 0, value: null };
+async function mintSupply() {
+  if (Date.now() - supplyCache.at < 60_000) return supplyCache.value;
+  try {
+    const r = await rpc('getTokenSupply', [MINT, { commitment: 'confirmed' }]);
+    supplyCache = { at: Date.now(), value: { tokens: rawToWhole(r.value.amount, r.value.decimals), decimals: r.value.decimals } };
+  } catch { supplyCache = { at: Date.now(), value: null }; }
+  return supplyCache.value;
+}
+const ownsEntitlement = (wallet, ent) => player(wallet).entitlements.includes(ent) || (earlyBuyers.has(wallet) && EARLY_BUYER.entitlements.includes(ent));
 async function tokenBalanceWhole(wallet) {
   if (!TOKEN_ENABLED) return 0;
   const res = await rpc('getTokenAccountsByOwner', [wallet, { mint: MINT }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
@@ -71,6 +98,7 @@ async function profileFor(wallet) {
     canClaimDaily: tier.daily > 0 && Date.now() - p.lastDaily >= 20 * 3600 * 1000,
     dailyGems: tier.daily,
     entitlements: [...entitlements],
+    burnPrices: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, burnPriceFor(it, early)])),
   };
 }
 
@@ -102,9 +130,60 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const routes = {
   'GET /api/config': async () => [200, {
-    tokenEnabled: TOKEN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
-    tokenItems: TOKEN_ITEMS, gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
+    tokenEnabled: TOKEN_ENABLED, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
+    tokenItems: TOKEN_ITEMS, gemItems: GEM_ITEMS, burnItems: BURN_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
   }],
+
+  // Public burn tracker: tokens destroyed through the store, plus the live on-chain supply.
+  'GET /api/burns': async () => {
+    const s = db.burns;
+    return [200, {
+      count: s.count,
+      totalBurned: s.decimals === null ? 0 : rawToWhole(s.totalRaw, s.decimals),
+      recent: s.recent.slice(0, 10),
+      supply: BURN_ENABLED ? await mintSupply() : null,
+    }];
+  },
+
+  // Unlock an exclusive character by proving a burn transaction signed by the logged-in wallet.
+  'POST /api/burn': async (req, body) => {
+    const w = sessionWallet(req);
+    if (!w) return [401, { error: 'login_required' }];
+    if (!BURN_ENABLED) return [503, { error: 'burn_store_not_configured' }];
+    const item = Object.hasOwn(BURN_ITEMS, body.itemId) ? BURN_ITEMS[body.itemId] : null;
+    const sig = String(body.signature || '');
+    if (!item) return [400, { error: 'unknown_item' }];
+    if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return [400, { error: 'bad_signature' }];
+    if (db.usedSignatures[sig] || inflight.has(sig)) return [409, { error: 'signature_already_used' }];
+    inflight.add(sig);
+    try {
+      const tx = await getTx(sig);
+      const price = burnPriceFor(item, earlyBuyers.has(w));
+      const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: BURN_CLAIM_WINDOW_SEC });
+      if (!check.ok) return [402, { error: check.reason }];
+      const p = player(w);
+      const ent = 'card_' + item.card;
+      let result;
+      if (ownsEntitlement(w, ent)) {
+        const gems = Math.floor(price * DUPLICATE_GEMS_PER_TOKEN);
+        p.gems += gems;
+        result = { duplicate: true, credited: gems };
+      } else {
+        p.entitlements.push(ent);
+        result = { unlocked: item.card };
+      }
+      const tokens = rawToWhole(check.burned, check.decimals);
+      p.purchases.push({ sig, itemId: body.itemId, kind: 'burn', burnedRaw: check.burned, decimals: check.decimals, at: Date.now(), ...result });
+      const s = db.burns;
+      s.totalRaw = (BigInt(s.totalRaw) + BigInt(check.burned)).toString();
+      s.decimals = check.decimals; s.count += 1;
+      s.recent.unshift({ item: item.name, tokens, wallet: `${w.slice(0, 4)}…${w.slice(-4)}`, sig, at: Date.now() });
+      s.recent.length = Math.min(s.recent.length, 20);
+      db.usedSignatures[sig] = w;
+      save();
+      return [200, { ...result, burnedTokens: tokens, profile: await profileFor(w) }];
+    } finally { inflight.delete(sig); }
+  },
 
   'POST /api/nonce': async (req, body) => {
     if (!isPubkey(body.wallet)) return [400, { error: 'bad_wallet' }];
@@ -135,18 +214,14 @@ const routes = {
     const w = sessionWallet(req);
     if (!w) return [401, { error: 'login_required' }];
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
-    const item = TOKEN_ITEMS[body.itemId];
+    const item = Object.hasOwn(TOKEN_ITEMS, body.itemId) ? TOKEN_ITEMS[body.itemId] : null;
     const sig = String(body.signature || '');
     if (!item) return [400, { error: 'unknown_item' }];
     if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return [400, { error: 'bad_signature' }];
     if (db.usedSignatures[sig] || inflight.has(sig)) return [409, { error: 'signature_already_used' }];
     inflight.add(sig);
     try {
-      let tx = null;
-      for (let i = 0; i < 6 && !tx; i++) {
-        tx = await rpc('getTransaction', [sig, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]);
-        if (!tx) await sleep(2000);
-      }
+      const tx = await getTx(sig);
       const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: item.priceTokens });
       if (!check.ok) return [402, { error: check.reason }];
       const prof = await profileFor(w);
@@ -163,7 +238,7 @@ const routes = {
   'POST /api/spend': async (req, body) => {
     const w = sessionWallet(req);
     if (!w) return [401, { error: 'login_required' }];
-    const item = GEM_ITEMS[body.itemId];
+    const item = Object.hasOwn(GEM_ITEMS, body.itemId) ? GEM_ITEMS[body.itemId] : null;
     if (!item) return [400, { error: 'unknown_item' }];
     const p = player(w);
     if (item.grants.entitlement && p.entitlements.includes(item.grants.entitlement)) return [409, { error: 'already_owned' }];
@@ -214,5 +289,5 @@ http.createServer(async (req, res) => {
     send(res, 500, { error: 'server_error' });
   }
 }).listen(PORT, () => {
-  console.log(`BitKing on http://localhost:${PORT}  token store: ${TOKEN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT and BITKING_TREASURY)'}`);
+  console.log(`BitKing on http://localhost:${PORT}  burn store: ${BURN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT)'}  gem packs: ${TOKEN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT and BITKING_TREASURY)'}`);
 });

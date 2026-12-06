@@ -1,5 +1,5 @@
 // BitKing renderer + input. Game rules live in sim.js (shared with the balance simulator).
-import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, W, H, RIVER_TOP, RIVER_BOT, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
+import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, fillDeck, W, H, RIVER_TOP, RIVER_BOT, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
 export { CARDS, DEFAULT_DECK };
 
 export const IMG = {};
@@ -30,7 +30,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   const kl = kingLevel(deck, levels);
   const pool = shuffle(DECK_CARDS.filter((k) => CARDS[k].type !== 'spell'));
   const spells = shuffle(DECK_CARDS.filter((k) => CARDS[k].type === 'spell'));
-  const enemyDeck = aiDeck || [...pool.slice(0, 6), ...spells.slice(0, 2)];
+  const enemyDeck = aiDeck || fillDeck(spells.slice(0, 2), pool);
   const enemyLevels = Object.fromEntries(enemyDeck.map((k) => [k, kl]));
   let ended = false, raf = 0, last = performance.now(), selected = -1;
 
@@ -103,9 +103,12 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   // Champion ability button
   if (ui.ability) {
     ui.ability.onclick = () => {
+      const ch = b.champion('p');
       const err = b.ability('p');
-      if (err === 'cooldown') ui.toast('Stampede is recharging');
+      const name = ch ? CARDS[ch.key].active.name : 'Ability';
+      if (err === 'cooldown') ui.toast(`${name} is recharging`);
       else if (err === 'not_ready') ui.toast('Champion is not ready yet');
+      else if (err === 'no_target') ui.toast(`No enemy in ${name} range`);
     };
   }
 
@@ -188,7 +191,8 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
       }
       const spawning = e.spawnT > 0;
       const jumping = CARDS[e.key]?.riverJump && e.y > RIVER_TOP - 10 && e.y < RIVER_BOT + 10;
-      const lift = e.air ? 22 + Math.sin(e.walkT * 0.6) * 2 : jumping ? 18 : 0;
+      const leap = e.leapT > 0 ? Math.sin(Math.PI * (1 - e.leapT / CARDS[e.key].active.leap)) * 46 : 0;
+      const lift = (e.air ? 22 + Math.sin(e.walkT * 0.6) * 2 : jumping ? 18 : 0) + leap;
       const bob = e.kind === 'unit' && !spawning && !e.air ? Math.abs(Math.sin(e.walkT)) * 2.5 : 0;
       const atk = e.atkT < 0.15 ? 1 + (0.15 - e.atkT) * 1.2 : 1;
       const drop = spawning ? Math.min(e.spawnT, 0.35) * 120 : 0;
@@ -233,6 +237,11 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
 
     for (const f of b.fx) {
       const k = f.t / f.max, r = f.r * (1.15 - k * 0.4);
+      if (f.kind === 'tongue') {
+        ctx.strokeStyle = `rgba(255,120,170,${k})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(f.x, f.y - 22); ctx.lineTo(f.x2, f.y2 - 12); ctx.stroke(); ctx.lineCap = 'butt';
+        continue;
+      }
       const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
       if (f.kind === 'heal') { g.addColorStop(0, `rgba(46,230,166,${k * 0.15})`); g.addColorStop(0.85, `rgba(46,230,166,${k * 0.45})`); g.addColorStop(1, 'rgba(46,230,166,0)'); }
       else if (f.kind === 'splash') { g.addColorStop(0, `rgba(120,200,255,${k * 0.8})`); g.addColorStop(1, 'rgba(60,140,255,0)'); }
@@ -267,10 +276,17 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
       const ch = b.champion('p');
       ui.ability.classList.toggle('hidden', !ch);
       if (ch) {
-        const cd = Math.max(0, ch.abilCd) / CARDS[ch.key].stampede.cooldown;
-        ui.ability.style.setProperty('--cd', ch.spawnT > 0 ? 1 : cd);
-        ui.ability.classList.toggle('cooling', cd > 0 || ch.spawnT > 0);
-        ui.ability.classList.toggle('ready', cd === 0 && ch.spawnT <= 0);
+        const a = CARDS[ch.key].active;
+        if (ui.ability.dataset.key !== ch.key) {
+          ui.ability.dataset.key = ch.key;
+          ui.ability.querySelector('img').src = `assets/${ch.key}.webp`;
+          ui.ability.querySelector('span').textContent = a.name.toUpperCase();
+        }
+        const busy = ch.spawnT > 0 || ch.leapT > 0;
+        const cd = Math.max(0, ch.abilCd) / a.cooldown;
+        ui.ability.style.setProperty('--cd', busy ? 1 : cd);
+        ui.ability.classList.toggle('cooling', cd > 0 || busy);
+        ui.ability.classList.toggle('ready', cd === 0 && !busy);
       }
     }
     const bi = Math.floor(b.bits.p);

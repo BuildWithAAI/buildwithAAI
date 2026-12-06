@@ -101,3 +101,8 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { padd
 .ability.ready { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.08); } }
 .card { touch-action: none; }
+
+.burnstats { border-color: #ff7a3c; background: linear-gradient(#4a1d10, #2a0f20); }
+.item.exclusive { border-color: var(--gold); background: radial-gradient(circle at 50% 20%, #6b3fc0, #1f1048 75%); }
+.item.exclusive img.excl { width: 96px; height: 96px; object-fit: contain; display: block; margin: 0 auto; filter: drop-shadow(0 4px 6px #000a); }
+.item.exclusive .btn { background: linear-gradient(#ff9a4a, #e0344b); border-color: #ffc27a; box-shadow: 0 4px 0 #7a1020, inset 0 2px 0 #fff6; }

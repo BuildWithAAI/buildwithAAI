@@ -1,21 +1,23 @@
-matches 3000 | p 1499 e 1494 draw 7 | overtime 57% | decided by tiebreak 7% | 3-crown 1% | avg length 214s
-champion Stampede uses: 8063
-crowns per side: 0=3084 1=2661 2=238 3=17
+matches 3000 | p 1479 e 1516 draw 5 | overtime 56% | decided by tiebreak 5% | 3-crown 1% | avg length 211s
+champion ability uses: 13604
+crowns per side: 0=2958 1=2728 2=294 3=20
 
 card            win%   games  plays/game
-Laser Eyes       54.7   2921     6.5
-Bull Champion    54.6   2999     2.5
-Frog Pond        53.6   3008     2.2
-Anon Sage        52.9   2999     3.5
-Pump Bolt        52.1   3016     7.5
-The Whale        51.7   3036     2.1
-Degen Gremlins   51.5   3012     7.2
-Shiba Ronin      50.7   3003     3.2
-Moon Pups        49.6   2932     6.1
-Liquidation      49.4   2952     5.0
-Swamp Sniper     49.0   3002     3.6
-HODL Knight      48.3   3022     6.7
-Rug Pull         46.2   3040     4.7
-Rocket Shiba     45.9   2979     1.8
-Mining Rig       45.7   3070     3.3
-Ribbit Oracle    44.3   3009     6.4  ▼ weak
+Laser Eyes       55.2   2784     6.3  ▲ strong
+Astro Alpha      55.0   1727     2.7  ▲ strong
+Frog Pond        52.7   2801     2.2
+Anon Sage        52.7   2791     3.8
+The Whale        52.7   2822     1.9
+Degen Gremlins   52.0   2830     6.9
+Swamp Shogun     51.3   1668     2.6
+Shiba Ronin      51.2   2844     3.3
+Moon Pups        50.2   2817     5.9
+HODL Knight      49.3   2862     6.3
+Swamp Sniper     49.2   2856     3.7
+Pump Bolt        49.2   2968     7.1
+Liquidation      49.0   2999     4.9
+Bull Champion    48.7   1711     2.5
+Rug Pull         48.2   3012     4.3
+Mining Rig       46.1   2868     3.3
+Rocket Shiba     45.8   2837     1.7
+Ribbit Oracle    43.9   2803     6.1  ▼ weak

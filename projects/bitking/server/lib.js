@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { TIERS, EARLY_BUYER } from './catalog.js';
 
+/** Legacy SPL Token and Token-2022 program ids (both show up as program "spl-token" in jsonParsed). */
+export const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
+
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 export function base58Decode(str) {
@@ -86,4 +89,62 @@ export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSe
   if (received < required) return { ok: false, reason: 'underpaid' };
   if (sent < required) return { ok: false, reason: 'payer_mismatch' };
   return { ok: true, received: received.toString() };
+}
+
+/** Whole tokens a wallet must burn for an exclusive item (early buyers get a discount). */
+export function burnPriceFor(item, isEarly) {
+  const pct = isEarly ? EARLY_BUYER.burnDiscountPct || 0 : 0;
+  return Math.ceil((item.priceTokens * (100 - pct)) / 100);
+}
+
+/**
+ * Check a parsed transaction (getTransaction, jsonParsed) burns at least `priceTokens` whole tokens
+ * of `mint` from a token account OWNED by `wallet`, signed by `wallet` as the burn authority.
+ * Counts top-level and inner (CPI) Burn / BurnChecked instructions of the SPL Token or Token-2022 program.
+ * Returns { ok, reason?, burned?, decimals? } (burned in raw units, as a string).
+ */
+export function checkBurn(tx, { wallet, mint, priceTokens, maxAgeSec = 3600, nowSec = Date.now() / 1000 }) {
+  if (!tx) return { ok: false, reason: 'not_found' };
+  if (!tx.meta || tx.meta.err !== null) return { ok: false, reason: 'tx_failed' };
+  if (!tx.blockTime || nowSec - tx.blockTime > maxAgeSec) return { ok: false, reason: 'too_old' };
+  const msg = tx.transaction?.message;
+  const keys = msg?.accountKeys || [];
+  const keyAt = (i) => keys[i]?.pubkey ?? keys[i];
+  if (!keys.some((k) => (k.pubkey ?? k) === wallet && k.signer)) return { ok: false, reason: 'wallet_not_signer' };
+
+  // Token accounts as they were BEFORE the transaction: who owned them, which mint, decimals.
+  const before = new Map();
+  for (const b of tx.meta.preTokenBalances || []) before.set(keyAt(b.accountIndex), b);
+
+  const ixs = [...(msg.instructions || []), ...(tx.meta.innerInstructions || []).flatMap((g) => g.instructions || [])];
+  let burned = 0n, decimals = null;
+  for (const ix of ixs) {
+    if (!TOKEN_PROGRAMS.has(ix.programId)) continue;
+    const type = ix.parsed?.type;
+    if (type !== 'burn' && type !== 'burnChecked') continue;
+    const info = ix.parsed.info || {};
+    if (info.mint !== mint || info.authority !== wallet) continue; // delegate / multisig burns are not accepted
+    const acct = before.get(info.account);
+    if (!acct || acct.owner !== wallet || acct.mint !== mint) continue; // must be the wallet's own tokens
+    const amount = type === 'burnChecked' ? info.tokenAmount?.amount : info.amount;
+    if (!/^[0-9]+$/.test(String(amount ?? ''))) continue;
+    const d = acct.uiTokenAmount?.decimals;
+    if (!Number.isInteger(d)) continue;
+    if (decimals !== null && d !== decimals) return { ok: false, reason: 'decimals_mismatch' };
+    decimals = d;
+    burned += BigInt(amount);
+  }
+  if (burned === 0n) return { ok: false, reason: 'no_burn' };
+  const required = BigInt(priceTokens) * 10n ** BigInt(decimals);
+  if (burned < required) return { ok: false, reason: 'underburned' };
+  // Belt and braces: the wallet's own balance of this mint must actually have dropped by the price.
+  const pre = sumRaw(tx.meta.preTokenBalances, mint, wallet), post = sumRaw(tx.meta.postTokenBalances, mint, wallet);
+  if (pre.total - post.total < required) return { ok: false, reason: 'balance_mismatch' };
+  return { ok: true, burned: burned.toString(), decimals };
+}
+
+/** Raw token units -> whole tokens as a Number (fine for display; supply < 2^53 whole tokens). */
+export function rawToWhole(raw, decimals) {
+  const r = BigInt(raw), d = 10n ** BigInt(decimals || 0);
+  return Number(r / d) + Number(r % d) / Number(d);
 }

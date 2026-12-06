@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { checkBurn, burnPriceFor, rawToWhole } from '../server/lib.js';
+import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
+
+const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// ---------- real mainnet transactions (getTransaction jsonParsed, maxSupportedTransactionVersion 1) ----------
+// 1) legacy tx, top-level BurnChecked on the legacy SPL Token program
+const LEGACY = fixture('burnchecked-legacy-token.json');
+const L = { wallet: '49kXzmbQfcC1fJNUQ8JSXLq27Ldd12tV2jqKxdkwWYbo', mint: 'Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6', nowSec: LEGACY.blockTime + 60 };
+// 2) v0 tx with address lookup tables, inner (CPI) Burn on Token-2022, token account closed afterwards
+const T22 = fixture('burn-token2022-inner.json');
+const T = { wallet: 'oz8vB2kmNTap9uVSyJM5VpZGtFGTHQf41tsQMD6734c', mint: 'Ac5r3XzLJgxgCJHUvxBoG9fqb3iHKLMXZMD3tumGEJ5N', nowSec: T22.blockTime + 60 };
+
+test('real tx: reads the exact BurnChecked amount (legacy program, top level)', () => {
+  assert.deepEqual(checkBurn(LEGACY, { ...L, priceTokens: 0 }), { ok: true, burned: '344400', decimals: 6 });
+  assert.equal(checkBurn(LEGACY, { ...L, priceTokens: 1 }).reason, 'underburned'); // 0.3444 < 1 token
+});
+test('real tx: accepts an inner Burn on Token-2022 in a v0 transaction', () => {
+  assert.deepEqual(checkBurn(T22, { ...T, priceTokens: 1 }), { ok: true, burned: '1', decimals: 0 });
+  assert.equal(checkBurn(T22, { ...T, priceTokens: 2 }).reason, 'underburned');
+});
+test('real tx: another signer of the same tx cannot claim the burn', () => {
+  const other = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e'; // signed the tx, but is not the burn authority
+  assert.equal(checkBurn(LEGACY, { ...L, wallet: other, priceTokens: 0 }).reason, 'no_burn');
+  assert.equal(checkBurn(T22, { ...T, wallet: 'AWZeRbVhiY8gtUFJXPpXoiv25e3xe3gw7Kz24RDGYN7D', priceTokens: 1 }).reason, 'no_burn');
+});
+test('real tx: wrong mint, non-signer, failed, too old, no blockTime', () => {
+  assert.equal(checkBurn(LEGACY, { ...L, mint: T.mint, priceTokens: 0 }).reason, 'no_burn');
+  assert.equal(checkBurn(LEGACY, { ...L, wallet: T.wallet, priceTokens: 0 }).reason, 'wallet_not_signer');
+  const failed = clone(LEGACY); failed.meta.err = { InstructionError: [0, 'Custom'] };
+  assert.equal(checkBurn(failed, { ...L, priceTokens: 0 }).reason, 'tx_failed');
+  assert.equal(checkBurn(LEGACY, { ...L, priceTokens: 0, nowSec: LEGACY.blockTime + 3601 }).reason, 'too_old');
+  const noTime = clone(LEGACY); noTime.blockTime = null;
+  assert.equal(checkBurn(noTime, { ...L, priceTokens: 0 }).reason, 'too_old');
+  assert.equal(checkBurn(null, { ...L, priceTokens: 0 }).reason, 'not_found');
+});
+test('real tx: a look-alike instruction from another program is ignored', () => {
+  const fake = clone(LEGACY);
+  for (const ix of fake.transaction.message.instructions) if (ix.parsed?.type === 'burnChecked') ix.programId = 'Fake1111111111111111111111111111111111111111';
+  assert.equal(checkBurn(fake, { ...L, priceTokens: 0 }).reason, 'no_burn');
+});
+test('real tx: burning from an account the wallet does not own (delegate) is ignored', () => {
+  const del = clone(LEGACY);
+  for (const b of del.meta.preTokenBalances) if (b.accountIndex === 5) b.owner = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e';
+  assert.equal(checkBurn(del, { ...L, priceTokens: 0 }).reason, 'no_burn');
+});
+
+// ---------- synthetic transactions for price thresholds ----------
+const WALLET = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
+const ACCT = 'Vote111111111111111111111111111111111111111';
+const MINT = 'So11111111111111111111111111111111111111112';
+const LEGACY_PROG = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', T22_PROG = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+const burnIx = (whole, { type = 'burnChecked', programId = LEGACY_PROG, authority = WALLET, mint = MINT } = {}) => ({
+  program: 'spl-token', programId,
+  parsed: { type, info: type === 'burnChecked'
+    ? { account: ACCT, authority, mint, tokenAmount: { amount: String(BigInt(whole) * 10n ** 6n), decimals: 6 } }
+    : { account: ACCT, authority, mint, amount: String(BigInt(whole) * 10n ** 6n) } },
+});
+const bal = (whole) => ({ accountIndex: 1, mint: MINT, owner: WALLET, programId: LEGACY_PROG, uiTokenAmount: { amount: String(BigInt(whole) * 10n ** 6n), decimals: 6 } });
+const synth = (ixs, pre = 500_000, post = 250_000) => ({
+  blockTime: 1000, version: 'legacy',
+  transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: ACCT, signer: false }], instructions: ixs } },
+  meta: { err: null, preTokenBalances: [bal(pre)], postTokenBalances: [bal(post)], innerInstructions: [] },
+});
+const S = { wallet: WALLET, mint: MINT, priceTokens: 250_000, nowSec: 1100 };
+
+test('synthetic: exact BurnChecked, plain Burn, Token-2022, and split burns are accepted', () => {
+  assert.deepEqual(checkBurn(synth([burnIx(250_000)]), S), { ok: true, burned: String(250_000n * 10n ** 6n), decimals: 6 });
+  assert.ok(checkBurn(synth([burnIx(250_000, { type: 'burn' })]), S).ok);
+  assert.ok(checkBurn(synth([burnIx(250_000, { programId: T22_PROG })]), S).ok);
+  assert.ok(checkBurn(synth([burnIx(100_000), burnIx(150_000)]), S).ok);
+});
+test('synthetic: underburn, transfer instead of burn, balance did not drop', () => {
+  assert.equal(checkBurn(synth([burnIx(249_999)], 500_000, 250_001), S).reason, 'underburned');
+  const transfer = { program: 'spl-token', programId: LEGACY_PROG, parsed: { type: 'transferChecked', info: { source: ACCT, authority: WALLET, mint: MINT, tokenAmount: { amount: '250000000000', decimals: 6 } } } };
+  assert.equal(checkBurn(synth([transfer]), S).reason, 'no_burn');
+  assert.equal(checkBurn(synth([burnIx(250_000)], 500_000, 500_000), S).reason, 'balance_mismatch');
+});
+test('synthetic: a burn signed by someone else in the wallet\'s tx does not count', () => {
+  assert.equal(checkBurn(synth([burnIx(250_000, { authority: ACCT })]), S).reason, 'no_burn');
+});
+
+test('burn prices: early buyers get their discount, rounded up', () => {
+  const item = { priceTokens: 250_000 };
+  assert.equal(burnPriceFor(item, false), 250_000);
+  assert.equal(burnPriceFor(item, true), Math.ceil(250_000 * (100 - EARLY_BUYER.burnDiscountPct) / 100));
+  assert.equal(burnPriceFor({ priceTokens: 3 }, true), 3); // ceil(2.25)
+});
+test('catalog: every exclusive has a positive whole-token price and a real exclusive card', async () => {
+  const { CARDS } = await import('../public/sim.js');
+  for (const [id, it] of Object.entries(BURN_ITEMS)) {
+    assert.ok(Number.isSafeInteger(it.priceTokens) && it.priceTokens > 0, id);
+    assert.ok(CARDS[it.card]?.exclusive, `${id} -> ${it.card} must be an exclusive card`);
+  }
+  for (const [k, c] of Object.entries(CARDS)) if (c.exclusive) assert.ok(Object.values(BURN_ITEMS).some((it) => it.card === k), `${k} must be sold in BURN_ITEMS`);
+});
+test('rawToWhole', () => {
+  assert.equal(rawToWhole('344400', 6), 0.3444);
+  assert.equal(rawToWhole(String(250_000n * 10n ** 6n), 6), 250_000);
+});

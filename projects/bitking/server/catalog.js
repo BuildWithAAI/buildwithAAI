@@ -6,11 +6,24 @@ export const TOKEN_ITEMS = {
   gems_large: { name: 'Vault of Gems', gems: 1200, priceTokens: 100_000 },
 };
 
-// Items bought with gems (server ledger).
+// Exclusive characters. The ONLY way to get them: burn tokens from your own wallet.
+// A burn destroys the tokens (total supply goes down); nobody receives them, not even the treasury.
+// Each unlocks the card `card` (entitlement `card_<card>`). PLACEHOLDER PRICES in whole tokens.
+export const BURN_ITEMS = {
+  excl_champion: { name: 'Bull Champion', card: 'champion', priceTokens: 250_000 },
+  excl_astro: { name: 'Astro Alpha', card: 'astro', priceTokens: 250_000 },
+  excl_shogun: { name: 'Swamp Shogun', card: 'shogun', priceTokens: 250_000 },
+};
+// A burn can only be claimed this long after it lands (lets players retry after a network error).
+export const BURN_CLAIM_WINDOW_SEC = 24 * 3600;
+// If a burn arrives for a character the wallet already owns (e.g. bought in two tabs at once),
+// the player gets gems instead, at the Chest of Gems rate, so the burned tokens are never wasted.
+export const DUPLICATE_GEMS_PER_TOKEN = 550 / 50_000;
+
+// Items bought with gems (server ledger). Exclusive characters are NOT sold for gems.
 export const GEM_ITEMS = {
   gold_chest: { name: 'Gold Chest', cost: 50, grants: { gold: 1000 } },
   royal_skin: { name: 'Golden Bull Tower Aura', cost: 200, grants: { entitlement: 'skin_royal' } },
-  champion_card: { name: 'Bull Champion Card', cost: 600, grants: { entitlement: 'card_champion' } },
 };
 
 // Holder tiers by CURRENT token balance (whole tokens). Thresholds are placeholders.
@@ -26,5 +39,6 @@ export const TIERS = [
 export const EARLY_BUYER = {
   bonus: 0.50, // +50% gems on every token purchase
   welcomeGems: 500, // one-time claim
-  entitlements: ['skin_genesis', 'card_champion'],
+  entitlements: ['skin_genesis'],
+  burnDiscountPct: 25, // exclusive characters cost 25% fewer tokens to burn
 };
