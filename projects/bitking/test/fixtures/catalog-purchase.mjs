@@ -8,6 +8,9 @@ EARLY_BUYER.previousTerms = [{ burnDiscountPct: EARLY_BUYER.burnDiscountPct, bon
 // cut from 50,000 to 40,000 at the same moment the early bonus dropped (one deploy)
 TOKEN_ITEMS.gems_combo = { name: 'Combo Pack', gems: 500, priceTokens: 40_000, previousPrices: [{ priceTokens: 50_000, until: now - 3 * 86400 }] };
 PREVIOUS_TIERS.push({ tiers: TIERS.map((t) => ({ ...t, bonus: t.bonus + 1 })), until: now - 5 * 86400 }); // tier bonuses were +100% higher until 5 days ago
+PREVIOUS_TIERS.push({ tiers: TIERS.map((t) => ({ ...t, bonus: 0 })), until: now - 7 * 86400 }); // and before 7 days ago there were none
+// one deploy 7 days ago raised gems_mix from 40,000 to 50,000 together with those tier bonuses
+TOKEN_ITEMS.gems_mix = { name: 'Mix Pack', gems: 500, priceTokens: 50_000, previousPrices: [{ priceTokens: 40_000, until: now - 7 * 86400 }] };
 TOKEN_ITEMS.gems_old = { name: 'Old Pack', gems: 100, priceTokens: 5_000, retired: now - 86400 }; // best rate, retired yesterday
 TOKEN_ITEMS.gems_grace = { name: 'Grace Pack', gems: 100, priceTokens: 5_000, retired: now - 580 }; // retired, still inside the grace
 TOKEN_ITEMS.gems_tiny = { name: 'Tiny Pack', gems: 20, priceTokens: 2_500, since: now + 86400 }; // worst rate, not on sale yet

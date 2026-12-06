@@ -300,7 +300,7 @@ async function profileFor(wallet, minSlot) {
   const p = peekPlayer(wallet);
   let balance = 0, balanceError = null;
   try { balance = await tokenBalanceWhole(wallet, minSlot); } catch (e) { balanceError = 'balance_unavailable'; }
-  const tier = tierFor(balance);
+  const tier = tierFor(balance, tiersAt(nowSec())); // the table in effect now (a scheduled change counts from its time)
   const early = earlyAt(wallet, nowSec()); // the same rule burns and payments are judged by
   const entitlements = new Set(p.entitlements);
   if (early) EARLY_BUYER.entitlements.forEach((e) => entitlements.add(e));
@@ -415,7 +415,8 @@ const routes = {
     tokenEnabled: TOKEN_ENABLED, packClaims: PACK_CLAIMS, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
     // only items on sale now (claims for retired items are still credited)
     tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => onSaleAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
-    gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
+    // the tier table and early-buyer terms in effect now, as profiles and payments landing now are judged
+    gemItems: GEM_ITEMS, tiers: tiersAt(nowSec()), earlyBuyer: { ...EARLY_BUYER, ...earlyTermsAt(nowSec()) },
     burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => onSaleAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
   }],
 
@@ -517,9 +518,12 @@ const routes = {
         // The early-buyer bonus of the moment it was signed under (within the grace), judged together with that moment's
         // price: the best real offer this payment covers, never one moment's price with another's bonus.
         // The tier table of that moment too (PREVIOUS_TIERS).
+        // The floor (only used when no single moment's price was covered) is the lowest tier bonus in the window.
         const unit = 10n ** BigInt(check.decimals), tierAt = (t) => tierFor(before, tiersAt(t));
-        const offers = graceInstants(item, tx.blockTime, CHANGE_GRACE_SEC).filter((t) => BigInt(check.paid) >= BigInt(priceAt(item, t)) * unit);
-        const mult = Math.max(gemMultiplier(tierAt(tx.blockTime), false), ...offers.map((t) => gemMultiplier(tierAt(t), earlyAt(w, t), earlyTermsAt(t).bonus)));
+        const instants = graceInstants(item, tx.blockTime, CHANGE_GRACE_SEC);
+        const offers = instants.filter((t) => BigInt(check.paid) >= BigInt(priceAt(item, t)) * unit);
+        const floor = Math.min(...instants.map((t) => gemMultiplier(tierAt(t), false)));
+        const mult = Math.max(floor, ...offers.map((t) => gemMultiplier(tierAt(t), earlyAt(w, t), earlyTermsAt(t).bonus)));
         return credit({ credited: gemsWithBonus(item.gems, mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
@@ -534,6 +538,9 @@ const routes = {
     const itemId = str(body.itemId);
     const item = Object.hasOwn(GEM_ITEMS, itemId) ? GEM_ITEMS[itemId] : null;
     if (!item) return [400, { error: 'unknown_item' }];
+    // a tab running game code from before the contents check (no `grants`): it cannot show what it would buy, so it
+    // must reload (its own 'price_changed' handling would only refetch the config and fail again)
+    if (body.grants === undefined) return [409, { error: 'reload_required' }];
     // the offer the tab showed (price and contents) must still be the offer
     if (body.cost !== item.cost || JSON.stringify(body.grants ?? null) !== JSON.stringify(item.grants)) return [409, { error: 'price_changed', cost: item.cost }];
     const cur = peekPlayer(w);

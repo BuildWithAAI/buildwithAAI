@@ -2,6 +2,7 @@
 // Arena: 360 x 640 logical px; 1 tile = 20 px. Team 'p' is bottom, team 'e' is top.
 export const W = 360, H = 640, TILE = 20;
 export const RIVER_TOP = 316, RIVER_BOT = 338, RIVER_MID = (RIVER_TOP + RIVER_BOT) / 2, BRIDGES = [77, 282];
+export const POCKET_TOP = 216; // a fallen guard tower opens its side of the enemy half from here to the river (mirrored for the top team)
 export const MATCH_TIME = 180, DOUBLE_AT = 60, OVERTIME = 120, OT_DECAY = 0.005, MAX_BITS = 10, BIT_RATE = 1 / 2.8, DEPLOY_TIME = 1.0;
 const SPEED = { slow: 20, medium: 26, fast: 36, veryFast: 46 }; // px/s (≈1.0 / 1.3 / 1.8 / 2.3 tiles/s)
 
@@ -33,13 +34,13 @@ export const CARDS = {
     slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s (not towers). Hits air.' },
   champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 780, dmg: 122, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,
     active: { kind: 'stampede', name: 'Stampede', duration: 2.5, cooldown: 14, speedMult: 2, dmgMult: 1.75, knockback: 14 },
-    ability: 'Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
+    ability: 'Ground splash. Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown.' },
   astro: { name: 'Astro Alpha', role: 'Champion · flying', size: 56, cost: 5, type: 'unit', hp: 600, dmg: 75, hit: 1.2, range: 14, speed: SPEED.medium, r: 12, sight: 120, air: true, hitsAir: true, exclusive: true,
     active: { kind: 'moonshot', name: 'Moonshot', cooldown: 14, leap: 0.8, range: 150, dmg: 100, radius: 45, stun: 0.6 },
     ability: 'Moonshot (tap the button): rockets onto its target, or else the nearest enemy, within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun (not towers). 14s cooldown. Flying, hits air.' },
   shogun: { name: 'Swamp Shogun', role: 'Champion · control', size: 60, cost: 5, type: 'unit', hp: 880, dmg: 92, hit: 1.3, range: 18, speed: SPEED.medium, r: 13, sight: 120, exclusive: true,
     active: { kind: 'tongue', name: 'Tongue Lash', cooldown: 13, range: 130, dmg: 60, stun: 0.8 },
-    ability: 'Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
+    ability: 'Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun, deals 60 damage and stuns it for 0.8s. Pulls flying units too. 13s cooldown.' },
   rider: { name: 'Rocket Shiba', role: 'Fast win condition', size: 50, cost: 4, type: 'unit', hp: 840, dmg: 125, hit: 1.5, range: 12, speed: SPEED.veryFast, r: 11, sight: 0, buildingsOnly: true,
     riverJump: true, ability: 'Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only.' },
   pond: { name: 'Frog Pond', role: 'Spawner building', size: 52, cost: 5, type: 'building', hp: 640, dmg: 0, hit: 1, range: 0, r: 14, lifetime: 40,
@@ -88,7 +89,7 @@ function dropOk(b, team, key, x, y) {
   // pocket
   const side = x < W / 2 ? 0 : 1;
   if (!b.guardDown[other(team)][side]) return false;
-  return team === 'p' ? y >= 216 && y <= RIVER_TOP - 6 : y >= RIVER_BOT + 6 && y <= 438;
+  return team === 'p' ? y >= POCKET_TOP && y <= RIVER_TOP - 6 : y >= RIVER_BOT + 6 && y <= 2 * RIVER_MID - POCKET_TOP;
 }
 
 /**
@@ -462,6 +463,7 @@ export function createBattle(opts) {
     return null;
   };
   b.ability = (team) => {
+    if (b.over) return 'over';
     const u = b.champion(team);
     if (!u) return 'no_champion';
     if (u.spawnT > 0 || u.stunT > 0 || u.leapT > 0) return 'not_ready';

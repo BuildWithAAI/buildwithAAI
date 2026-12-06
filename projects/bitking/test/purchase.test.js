@@ -56,6 +56,8 @@ const TXS = {
   [fakeSig('comboLate')]: aged(payTx(40_000), 3 - 1200 / 86400), // 20 min after it
   [fakeSig('notEarlyPaid')]: aged(payTx(50_000), 2.25), // paid after it was taken off the list
   [fakeSig('oldTreasuryLate')]: payTx(50_000, 2_000_000, OLD_TREASURY), // paid the old treasury a day after the move
+  [fakeSig('mixOld')]: aged(payTx(40_000), 7 - 300 / 86400), // the old price, 5 min after gems_mix and the tier table changed
+  [fakeSig('mixNew')]: aged(payTx(50_000), 7 - 300 / 86400), // the new price at the same time
 };
 let liveBalance = 6_000_000; // Lord
 let balanceDown = false, slowTx = false;
@@ -261,12 +263,26 @@ test('the tier bonus uses the tier table in effect when the payment was sent (PR
   assert.equal(old.body.credited - cur.body.credited, 550, `${old.body.credited} vs ${cur.body.credited}: +100% of 550`);
 });
 
+test('one deploy raised a price and the tier bonuses: the old price inside the grace gets the old table, never the new one', async () => {
+  // fixture: gems_mix 40,000 -> 50,000 seven days ago, when the tier table went from no bonuses to +100%+ bonuses.
+  // Real offers then: 40,000 with no tier bonus (+50% early), or 50,000 with the new table (+50% early).
+  const old = await api('POST', '/api/purchase', { itemId: 'gems_mix', signature: fakeSig('mixOld') }, { token });
+  const cur = await api('POST', '/api/purchase', { itemId: 'gems_mix', signature: fakeSig('mixNew') }, { token });
+  assert.deepEqual([old.status, cur.status], [200, 200]);
+  assert.equal(old.body.credited, 750, 'the old offer: 500 gems +50% early, no tier bonus');
+  assert.ok(cur.body.credited >= 1250, `the new offer: at least +100% tier and +50% early (${cur.body.credited})`);
+});
+
 test('a gem-store offer (price or contents) that changed since the tab showed it is refused, nothing charged', async () => {
   const before = (await api('GET', '/api/profile', null, { token })).body.gems;
   const r = await api('POST', '/api/spend', { ...CHEST, cost: GOLD_CHEST_COST - 1 }, { token });
   assert.deepEqual([r.status, r.body.error, r.body.cost], [409, 'price_changed', GOLD_CHEST_COST]);
   assert.equal((await api('POST', '/api/spend', { ...CHEST, grants: { gold: 2000 } }, { token })).status, 409, 'other contents shown: refused');
   assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 409, 'no offer: refused too');
+  // a tab still running the game code from before the contents check sends only the price: told to reload, not
+  // 'price_changed' (it would refetch the same price and fail again, forever)
+  const legacy = await api('POST', '/api/spend', { itemId: 'gold_chest', cost: GOLD_CHEST_COST }, { token });
+  assert.deepEqual([legacy.status, legacy.body.error], [409, 'reload_required']);
   assert.equal((await api('GET', '/api/profile', null, { token })).body.gems, before);
 });
 
@@ -289,6 +305,35 @@ test('gem packs no longer sold (treasury unset): payments from before the switch
     assert.ok(r.body.credited >= 550);
     const late = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('pouch') }, { token: t });
     assert.deepEqual([late.status, late.body.error], [402, 'underpaid'], 'paid after the switch, with no treasury now: final, not a server error');
+  } finally { base = saved; proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a tier table or early-buyer terms scheduled for later: the store, the profile and daily gems use the ones in effect now', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-sched-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000), saved = base;
+  // the current table (bonuses, daily gems) and early terms start tomorrow; until then the old ones apply
+  fs.writeFileSync(path.join(dir, 'sched.mjs'), `import { TIERS, PREVIOUS_TIERS, EARLY_BUYER } from '${pathToFileURL(path.join(ROOT, 'server/catalog.js')).href}';
+const tomorrow = Math.floor(Date.now() / 1000) + 86400;
+PREVIOUS_TIERS.push({ tiers: TIERS.map((t) => ({ ...t, bonus: 0, daily: 0 })), until: tomorrow });
+EARLY_BUYER.previousTerms.push({ burnDiscountPct: 10, bonus: 0.3, until: tomorrow });\n`);
+  const fx = (f) => ['--import', pathToFileURL(f).href];
+  const proc = spawn(process.execPath, [...fx(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')), ...fx(path.join(dir, 'sched.mjs')), 'server/server.js'], {
+    cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, PORT: String(p2), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, BITKING_ORIGIN: 'https://play.bitking.test', BITKING_BALANCE_TTL_MS: '0', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dir },
+  });
+  try {
+    await new Promise((resolve, reject) => { proc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(); }); proc.once('exit', (c) => reject(new Error('server exited ' + c))); });
+    base = `http://127.0.0.1:${p2}`;
+    const cfg = (await api('GET', '/api/config')).body;
+    assert.ok(cfg.tiers.every((t) => t.bonus === 0 && t.daily === 0), 'the store shows the table in effect now');
+    assert.deepEqual([cfg.earlyBuyer.bonus, cfg.earlyBuyer.burnDiscountPct], [0.3, 10], 'and the early-buyer terms in effect now');
+    const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET }, { xff: '198.51.100.91' })).body;
+    const t = (await api('POST', '/api/login', { wallet: WALLET, nonce, signature: crypto.sign(null, Buffer.from(message), privateKey).toString('base64') }, { xff: '198.51.100.91' })).body.token;
+    const prof = (await api('GET', '/api/profile', null, { token: t })).body;
+    assert.deepEqual([prof.gemMultiplier, prof.dailyGems, prof.canClaimDaily], [1, 0, false], JSON.stringify(prof));
+    assert.equal((await api('POST', '/api/claim', { kind: 'daily' }, { token: t })).status, 409, 'no daily gems before the new table starts');
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('tier') }, { token: t });
+    assert.deepEqual([r.status, r.body.credited], [200, Math.floor(550 * prof.gemMultiplier)], 'credited what the store promised');
   } finally { base = saved; proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

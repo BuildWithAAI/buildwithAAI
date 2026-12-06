@@ -182,8 +182,12 @@ try {
   }
   await page.exposeFunction('__nodeSignMessage', (b64) => Buffer.from(crypto.sign(null, Buffer.from(b64, 'base64'), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(kp.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' }))).toString('base64'));
   let duringSign = null; // optional async hook run while the "wallet popup" is open
+  let duringConnect = null; // optional async hook run while Phantom's connect/unlock popup is open
+  let onPackTx = null; // receives a gem-pack transaction (not a burn) instead of sending it
+  await page.exposeFunction('__nodeOnConnect', async () => { if (duringConnect) { const f = duringConnect; duringConnect = null; await f(); } });
   await page.exposeFunction('__nodeSendTx', async (msgB64) => {
     if (duringSign) { const f = duringSign; duringSign = null; await f(); }
+    if (onPackTx) { const f = onPackTx; onPackTx = null; return f(web3.Message.from(Buffer.from(msgB64, 'base64'))); }
     const message = web3.Message.from(Buffer.from(msgB64, 'base64'));
     const sig = encodeB58(crypto.randomBytes(64)); // real 64-byte signature shape
     const built = parsedFromMessage(message, sig);
@@ -199,7 +203,7 @@ try {
     window.phantom = { solana: {
       isPhantom: true, publicKey: null,
       // like Phantom: no key until connect() on each page load. onlyIfTrusted is refused here (worst case: site not trusted).
-      async connect(opts) { window.__connects = (window.__connects || 0) + 1; if (opts?.onlyIfTrusted) throw new Error('User rejected the request.'); const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey(WALLET); return { publicKey: this.publicKey }; },
+      async connect(opts) { window.__connects = (window.__connects || 0) + 1; if (opts?.onlyIfTrusted) throw new Error('User rejected the request.'); await window.__nodeOnConnect?.(); const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey(WALLET); return { publicKey: this.publicKey }; },
       async disconnect() { this.publicKey = null; },
       async signMessage(bytes) { let s = ''; for (const b of bytes) s += String.fromCharCode(b); const sig = atob(await window.__nodeSignMessage(btoa(s))); return { signature: Uint8Array.from(sig, (c) => c.charCodeAt(0)) }; },
       async signAndSendTransaction(tx) { const m = tx.serializeMessage(); let s = ''; for (const b of m) s += String.fromCharCode(b); return { signature: await window.__nodeSendTx(btoa(s)) }; },
@@ -576,6 +580,44 @@ try {
     check('a gem-store price changed since the tab loaded: refused, nothing charged, new price shown', /49 💎/.test(shown) && /50 💎/.test(after) && gemsBefore === await page.evaluate(() => document.querySelector('#gemPill')?.textContent), `${shown.replace(/\s+/g, ' ')} -> ${after.replace(/\s+/g, ' ')}`);
     await page.unroute('**/api/config');
     await page.click('#store .back');
+  }
+
+  // gem packs (this server sells none: the store config is faked to sell the Pouch)
+  {
+    const SQUADS = new web3.PublicKey('SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf');
+    const vault = web3.PublicKey.findProgramAddressSync([Buffer.from('bitking vault')], SQUADS)[0]; // a multisig vault: off-curve
+    let treasuryNow = web3.Keypair.generate().publicKey.toBase58();
+    await page.route('**/api/config', async (r) => {
+      const res = await r.fetch(); const j = await res.json();
+      Object.assign(j, { tokenEnabled: true, treasury: treasuryNow, tokenItems: { gems_small: { name: 'Pouch of Gems', gems: 100, priceTokens: 10_000 } } });
+      await r.fulfill({ response: res, json: j });
+    });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    await page.click('#storeBtn');
+    const pouch = page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).locator('button');
+    await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
+    // the treasury moves while Phantom's unlock popup is open (after a reload Phantom has no key until connect())
+    const packTxs = [], sentBefore = sent.length;
+    onPackTx = (m) => { packTxs.push(m); throw new Error('User rejected the request.'); };
+    duringConnect = async () => { treasuryNow = web3.Keypair.generate().publicKey.toBase58(); };
+    await pouch.click();
+    await waitToast(/store changed while your wallet was open\. Nothing was sent/, 15000);
+    check('gem pack: the treasury moved while the wallet popup was open: checked again, nothing signed', packTxs.length === 0 && sent.length === sentBefore && duringConnect === null, await toastText());
+    // a multisig vault as the treasury: the transfer goes to the vault's token account
+    treasuryNow = vault.toBase58();
+    await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
+    await pouch.click();
+    await waitToast(/Purchase not sent/, 15000);
+    const ixs = packTxs[0] ? web3.Transaction.populate(packTxs[0]).instructions : [];
+    const transfer = ixs.find((i) => i.programId.equals(spl.TOKEN_PROGRAM_ID));
+    const d = transfer && spl.decodeTransferCheckedInstruction(transfer, spl.TOKEN_PROGRAM_ID);
+    const vaultAta = spl.getAssociatedTokenAddressSync(MINT, vault, true, spl.TOKEN_PROGRAM_ID);
+    check('gem pack to a multisig vault (off-curve) treasury: transfer of the price to its token account', !!d && d.keys.destination.pubkey.equals(vaultAta) && d.data.amount === 10_000n * 10n ** 6n && d.keys.source.pubkey.toBase58() === ATA,
+      `${await toastText()} | ${d?.keys.destination.pubkey.toBase58()} vs ${vaultAta.toBase58()}`);
+    check('gem pack: nothing pending after the wallet refused', (await pending()).length === 0);
+    await page.unroute('**/api/config');
+    await page.click('#store .back');
+    onPackTx = null; duringConnect = null;
   }
 
   // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told

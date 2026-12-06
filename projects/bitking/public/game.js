@@ -1,5 +1,5 @@
 // BitKing renderer + input. Game rules live in sim.js (shared with the balance simulator).
-import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, fillDeck, isChampion, W, H, RIVER_TOP, RIVER_BOT, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
+import { createBattle, CARDS, DECK_CARDS, DEFAULT_DECK, fillDeck, isChampion, W, H, RIVER_TOP, RIVER_BOT, POCKET_TOP, MAX_BITS, DOUBLE_AT, clamp, shuffle } from './sim.js';
 export { CARDS, DEFAULT_DECK };
 
 export const IMG = {};
@@ -15,10 +15,12 @@ function silhouette(im) {
   return c;
 }
 
-/** Player "king level": mean of the 4 highest card levels in the deck. Used for towers and the AI. */
+/**
+ * Player "king level": the mean level of the deck's cards, rounded down. Used for both sides' towers and every AI card.
+ * Card power is linear in level, so the AI's cards together never outclass the player's: an upgrade never puts you behind.
+ */
 export function kingLevel(deck, levels) {
-  const top = deck.map((k) => levels[k] || 1).sort((a, b) => b - a).slice(0, 4);
-  return Math.max(1, Math.round(top.reduce((s, v) => s + v, 0) / top.length));
+  return Math.max(1, Math.floor(deck.reduce((s, k) => s + (levels[k] || 1), 0) / deck.length));
 }
 
 export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
@@ -55,7 +57,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   const inArena = (p) => p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
   function tryPlay(p) {
     const err = b.play('p', selected, p.x, p.y);
-    if (err === 'bad_drop') { ui.toast('Deploy on your side of the river'); return false; }
+    if (err === 'bad_drop') { ui.toast(p.y < POCKET_TOP && b.guardDown.e[p.x < W / 2 ? 0 : 1] ? 'Too deep: deploy between the fallen tower and the river' : 'Deploy on your side of the river'); return false; }
     if (err === 'no_bits') { ui.toast('Not enough Bits'); return false; }
     if (err === 'champion_alive') { ui.toast('Your Champion is already on the field'); return false; }
     if (err) return false;
@@ -104,6 +106,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
   // Champion ability button
   if (ui.ability) {
     ui.ability.onclick = () => {
+      if (ended) return;
       const ch = b.champion('p');
       const err = b.ability('p');
       const name = ch ? CARDS[ch.key].active.name : 'Ability';
@@ -160,8 +163,8 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     const holding = selected >= 0 ? CARDS[hand[selected]] : null;
     if (holding && holding.type !== 'spell') {
       zone(0, RIVER_BOT + 6, W, H - RIVER_BOT - 14);
-      if (b.guardDown.e[0]) zone(0, 216, W / 2, RIVER_TOP - 6 - 216);
-      if (b.guardDown.e[1]) zone(W / 2, 216, W / 2, RIVER_TOP - 6 - 216);
+      if (b.guardDown.e[0]) zone(0, POCKET_TOP, W / 2, RIVER_TOP - 6 - POCKET_TOP);
+      if (b.guardDown.e[1]) zone(W / 2, POCKET_TOP, W / 2, RIVER_TOP - 6 - POCKET_TOP);
       // enemy tower reach (sleeping King shown faint)
       ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5;
       for (const t of b.ents) {
@@ -275,7 +278,7 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
     ui.bitsFill.style.width = `${(b.bits.p / MAX_BITS) * 100}%`;
     if (ui.ability) {
       const ch = b.champion('p');
-      ui.ability.classList.toggle('hidden', !ch);
+      ui.ability.classList.toggle('hidden', !ch || ended); // hidden once the match is over
       if (ch) {
         const a = CARDS[ch.key].active;
         if (ui.ability.dataset.key !== ch.key) {
@@ -316,5 +319,5 @@ export function startBattle({ canvas, ui, deck, levels, skin, aiDeck, onEnd }) {
 
   renderHand();
   raf = requestAnimationFrame(loop);
-  return { quit: () => b.forfeit('p') };
+  return { quit: () => b.forfeit('p'), battle: b }; // battle: for tests
 }

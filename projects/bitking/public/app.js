@@ -369,12 +369,21 @@ async function buyWithToken(itemId, shown) {
     const amount = BigInt(it.priceTokens) * 10n ** BigInt(decimals);
     const from = await pickTokenAccount(conn, spl, mint, owner, programId, amount, it.priceTokens);
     if (!from) return;
-    const to = spl.getAssociatedTokenAddressSync(mint, treasury, false, programId);
+    const to = spl.getAssociatedTokenAddressSync(mint, treasury, true, programId); // the treasury may be a multisig vault (off-curve)
     const tx = new web3.Transaction().add(
       spl.createAssociatedTokenAccountIdempotentInstruction(owner, to, treasury, mint, programId),
       spl.createTransferCheckedInstruction(from, mint, to, owner, amount, decimals, [], programId),
       new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey(MEMO_PROGRAM), data: new TextEncoder().encode(`BitKing pack: ${itemId}`) }), // lets another device find it
     );
+    // A Phantom connect/unlock popup may have stayed open past a treasury move, a retirement or a price change: check
+    // again. From here on, the blockhash expiry (about a minute) bounds the time until the payment lands, inside the grace.
+    const again = validConfig(await api('GET', '/api/config'));
+    if (!again) return toast('Store unavailable, try again. Nothing was sent.', 3000);
+    const now = again.tokenItems[itemId];
+    if (!again.tokenEnabled || again.treasury !== cfg.treasury || again.mint !== cfg.mint || now?.priceTokens !== it.priceTokens) {
+      cfg = again; // the store re-renders with it (finally)
+      return toast(now && again.tokenEnabled ? 'The store changed while your wallet was open. Nothing was sent. Check it and tap again.' : 'That pack is no longer sold. Nothing was sent.', 4000);
+    }
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
     toast('Approve in your wallet…', 30000);

@@ -15,10 +15,10 @@ No dependencies. Node 20+.
 - **Bits** = energy (max 10, ×2 in the last 60s). Drag a card onto the arena (or tap card, then tap arena). While aiming you see a ghost of the card, its range or spell radius (green = valid, red = invalid) and the enemy towers' reach.
 - 15 cards for everyone + 3 **exclusive Champions** unlocked only by burning the token (see below). Max 1 Champion per deck.
 - Each Champion has an ability button (appears while it is on the field): **Stampede** (Bull Champion), **Moonshot** (Astro Alpha), **Tongue Lash** (Swamp Shogun).
-- Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level). Tower and AI levels match your top-4 card average, so upgrades never make a match one-sided.
+- Gold from battles upgrades cards (Lv 1–10, +10% HP/damage per level). Tower and AI card levels match your deck's average card level, rounded down, so an upgrade never puts you behind the AI.
 - Overtime: 2 extra minutes, ×2 then ×3 Bits; next tower wins. Side towers crumble 0.5% HP per second so overtime always ends. If still tied, the side with the lowest-HP tower loses.
 - A sleeping King wakes when hit or when a side tower falls (gold flash + alert).
-- Pocket: once you destroy an enemy guard tower, you can deploy on that side of their half.
+- Pocket: once you destroy an enemy guard tower, you can also deploy on that side of their half, between the fallen tower and the river (shown in green while aiming).
 
 ## Balance
 `public/sim.js` is the single rules engine used by the game and by the simulator.
@@ -49,9 +49,9 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Moon Pups | 3 | Air swarm | Flying: crosses the river anywhere. Only units that hit air, towers, spells and Tongue Lash can hit them. |
 | Ribbit Oracle | 3 | Healer | Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don't stack). Hits air. |
 | Swamp Sniper | 4 | Ranged control | Poison Dart: slows the target's movement and attacks by 35% for 2s (not towers). Hits air. |
-| Bull Champion 🔥 | 5 | Champion | Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
+| Bull Champion 🔥 | 5 | Champion | Ground splash. Stampede (tap the button): charges at double speed for 2.5s; the next hit deals 75% bonus damage and knocks back. 14s cooldown. |
 | Astro Alpha 🔥 | 5 | Champion · flying | Moonshot (tap the button): rockets onto its target, or else the nearest enemy, within 7.5 tiles, untouchable for 0.8s, then slams down for 100 area damage and a 0.6s stun (not towers). 14s cooldown. Flying, hits air. |
-| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
+| Swamp Shogun 🔥 | 5 | Champion · control | Tongue Lash (tap the button): yanks the toughest enemy unit within 6.5 tiles (not one still deploying) next to the Shogun, deals 60 damage and stuns it for 0.8s. Pulls flying units too. 13s cooldown. |
 | Rocket Shiba | 4 | Fast win condition | Rocket Jump: hops the river anywhere and rushes the nearest building. Targets buildings only. |
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
@@ -64,7 +64,7 @@ Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](
 | Setting | Env var |
 |---|---|
 | Token mint (Pump.fun CA). Enough for the burn store | `BITKING_MINT` |
-| Wallet that receives gem-pack payments (optional) | `BITKING_TREASURY` |
+| Wallet that receives gem-pack payments (optional; a multisig vault works too) | `BITKING_TREASURY` |
 | After moving the treasury: the old address and the unix time (seconds) of the switch, comma-separated (`address@1767225600,...`). Payments that landed there before the switch, or up to 10 minutes after, are still credited. Keep each for at least 31 days after the switch | `BITKING_PREVIOUS_TREASURIES` |
 | Server RPC (can be a private/keyed URL) | `SOLANA_RPC_URL` |
 | Browser RPC (public only, never keyed) | `CLIENT_RPC_URL` |
@@ -103,7 +103,7 @@ Prices (whole tokens, **placeholders**): `BURN_ITEMS` and `TOKEN_ITEMS` in `serv
 - **Adding a gem pack later:** set `since: <unix time in seconds>` (when it goes on sale), so it does not change how payments that landed before it are credited.
 
 ### Gem packs (transfer)
-Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` plus a memo `BitKing pack: <item>` (gems buy gold and cosmetics, never exclusive characters). The client reads the current price from the server right before it builds the transfer. The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ the price in effect **when the payment landed** (or the lowest of the 10 minutes before), the player's balance dropped by ≥ that price, it landed < 30 days ago, and the signature was never used by another wallet. A payment below the price is credited for what arrived, without the tier bonus, at the **lowest** gems-per-token rate of the packs on sale (today the Pouch: 1 gem per 100 tokens), unless that is worth less than 1 gem. The transfer does not say which pack it paid for, so naming a better-value pack never pays more. It uses the same pending/retry flow as burns (30-day claim window). Tokens with a transfer fee would arrive short and be credited at that lowest rate. To make gem packs burn too, they would need the same burn flow (ask).
+Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` plus a memo `BitKing pack: <item>` (gems buy gold and cosmetics, never exclusive characters). The client reads the price and treasury from the server again right before it fetches the blockhash and asks the wallet to sign (after any Phantom unlock popup), so a payment it sends lands well inside the 10-minute grace. The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ the price in effect **when the payment landed** (or the lowest of the 10 minutes before), the player's balance dropped by ≥ that price, it landed < 30 days ago, and the signature was never used by another wallet. A payment below the price is credited for what arrived, without the tier bonus, at the **lowest** gems-per-token rate of the packs on sale (today the Pouch: 1 gem per 100 tokens), unless that is worth less than 1 gem. The transfer does not say which pack it paid for, so naming a better-value pack never pays more. It uses the same pending/retry flow as burns (30-day claim window). Tokens with a transfer fee would arrive short and be credited at that lowest rate. To make gem packs burn too, they would need the same burn flow (ask).
 
 Gold bought with gems (Gold Chest) is moved from the server into the device save (battles are client-side, so gold lives on the device). Each pull carries an id that the client keeps until it has applied gold from it, so a reply lost to a reload or a dropped connection is returned again by the next pull (at sign-in or the next purchase), for up to a year, however many pulls other devices make meanwhile.
 

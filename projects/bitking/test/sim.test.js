@@ -251,3 +251,21 @@ test('ground units converging on a bridge from both sides cross it (they used to
     for (const u of mine) assert.ok(u.hp <= 0 || u.y < RIVER_MID, `${key} at ${x}: a unit stuck at (${u.x.toFixed(0)}, ${u.y.toFixed(0)})`);
   }
 });
+
+test('no ability once the match is over (the button could still be tapped for a moment)', () => {
+  const b = battle('knight');
+  b.play('p', handIdx(b, 'p', 'champion'), 180, 450);
+  run(b, 1.1);
+  b.forfeit('e');
+  assert.ok(b.over);
+  const c = b.champion('p');
+  assert.equal(b.ability('p'), 'over');
+  assert.deepEqual([c.abilCd, c.stampT || 0], [0, 0], 'nothing happened');
+});
+
+test('card text names every damage and splash the rules apply', () => {
+  for (const [k, c] of Object.entries(CARDS)) {
+    if (c.splash) assert.match(c.ability, /splash/i, k);
+    if (c.active?.dmg) assert.match(c.ability, new RegExp(`\\b${c.active.dmg} (area )?damage`), k);
+  }
+});
