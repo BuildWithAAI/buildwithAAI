@@ -611,10 +611,12 @@ try {
     page.on('request', onReq);
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
-    const box = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // two taps 150 ms apart, each on the button as it is at that moment (the store redraws while a purchase runs):
+    // force skips Playwright's wait for an enabled button, so the second tap lands like a human's would
+    const chest = page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button');
+    await chest.click({ force: true });
     await page.waitForTimeout(150); // a human double tap: the reply may already be back
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await chest.click({ force: true });
     await waitToast(/Purchased/, 10000); await page.waitForTimeout(1200);
     page.off('request', onReq);
     check('a double tap on a gem-store item buys it once', spends.length === 1, `${spends.length} purchases`);
