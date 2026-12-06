@@ -57,7 +57,7 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
 
-🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins on average Bull 51.1%, Astro 47.8%, Shogun 49.5% (8 seeds, 16,000 paired games each, ±0.8% at 95% confidence; single runs of 2,000 games range 46–53% from sampling noise). Bull stays on the watchlist. Details: `tools/balance-results.txt`. Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
+🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins on average Bull 51.6%, Astro 47.5%, Shogun 49.5% (8 seeds, 16,000 paired games each, ±0.8% at 95% confidence; single runs of 2,000 games range 46–53% from sampling noise). Bull stays on the watchlist. Details: `tools/balance-results.txt`. Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 

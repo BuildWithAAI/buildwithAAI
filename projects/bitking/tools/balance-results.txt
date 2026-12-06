@@ -92,3 +92,15 @@ any Champion vs no Champion: 48.8% (773 games)
 #   505: 49.9 / 49.9 / 50.4
 #   606: 52.9 / 46.6 / 50.1
 # Pooled over 8 seeds (16,000 paired games each, 95% CI ±0.8): Bull 51.1%, Astro 47.8%, Shogun 49.5%
+
+# After a stun stopped pausing cooldowns, slows and building lifetimes (round 20): node tools/balance-sim.mjs 0 <seed> 1000
+# Paired Champion test (2000 games each): Bull / Astro / Shogun
+#     7: 51.8 / 46.8 / 50.0
+#    21: 51.0 / 45.8 / 47.5
+#   101: 50.5 / 48.1 / 49.0
+#   202: 52.9 / 48.8 / 48.1
+#   303: 51.9 / 46.7 / 53.0
+#   404: 52.2 / 48.9 / 48.7
+#   505: 49.5 / 48.4 / 49.8
+#   606: 53.1 / 46.3 / 50.1
+# Pooled over 8 seeds (16,000 paired games each, 95% CI ±0.8): Bull 51.6%, Astro 47.5%, Shogun 49.5%
