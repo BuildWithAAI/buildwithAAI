@@ -38,6 +38,8 @@ const BLOCKHASH = web3.Keypair.generate().publicKey.toBase58();
 const rpcPort = 30000 + Math.floor(Math.random() * 10000);
 const rpcLog = [];
 let browserRpcDown = false, wsSilent = false; // the browser's RPC stops answering (the server's own RPC still works)
+let browserRpcHang = false; // the browser's RPC accepts requests and never answers them
+let serverTxDelay = 0; // ms the server's getTransaction lookups take
 const scanned = []; // addresses getSignaturesForAddress was asked for
 let getTxCalls = 0;
 const txLookups = []; // signatures getTransaction was asked for
@@ -49,8 +51,10 @@ const rpc = http.createServer(async (req, res) => {
   res.setHeader('access-control-allow-methods', 'POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.end();
   if (browserRpcDown && req.headers.origin) { res.statusCode = 503; return res.end('{}'); } // only the page's requests
+  if (browserRpcHang && req.headers.origin) return; // accepted, never answered
   let body = ''; for await (const c of req) body += c;
   const reqs = JSON.parse(body);
+  if (serverTxDelay && !req.headers.origin && [reqs].flat().some((q) => q.method === 'getTransaction')) await new Promise((r) => setTimeout(r, serverTxDelay));
   if (!Array.isArray(reqs) && reqs.method === 'getSignaturesForAddress' && sigsDelay) await new Promise((r) => setTimeout(r, sigsDelay));
   const one = ({ id, method, params }) => {
     rpcLog.push(method);
@@ -801,6 +805,57 @@ try {
     await setDeck(BASE);
   }
 
+  // a claim the server credits slowly while a purchase sent after it is answered first: the credit still shows (replies
+  // are ordered by the server's revision, not by when they were sent)
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    const sig = landBurn(10_000n, 'BitKing burn: excl_astro'); // a duplicate burn from another device: refunded in gems
+    await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+    serverTxDelay = 3000; // the server's lookup of that burn is slow
+    const claimed = page.waitForResponse((r) => r.url().endsWith('/api/burn'), { timeout: 20000 });
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item'); // opening the store sends the claim
+    await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click(); // sent later, answered first
+    await waitToast(/Purchased/, 10000);
+    await claimed; await waitToast(/\+110 gems/, 10000).catch(() => {});
+    serverTxDelay = 0;
+    await page.waitForTimeout(500);
+    const pill = await page.textContent('#gemPill2');
+    check('a claim credited while a later purchase was answered first: the credit still shows', pill === `💎 ${server().gems}` && (await pending()).length === 0, `${pill} vs server ${server().gems}`);
+    await page.waitForTimeout(1000);
+    await page.click('#store .back');
+  }
+
+  // a gateway's error page instead of the purchase reply (the server completed the purchase): handled like a lost reply
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    const goldBefore = await gold(), gemsBefore = server().gems;
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    await page.route('**/api/spend', async (r) => { await r.fetch(); await r.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>502 Bad Gateway</body></html>' }); }, { times: 1 });
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await waitToast(/No clear answer from the store\. Check your gems and gold/, 10000); await page.waitForTimeout(500);
+    const pill = await page.textContent('#gemPill2');
+    check('a 502 page instead of the purchase reply: told to check, and gems and gold match the server', server().gems === gemsBefore - 50 && pill === `💎 ${server().gems}` && await gold() === goldBefore + 1000 && server().gold === 0, `${pill} vs server ${server().gems}, gold ${goldBefore} -> ${await gold()}, ${server().gold} left on the server`);
+    await page.waitForTimeout(1000);
+    await page.click('#store .back');
+  }
+
+  // the early-buyer bonus in the tier table is a whole percent, like every other percentage (0.55 * 100 is not 55 exactly)
+  {
+    await page.route('**/api/config', async (r) => { const res = await r.fetch(); const j = await res.json(); j.earlyBuyer.bonus = 0.55; await r.fulfill({ response: res, json: j }); });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    await page.click('#storeBtn'); await page.waitForSelector('#tierTable tr');
+    const row = await page.locator('#tierTable tr', { hasText: 'Early buyer' }).innerText();
+    check('the early-buyer bonus shows as a whole percent', /\+55% extra/.test(row), row);
+    await page.unroute('**/api/config');
+    await page.click('#store .back');
+  }
+
+  // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh
+  await page.waitForTimeout(61_000);
+
   // gem packs (this server sells none: the store config is faked to sell the Pouch)
   {
     const SQUADS = new web3.PublicKey('SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf');
@@ -888,6 +943,19 @@ try {
     await page.reload(); await page.waitForTimeout(500);
     await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
     await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Rocket Shiba') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    { // first, the browser's RPC accepts requests and never answers before anything is signed: each request gives up
+      // after 20 s, the player is told, and the burn buttons work again
+      browserRpcHang = true;
+      await burnBtn('Rocket Shiba').click();
+      await page.waitForTimeout(1500);
+      const stuck = await burnBtn('Rocket Shiba').isDisabled();
+      await page.clock.fastForward(21_000);
+      await waitToast(/Burn not sent/, 10000).catch(() => {});
+      browserRpcHang = false;
+      await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Rocket Shiba') && !el.querySelector('button').disabled), null, { timeout: 5000 }).catch(() => {});
+      check('a browser RPC that never answers before signing: the burn gives up with a message and the buttons work again', stuck && /Burn not sent/.test(await toastText()) && !(await burnBtn('Rocket Shiba').isDisabled()) && (await pending()).length === 0, `${stuck ? 'disabled' : 'enabled'} while waiting, toast "${await toastText()}", ${await burnBtn('Rocket Shiba').isDisabled() ? 'still disabled' : 'enabled again'}`);
+      await page.waitForTimeout(1000);
+    }
     const claims = [];
     const onReq = (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn')) claims.push(1); };
     page.on('request', onReq);
@@ -923,7 +991,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 9 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 10 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {

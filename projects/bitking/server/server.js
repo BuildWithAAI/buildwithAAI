@@ -87,7 +87,12 @@ let db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) :
 db.burns ??= { totalRaw: '0', decimals: null, count: 0, recent: [] };
 // Older databases had no unlock counter: count the burns that really unlocked a character (refunds are not unlocks).
 db.burns.unlocks ??= Object.values(db.players).reduce((n, p) => n + (p.purchases || []).filter((x) => x.kind === 'burn' && x.unlocked).length, 0);
+// Revision of the stored state: every write raises it and every profile carries it, so a client can tell an older reply
+// (e.g. one built before a credit that finished later) from a newer one. Starting at the clock keeps it rising after a
+// restore from an older backup.
+db.rev = Math.max(Number(db.rev) || 0, Date.now());
 function save() {
+  db.rev += 1;
   const tmp = DB_FILE + '.tmp';
   try {
     fs.writeFileSync(tmp, JSON.stringify(db));
@@ -299,15 +304,15 @@ function tokenBalanceWhole(wallet, minSlot) {
 const ownsEntitlement = (wallet, ent) => peekPlayer(wallet).entitlements.includes(ent) || (earlyAt(wallet, nowSec()) && EARLY_BUYER.entitlements.includes(ent));
 const nowSec = () => Date.now() / 1000;
 async function profileFor(wallet, minSlot) {
-  const p = peekPlayer(wallet);
   let balance = 0, balanceError = null;
   try { balance = await tokenBalanceWhole(wallet, minSlot); } catch (e) { balanceError = 'balance_unavailable'; }
+  const p = peekPlayer(wallet); // read after the wait, together with rev: the stored state as of this moment
   const tier = tierFor(balance, tiersAt(nowSec())); // the table in effect now (a scheduled change counts from its time)
   const early = earlyAt(wallet, nowSec()); // the same rule burns and payments are judged by
   const entitlements = new Set(p.entitlements);
   if (early) EARLY_BUYER.entitlements.forEach((e) => entitlements.add(e));
   return {
-    wallet, gems: p.gems, gold: p.gold, balance, balanceError, tier: tier.name, early,
+    rev: db.rev, wallet, gems: p.gems, gold: p.gold, balance, balanceError, tier: tier.name, early,
     gemMultiplier: gemMultiplier(tier, early, earlyTermsAt(nowSec()).bonus),
     canClaimEarly: early && !p.earlyClaimed,
     canClaimDaily: tier.daily > 0 && Date.now() - p.lastDaily >= 20 * 3600 * 1000,
@@ -590,7 +595,7 @@ const routes = {
       if (id) p.pulls = [{ id, gold, at: Date.now() }, ...(p.pulls || []).filter((x) => !(Date.now() - x.at > PULL_KEEP_MS))];
       save();
     }
-    return [200, { gold, profile: { ...prof, gold: 0 } }];
+    return [200, { gold, profile: { ...prof, gold: 0, rev: db.rev } }]; // the state after this pull's write
   },
 };
 

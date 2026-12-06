@@ -218,6 +218,21 @@ test('gold withdrawal can be repeated safely: a pull whose reply was lost return
   assert.equal((await api('POST', '/api/withdraw-gold', {}, { token })).body.gold, 0);
 });
 
+test('every profile carries the revision of the stored state: each write raises it, a read does not', async () => {
+  const rev = async () => (await api('GET', '/api/profile', undefined, { token })).body.rev;
+  const r0 = await rev();
+  assert.ok(Number.isSafeInteger(r0) && r0 > 0, String(r0));
+  assert.equal(await rev(), r0, 'a read changes nothing');
+  const spent = (await api('POST', '/api/spend', CHEST, { token })).body.profile;
+  assert.ok(spent.rev > r0, 'a purchase is newer state');
+  const id = '5e'.repeat(16);
+  const pulled = (await api('POST', '/api/withdraw-gold', { id }, { token })).body;
+  assert.deepEqual([pulled.gold, pulled.profile.gold], [1000, 0]);
+  assert.ok(pulled.profile.rev > spent.rev, 'the pull reply shows the state after its own write');
+  assert.equal((await api('POST', '/api/withdraw-gold', { id }, { token })).body.profile.rev, pulled.profile.rev, 'a repeated pull writes nothing');
+  assert.equal(await rev(), pulled.profile.rev);
+});
+
 test('a lost gold-pull reply is still returned after many pulls from other devices', async () => {
   assert.equal((await api('POST', '/api/spend', CHEST, { token })).status, 200);
   const lost = 'ee'.repeat(16);

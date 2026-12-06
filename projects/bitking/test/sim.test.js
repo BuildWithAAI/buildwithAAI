@@ -316,18 +316,39 @@ test('two towers falling in the same tick: the first decides and the crowns on s
     results.add(b.result);
   }
   assert.deepEqual([...results].sort(), ['loss', 'win'], 'which tower falls first alternates, so neither side is always favoured');
-  // regular time: one Liquidation finishes a King and a guard together: 3 crowns, not 4
+  // regular time: one Liquidation finishes a King and a guard together: 3 crowns, not 4, whichever is hit first
+  // (towers are created guards first; putting the King first is the order two different attackers can give)
   const fdeck = ['fireball', ...deck.filter((k) => k !== 'fireball')].slice(0, 8);
-  let end = null;
-  const b = createBattle({ decks: { p: fdeck, e: fdeck }, seed: 1, onEvent: (e) => { if (e.type === 'end') end = e; } });
-  b.step(0.05);
-  const king = b.ents.find((t) => t.team === 'e' && t.king), guards = b.ents.filter((t) => t.team === 'e' && !t.king && t.kind === 'tower');
-  king.hp = 50; for (const g of guards) g.hp = 50;
-  b.hands.p[0] = 'fireball'; b.bits.p = 10;
-  const g = guards[0];
-  assert.equal(b.play('p', 0, (king.x + g.x) / 2, (king.y + g.y) / 2), null);
-  for (let i = 0; i < 200 && !b.over; i++) b.step(1 / 60);
-  assert.ok(guards.some((t) => t.hp <= 0) && king.hp <= 0, 'the spell reached both');
-  assert.deepEqual([b.crowns, end.crowns], [{ p: 3, e: 0 }, { p: 3, e: 0 }]);
+  for (const kingFirst of [false, true]) {
+    let end = null;
+    const b = createBattle({ decks: { p: fdeck, e: fdeck }, seed: 1, onEvent: (e) => { if (e.type === 'end') end = e; } });
+    b.step(0.05);
+    const king = b.ents.find((t) => t.team === 'e' && t.king), guards = b.ents.filter((t) => t.team === 'e' && !t.king && t.kind === 'tower');
+    if (kingFirst) { b.ents.splice(b.ents.indexOf(king), 1); b.ents.unshift(king); }
+    king.hp = 50; for (const g of guards) g.hp = 50;
+    b.hands.p[0] = 'fireball'; b.bits.p = 10;
+    const g = guards[0];
+    assert.equal(b.play('p', 0, (king.x + g.x) / 2, (king.y + g.y) / 2), null);
+    for (let i = 0; i < 200 && !b.over; i++) b.step(1 / 60);
+    assert.ok(guards.some((t) => t.hp <= 0) && king.hp <= 0, 'the spell reached both');
+    assert.deepEqual([b.crowns, end.crowns], [{ p: 3, e: 0 }, { p: 3, e: 0 }], kingFirst ? 'King hit first' : 'guard hit first');
+  }
+});
+
+test('a slowed Shiba Ronin dashes slowed too (Poison Dart: movement -35%)', () => {
+  const put = (b, team, key, x, y) => { b.hands[team][0] = key; b.bits[team] = 10; assert.equal(b.play(team, 0, x, y), null); return b.ents.filter((u) => u.key === key && u.team === team).at(-1); };
+  const speedOf = (slowed) => {
+    const b = createBattle({ decks: { p: deck('ronin'), e: deck('knight') }, seed: 1 });
+    const k = put(b, 'e', 'knight', 180, 250), r = put(b, 'p', 'ronin', 180, 460);
+    run(b, 1);
+    Object.assign(k, { x: 180, y: 380, spawnT: 0, speed: 0 }); // a target 2-4.5 tiles away, standing still
+    if (slowed) r.slowT = 5;
+    for (let n = 0; !r.dashing && n < 100; n++) b.step(0.02);
+    assert.ok(r.dashing, 'the Ronin dashes');
+    const y = r.y; b.step(0.02);
+    return (y - r.y) / 0.02;
+  };
+  assert.ok(Math.abs(speedOf(false) - CARDS.ronin.dash.speed) < 1);
+  assert.ok(Math.abs(speedOf(true) - CARDS.ronin.dash.speed * CARDS.sniper.slow.mult) < 1);
 });
 

@@ -403,7 +403,7 @@ export function createBattle(opts) {
       }
       // a dash only goes to the target it started on, on the same side of the river: retargeted or crossing, it stops
       if (u.dashing && (t !== u.dashTo || (u.y > RIVER_MID) !== (t.y > RIVER_MID))) cancelMomentum(u);
-      if (u.dashing) { moveToward(u, t.x, t.y, dt, c.dash.speed); continue; }
+      if (u.dashing) { moveToward(u, t.x, t.y, dt, c.dash.speed * slowF); continue; } // a slow on it slows the dash too
       let speed = u.speed * slowF;
       if (c.active?.kind === 'stampede' && u.stampT > 0) speed *= c.active.speedMult;
       pathStep(u, t, dt, speed);
