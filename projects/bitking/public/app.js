@@ -98,7 +98,7 @@ $('resultBtn').onclick = () => { $('result').classList.add('hidden'); show('menu
 // ---------- deck ----------
 $('deckBtn').onclick = () => show('deck');
 const upgradeCost = (lvl) => 100 * 2 ** (lvl - 1);
-let upgradedAt = 0; // when the last upgrade was bought (double-tap guard)
+const upgradedAt = {}; // card -> when its last upgrade was bought (double-tap guard; other cards stay tappable)
 function owned(key) { return !!CARDS[key] && (!CARDS[key].exclusive || !!profile?.entitlements.includes('card_' + key)); }
 function renderDeck() {
   $('goldPill2').textContent = `🪙 ${save.gold}`;
@@ -133,10 +133,10 @@ function renderDeck() {
       up.textContent = `⬆ ${upgradeCost(lvl)}🪙`; up.disabled = save.gold < upgradeCost(lvl);
       up.onclick = () => {
         // a double tap must not buy two levels: its second tap lands on the redrawn button for the next level
-        if (Date.now() - upgradedAt < 1000) return;
+        if (Date.now() - (upgradedAt[key] || 0) < 1000) return;
         reloadSave(); // charge what the stored save says now
         const l = save.levels[key] || 1, cost = upgradeCost(l);
-        if (l < MAX_LVL && save.gold >= cost) { save.gold -= cost; save.levels[key] = l + 1; persist(); upgradedAt = Date.now(); }
+        if (l < MAX_LVL && save.gold >= cost) { save.gold -= cost; save.levels[key] = l + 1; persist(); upgradedAt[key] = Date.now(); }
         renderDeck();
       };
     }
@@ -169,8 +169,19 @@ const sessionWallet = () => (session ? session.split('.')[0] : null);
  * change that another reply already showed never takes it back. Returns whether the session is still active.
  */
 function adopt(token, prof) {
-  if (token && session === token && prof && !(prof.rev < profile?.rev)) profile = prof;
+  if (token && session === token && isProfile(prof, token) && !(prof.rev < profile?.rev)) profile = prof;
   return session === token;
+}
+/** A profile from the game server for this token's wallet. A 200 page from something in between (a captive portal, a proxy) or a cut-off body is not one. */
+function isProfile(p, token) {
+  return !!p && typeof p === 'object' && typeof token === 'string' && p.wallet === token.split('.')[0] && Array.isArray(p.entitlements)
+    && !!p.burnPrices && typeof p.burnPrices === 'object' && Number.isFinite(p.gems) && Number.isFinite(p.balance);
+}
+/** Read this token's profile. Anything but a real profile throws with no status: no clear answer, nothing adopted. */
+async function readProfile(t, query = '') {
+  const pr = await api('GET', '/api/profile' + query, undefined, t);
+  if (!isProfile(pr, t)) throw new Error('no_profile');
+  return pr;
 }
 /**
  * No clear answer: no reply at all, a gateway's error page, or a 500 (the request may have been done). The game server's
@@ -180,7 +191,7 @@ const unclear = (e) => e.status === undefined || (e.status >= 500 && !(e.server 
 /** Re-read the profile (a lost or refused reply means this tab may be behind the server) and redraw. */
 async function refreshProfile(t = session) {
   if (!t) return;
-  try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch { return; }
+  try { if (!adopt(t, await readProfile(t))) return; } catch { return; }
   renderMenu();
   if (activeScreen() === 'store') renderStore();
   if (activeScreen() === 'deck') renderDeck();
@@ -225,6 +236,7 @@ $('walletBtn').onclick = async () => {
     const { nonce, message } = await api('POST', '/api/nonce', { wallet });
     const { signature } = await p.signMessage(new TextEncoder().encode(message), 'utf8');
     const res = await api('POST', '/api/login', { wallet, nonce, signature: btoa(String.fromCharCode(...signature)) });
+    if (!isProfile(res.profile, res.token)) throw new Error('no_profile'); // not the game server's answer: not signed in
     setSession(res.token, res.profile);
     try { await pullGold(); } catch { /* the gold stays on the server until the next pull */ }
     if (session !== res.token) return;
@@ -344,7 +356,8 @@ function renderStore(kick = true) {
   for (const [id, it] of Object.entries(cfg.tokenItems)) {
     const mult = profile?.gemMultiplier || 1; // bonus rounded like the server's gemsWithBonus
     const bonus = profile?.balanceError ? ' + your tier bonus' : mult > 1 ? ` → <b>${Math.floor((it.gems * Math.round(mult * 100)) / 100)}</b> with your bonus` : '';
-    ti.appendChild(item(it.name, `${it.gems} gems${bonus}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it)));
+    const shownMult = profile && !profile.balanceError ? profile.gemMultiplier : null; // the bonus this button shows (a later profile may differ)
+    ti.appendChild(item(it.name, `${it.gems} gems${bonus}`, `${it.priceTokens.toLocaleString()} tokens`, !session || !cfg.tokenEnabled || buying, () => buyWithToken(id, it, shownMult)));
   }
   if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine cfgnote" style="opacity:.8">Token payments are not configured on this server yet.</p>');
   for (const [id, it] of Object.entries(cfg.gemItems)) {
@@ -401,7 +414,7 @@ async function spendGems(itemId, shown) {
       return toast('This offer just changed. Check it and tap again.', 3500);
     }
     if (unclear(e)) { // no reply, or a gateway's error page: the server may have completed the purchase
-      try { adopt(t, await api('GET', '/api/profile', undefined, t)); } catch { /* still offline */ }
+      try { adopt(t, await readProfile(t)); } catch { /* still offline */ }
       release(); redraw();
       try { await pullGold(); } catch { /* the next pull brings any gold */ }
       redraw();
@@ -449,11 +462,10 @@ function browserConn(web3) {
   return new web3.Connection(cfg.clientRpc, { commitment: 'confirmed', fetch: fetchBounded });
 }
 let buying = false;
-async function buyWithToken(itemId, shown) {
+async function buyWithToken(itemId, shown, shownMult) {
   const p = provider(); if (!p) return toast('Phantom not found');
   if (buying) return;
   buying = true;
-  const shownMult = profile && !profile.balanceError ? profile.gemMultiplier : null; // the bonus the button promised
   let pb = null;
   try {
     toast('Preparing transaction…', 10000);
@@ -464,7 +476,7 @@ async function buyWithToken(itemId, shown) {
     // the fresh config may list a character this tab's profile has no price for yet: refresh it so the store shows it
     if (profile?.burnPrices && Object.keys(cfg.burnItems).some((id) => !(id in profile.burnPrices))) {
       const t = session;
-      api('GET', '/api/profile', undefined, t).then((pr) => { if (adopt(t, pr) && activeScreen() === 'store') renderStore(); }).catch(() => {});
+      readProfile(t).then((pr) => { if (adopt(t, pr) && activeScreen() === 'store') renderStore(); }).catch(() => {});
     }
     const it = cfg.tokenItems[itemId];
     if (!it) return toast('That pack is no longer sold', 3000);
@@ -498,7 +510,7 @@ async function buyWithToken(itemId, shown) {
     }
     // The tier bonus counts as of the payment (live balance, tier table then in effect), and the button showed it from a
     // profile that may be hours old: read it again, so nobody pays for a bonus the server no longer grants.
-    const t = session, pr = await api('GET', '/api/profile?fresh=1', undefined, t); // fresh: not the server's cached balance
+    const t = session, pr = await readProfile(t, '?fresh=1'); // fresh: not the server's cached balance
     if (!adopt(t, pr)) return toast('Signed out. Nothing was sent.', 3000);
     if (shownMult > 1 && pr.balanceError) return toast('Your gem bonus cannot be checked right now. Nothing was sent. Try again in a minute.', 4500);
     if (shownMult !== null && !pr.balanceError && Math.round(pr.gemMultiplier * 100) < Math.round(shownMult * 100)) {
@@ -753,7 +765,7 @@ async function burnForExclusive(itemId) {
   try {
     // Fresh profile first: proves the session is still alive and gives the current price.
     const t = session;
-    try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
+    try { if (!adopt(t, await readProfile(t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
     if (profile.entitlements.includes('card_' + it.card)) return toast(`You already own ${name}`);
     const price = profile.burnPrices[itemId];
     if (price === undefined) { delete cfg.burnItems[itemId]; return toast(`${name} is no longer available`, 3000); } // retired since this tab loaded
@@ -777,7 +789,7 @@ async function burnForExclusive(itemId) {
     );
     // The dialog or a Phantom popup may have stayed open past a retirement or a price change: check again. From here on,
     // the blockhash expiry (about a minute) bounds the time until the burn lands, well inside the server's grace.
-    try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
+    try { if (!adopt(t, await readProfile(t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
     if (profile.entitlements.includes('card_' + it.card)) return toast(`You already own ${name}. Nothing was burned.`, 4000); // e.g. another tab
     if (isPending(itemId)) return toast(`A burn for ${name} is already confirming. Nothing was burned.`, 4000);
     if (profile.burnPrices[itemId] !== price) {
@@ -813,7 +825,7 @@ show('menu');
 // Same tab reloaded: resume the session without asking for a new signature.
 const savedSession = sessionStorage.getItem(SESSION_KEY);
 if (savedSession) {
-  api('GET', '/api/profile', undefined, savedSession).then((prof) => {
+  readProfile(savedSession).then((prof) => { // anything but a real profile: not resumed (the next reload tries again)
     if (session) return; // signed in by hand meanwhile
     setSession(savedSession, prof);
     provider()?.connect({ onlyIfTrusted: true }).catch(() => {}); // silent for an approved site; burns connect again if needed

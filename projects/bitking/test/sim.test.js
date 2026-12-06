@@ -114,11 +114,15 @@ test('Tongue Lash: Swamp Shogun yanks the toughest enemy next to it and stuns it
   const b = battle('knight');
   b.play('p', handIdx(b, 'p', 'shogun'), 150, 400);
   run(b, 1.1);
-  assert.equal(b.play('e', handIdx(b, 'e', 'golem'), 120, 300), null);
-  assert.equal(b.play('e', handIdx(b, 'e', 'swarm'), 200, 300), null);
+  assert.equal(b.play('e', handIdx(b, 'e', 'golem'), 80, 300), null);
+  assert.equal(b.play('e', handIdx(b, 'e', 'swarm'), 160, 300), null);
   run(b, 1.05);
   const s = b.champion('p');
   const whale = b.ents.find((u) => u.key === 'golem');
+  const d = (o) => Math.hypot(o.x - s.x, o.y - s.y);
+  // the toughest, not the nearest: a Gremlin is nearer than the Whale, and both are in reach
+  assert.ok(b.ents.some((u) => u.key === 'swarm' && u.team === 'e' && d(u) < d(whale)), 'a Gremlin is nearer than the Whale');
+  assert.ok(d(whale) <= CARDS.shogun.active.range, 'the Whale is in reach');
   assert.equal(b.ability('p'), null);
   assert.ok(Math.hypot(whale.x - s.x, whale.y - s.y) <= s.r + whale.r + 5, 'pulled next to the Shogun');
   assert.ok(whale.stunT > 0.5);
@@ -126,9 +130,14 @@ test('Tongue Lash: Swamp Shogun yanks the toughest enemy next to it and stuns it
 
 test('one champion per deck', async () => {
   const { fillDeck, isChampion, DECK_CARDS } = await import('../public/sim.js');
-  const d = fillDeck(['champion'], DECK_CARDS);
+  // other Champions early in the pool, where the deck still has room for them
+  const d = fillDeck(['champion'], ['astro', 'shogun', ...DECK_CARDS]);
   assert.equal(d.length, 8);
   assert.equal(d.filter(isChampion).length, 1);
+  // AI decks start with two spells and take the rest from a shuffled pool
+  const ai = fillDeck(['fireball', 'bolt'], ['astro', 'shogun', 'champion', ...DECK_CARDS]);
+  assert.equal(ai.length, 8);
+  assert.deepEqual(ai.filter(isChampion), ['astro']);
 });
 
 test('a second Champion cannot be played while the first is alive', () => {

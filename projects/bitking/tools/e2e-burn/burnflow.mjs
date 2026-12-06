@@ -803,11 +803,20 @@ try {
     const cost = Number((await btn.textContent()).replace(/\D/g, ''));
     await btn.scrollIntoViewIfNeeded();
     const box = await btn.boundingBox();
+    const other = page.locator('#deckList .row', { hasText: 'HODL Knight' }).locator('button', { hasText: '⬆' });
+    const costK = Number((await other.textContent()).replace(/\D/g, ''));
+    const t0 = Date.now();
     await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    // another card's upgrade right after (inside the double-tap guard time): its own tap, so it is bought
+    await page.waitForTimeout(250);
+    await other.click();
+    const tapped = Date.now() - t0;
     await page.waitForTimeout(300);
     const save1 = await page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')));
-    const lvl0 = save0.levels.sniper || 1, lvl1 = save1.levels.sniper || 1;
-    check('a double tap on a Deck upgrade buys one level', save0.gold >= 2 * cost && lvl1 === lvl0 + 1 && save1.gold === save0.gold - cost, `level ${lvl0} -> ${lvl1}, gold ${save0.gold} -> ${save1.gold} (one level costs ${cost})`);
+    const lvl0 = save0.levels.sniper || 1, lvl1 = save1.levels.sniper || 1, k0 = save0.levels.knight || 1, k1 = save1.levels.knight || 1;
+    check('a double tap on a Deck upgrade buys one level', save0.gold >= 2 * cost + costK && lvl1 === lvl0 + 1, `level ${lvl0} -> ${lvl1} (one level costs ${cost})`);
+    check('another card upgraded right after a Deck upgrade is bought too (the double-tap guard is per card)', tapped < 1000 && k1 === k0 + 1 && save1.gold === save0.gold - cost - costK,
+      `tapped ${tapped} ms later, HODL Knight ${k0} -> ${k1}, gold ${save0.gold} -> ${save1.gold} (${cost} + ${costK})`);
     await page.click('#deck .back');
   }
 
@@ -964,6 +973,68 @@ try {
       check('gem pack: the bonus the button showed cannot be checked right before signing: nothing signed', /with your bonus/.test(shown2) && /Your gem bonus cannot be checked right now\. Nothing was sent/.test(await toastText()) && packTxs.length === txsBefore && sent.length === sentNow,
         `${shown2.replace(/\s+/g, ' ')} | ${await toastText()} | ${packTxs.length - txsBefore} signed`);
       await page.unroute(fresh);
+      // a 200 page that is not the game server's profile (a captive portal, a proxy) right before signing: no clear
+      // answer, nothing signed, and the profile this tab shows is kept
+      const portal = (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Sign in to the Wi-Fi</body></html>' });
+      await page.route(fresh, portal);
+      await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
+      await pouch.click();
+      await waitToast(/Purchase (failed|not sent)/, 15000).catch(() => {});
+      const portalToast = await toastText();
+      await page.unroute(fresh);
+      await page.click('#store .back');
+      const pill = await page.textContent('#gemPill');
+      await page.click('#storeBtn');
+      await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 }).catch(() => {});
+      const signOutBtns = await page.locator('#signOutBtn').count(), burnRows = await page.locator('#burnItems .item').count();
+      check('gem pack: a 200 page instead of the profile right before signing: nothing signed, the profile is kept', /Purchase failed: no_profile/.test(portalToast) && packTxs.length === txsBefore && sent.length === sentNow && /💎 \d/.test(pill) && signOutBtns === 1 && burnRows > 0,
+        `${portalToast} | ${packTxs.length - txsBefore} signed | pill ${pill} | sign out ${signOutBtns}, burn rows ${burnRows}`);
+      // a claim settled during a retry pass brings a profile with a lower bonus, but the Store is redrawn only after the
+      // pass: the pack button still shows the bonus it was drawn with, and that is the bonus checked before signing
+      await page.click('#store .back');
+      await page.route(higher, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j.profile ?? j, { gemMultiplier: 1.4, tier: 'Whale' }); await r.fulfill({ response: res, json: j }); });
+      await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+      await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
+      const sigA = encodeB58(crypto.randomBytes(64)), sigB = encodeB58(crypto.randomBytes(64));
+      let openGate; const gate = new Promise((x) => { openGate = x; });
+      await page.route('**/api/burn', async (r) => { // the server's answer for a claim settled before: the real (lower) profile
+        if (r.request().postDataJSON().signature === sigB) await gate; // the pass is still busy with this one
+        const prof = await (await fetch(`http://127.0.0.1:${port}/api/profile`, { headers: { authorization: r.request().headers().authorization } })).json();
+        await r.fulfill({ json: { alreadyClaimed: true, profile: prof } });
+      });
+      await page.evaluate(({ WALLET, sigs }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify(sigs.map((signature) => ({ kind: 'burn', signature, itemId: 'excl_astro', wallet: WALLET, at: Date.now() })))), { WALLET, sigs: [sigA, sigB] });
+      await page.click('#storeBtn'); // draws the Pouch with the bonus shown so far, then the retry pass starts
+      const shown3 = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
+      await page.waitForFunction((a) => !JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').some((x) => x.signature === a), sigA, { timeout: 15000 }).catch(() => {});
+      const stillShown = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
+      await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
+      await pouch.click();
+      await waitToast(/Your gem bonus is now|Purchase/, 15000).catch(() => {});
+      const pinnedToast = await toastText();
+      openGate();
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').length === 0, null, { timeout: 15000 }).catch(() => {});
+      check('gem pack: a claim settled mid-pass lowered the bonus but the button still showed the old one: told so, nothing signed', /\b140\b/.test(shown3) && /\b140\b/.test(stillShown) && /Your gem bonus is now \+\d+% \(tier [^)]+\)\. Nothing was sent/.test(pinnedToast) && packTxs.length === txsBefore && sent.length === sentNow,
+        `${shown3.replace(/\s+/g, ' ')} | ${stillShown.replace(/\s+/g, ' ')} | ${pinnedToast} | ${packTxs.length - txsBefore} signed | ${(await pending()).length} pending`);
+      await page.unroute('**/api/burn');
+      await page.unroute(higher);
+      // a 200 page instead of the profile when this tab's session is restored, and at sign-in: not signed in with it (no
+      // broken menu); with the server answering, the next reload resumes the session
+      await page.click('#store .back');
+      await page.route('**/api/profile', portal);
+      await page.reload(); await page.waitForTimeout(1500);
+      const restored = { pill: await page.textContent('#gemPill'), btn: await page.textContent('#walletBtn'), kept: await page.evaluate(() => !!sessionStorage.getItem('bitking.session.v1')) };
+      await page.unroute('**/api/profile');
+      await page.route('**/api/login', portal);
+      await page.click('#walletBtn');
+      await waitToast(/Wallet:|Connected/, 15000).catch(() => {});
+      const loginToast = await toastText(), afterLogin = { pill: await page.textContent('#gemPill'), btn: await page.textContent('#walletBtn') };
+      await page.unroute('**/api/login');
+      await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+      const resumed = await page.textContent('#walletBtn');
+      check('a 200 page instead of the profile on reload or sign-in: not signed in with it, and the next reload resumes the session',
+        !/undefined/.test(restored.pill + restored.btn + afterLogin.pill + afterLogin.btn) && /Connect Wallet/.test(restored.btn) && restored.kept && /Wallet: no_profile/.test(loginToast) && /Connect Wallet/.test(afterLogin.btn) && !/Connect Wallet/.test(resumed),
+        `${JSON.stringify(restored)} | ${loginToast} ${JSON.stringify(afterLogin)} | after: ${resumed}`);
+      await page.click('#storeBtn'); await page.waitForSelector('#tokenItems .item');
     }
     await page.unroute('**/api/config');
     await page.click('#store .back');
