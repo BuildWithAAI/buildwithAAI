@@ -123,7 +123,8 @@ export const onSaleAt = (item, atSec, grace = 0) => !(Number.isFinite(item.since
  */
 export function proratedGems(item, paidWhole, atSec, packs, grace = 0) {
   const onSale = packs.filter((it) => onSaleAt(it, atSec, grace));
-  const candidates = [item, ...(onSale.length ? onSale : packs)]; // nothing on sale: still never better than the lowest rate
+  const started = packs.filter((it) => !(Number.isFinite(it.since) && atSec < it.since));
+  const candidates = [item, ...(onSale.length ? onSale : started)]; // nothing on sale: still never better than the lowest rate
   return Math.min(...candidates.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec))));
 }
 /** Burn price in effect at `atSec`, after the early-buyer discount. */

@@ -37,6 +37,7 @@ const TXS = {
   [fakeSig('pouch')]: payTx(10_000),
   [fakeSig('oldprice')]: aged(payTx(40_000), 2), [fakeSig('nowshort')]: payTx(40_000), // gems_medium cost 40,000 until yesterday (fixture)
   [fakeSig('beforeRetire')]: aged(payTx(5_000), 2), [fakeSig('afterRetire')]: payTx(5_000), // gems_old retired yesterday (fixture)
+  [fakeSig('inGrace')]: payTx(5_000), // gems_grace retired ~10 minutes ago (fixture)
 };
 let balanceDown = false, slowTx = false;
 const rpcCalls = [];
@@ -125,6 +126,7 @@ test('config: gem packs show the price in effect now, and hide retired packs', a
   const cfg = (await api('GET', '/api/config')).body;
   assert.deepEqual(cfg.tokenItems.gems_medium, { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 });
   assert.equal(cfg.tokenItems.gems_old, undefined);
+  assert.equal(cfg.tokenItems.gems_grace, undefined, 'hidden from the moment it is retired');
   assert.equal(cfg.tokenItems.gems_tiny, undefined, 'not on sale yet');
 });
 
@@ -145,6 +147,8 @@ test('a retired pack: paid before it was retired = credited normally; after = ge
   assert.deepEqual([before.status, before.body.notOnSale, before.body.credited], [200, undefined, Math.floor(100 * 1.4)]);
   const after = await api('POST', '/api/purchase', { itemId: 'gems_old', signature: fakeSig('afterRetire') }, { token });
   assert.deepEqual([after.status, after.body.notOnSale, after.body.credited], [200, true, 50]); // 5,000 tokens at 0.01, not the old 0.02
+  const grace = await api('POST', '/api/purchase', { itemId: 'gems_grace', signature: fakeSig('inGrace') }, { token });
+  assert.deepEqual([grace.status, grace.body.notOnSale, grace.body.credited], [200, undefined, Math.floor(100 * 1.4)], 'landed within 10 minutes of the retirement: a normal purchase');
 });
 
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {

@@ -294,6 +294,11 @@ async function buyWithToken(itemId, shown) {
     const fresh = validConfig(await api('GET', '/api/config'));
     if (!fresh) return toast('Store unavailable, try again', 3000);
     cfg = fresh;
+    // the fresh config may list a character this tab's profile has no price for yet: refresh it so the store shows it
+    if (profile?.burnPrices && Object.keys(cfg.burnItems).some((id) => !(id in profile.burnPrices))) {
+      const t = session;
+      api('GET', '/api/profile', undefined, t).then((pr) => { if (adopt(t, pr) && activeScreen() === 'store') renderStore(); }).catch(() => {});
+    }
     const it = cfg.tokenItems[itemId];
     if (!it) return toast('That pack is no longer sold', 3000);
     if (it.priceTokens !== shown.priceTokens) return toast(`The price changed to ${it.priceTokens.toLocaleString()} tokens. Tap again to buy.`, 4000);
@@ -496,6 +501,13 @@ async function burnForExclusive(itemId) {
       spl.createBurnCheckedInstruction(from, mint, owner, amount, decimals, [], programId),
       new web3.TransactionInstruction({ keys: [], programId: new web3.PublicKey(MEMO_PROGRAM), data: new TextEncoder().encode(`BitKing burn: ${itemId}`) }),
     );
+    // The dialog or a Phantom popup may have stayed open past a retirement or a price change: check again. From here on,
+    // the blockhash expiry (about a minute) bounds the time until the burn lands, well inside the server's grace.
+    if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return;
+    if (profile.burnPrices[itemId] !== price) {
+      if (profile.burnPrices[itemId] === undefined) delete cfg.burnItems[itemId];
+      return toast(`${name} is no longer available at that price. Nothing was burned.`, 4000);
+    }
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash('confirmed');
     tx.recentBlockhash = blockhash; tx.feePayer = owner;
     toast('Approve the burn in your wallet…', 30000);

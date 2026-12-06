@@ -135,4 +135,5 @@ test('short payments: lowest rate of the packs on sale then, whatever pack is na
   assert.equal(proratedGems(vault, 10_000, 6000, packs), 80, 'a pack added later counts only from its start');
   const allGone = [{ ...pouch, retired: 1 }, { ...vault, retired: 1 }];
   assert.equal(proratedGems(allGone[1], 100_000, 2000, allGone), 1000, 'nothing on sale: still the lowest rate');
+  assert.equal(proratedGems(allGone[1], 100_000, 2000, [...allGone, later]), 1000, '...of the packs that had started by then');
 });

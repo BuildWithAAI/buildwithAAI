@@ -264,6 +264,19 @@ try {
   check('dropped burn: pending cleared, can burn again', (await pending()).length === 0 && (await burnBtn('Bull Champion').textContent()).includes('Burn'), await burnBtn('Bull Champion').textContent());
   sendMode = 'land'; blockHeight = 10;
 
+  // the price changes (or the character is retired) while the confirm dialog is open: checked again, nothing burned
+  let profileCalls = 0;
+  await page.route('**/api/profile', async (r) => {
+    const res = await r.fetch(); const j = await res.json();
+    if (++profileCalls >= 2) j.burnPrices.excl_champion += 1; // the check after the dialog sees a new price
+    r.fulfill({ response: res, json: j });
+  });
+  const sentBeforePriceChange = sent.length;
+  await burnBtn('Bull Champion').click();
+  await waitToast(/no longer available at that price/, 20000);
+  check('price changed while the confirm dialog was open: refused, nothing burned', sent.length === sentBeforePriceChange && profileCalls === 2, await toastText());
+  await page.unroute('**/api/profile');
+
   // deck: Astro now available, and only one champion allowed
   await page.click('#store .back'); await page.click('#deckBtn'); await page.waitForTimeout(200);
   const astroRow = page.locator('.row', { hasText: 'Astro Alpha' });
