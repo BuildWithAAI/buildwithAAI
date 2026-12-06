@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -55,6 +55,8 @@ const TXS = {
   [fakeSig('2days')]: aged(2),
   [fakeSig('31days')]: aged(31),
   [fakeSig('victim')]: burnTx(250_000),
+  [fakeSig('retiredNow')]: burnTx(250_000),
+  [fakeSig('retiredBefore')]: aged(2),
 };
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
@@ -83,7 +85,7 @@ test.before(async () => {
 });
 /** Start a game server; resolves with the process once it listens, rejects with its stderr if it exits. */
 function spawnGame(env) {
-  const proc = spawn(process.execPath, ['server/server.js'], {
+  const proc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-burn.mjs')).href, 'server/server.js'], {
     cwd: ROOT,
     env: { ...process.env, BITKING_MINT: MINT, BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -91,7 +93,7 @@ function spawnGame(env) {
   let err = ''; proc.stderr.on('data', (d) => (err += d));
   return new Promise((resolve, reject) => {
     proc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(proc); });
-    proc.once('exit', (c) => reject(Object.assign(new Error('server exited ' + c), { stderr: err })));
+    proc.once('close', (c) => reject(Object.assign(new Error('server exited ' + c), { stderr: err }))); // 'close': stderr fully read
   });
 }
 async function startGame() {
@@ -157,6 +159,7 @@ test('burn store end to end', async () => {
   assert.equal(cfg.burnEnabled, true);
   assert.equal(cfg.tokenEnabled, false, 'gem packs stay off without a treasury');
   assert.ok(cfg.burnItems.excl_champion && cfg.burnItems.excl_astro && cfg.burnItems.excl_shogun);
+  assert.equal(cfg.burnItems.excl_retired, undefined, 'retired items are not offered');
   assert.ok(!Object.values(cfg.gemItems).some((it) => String(it.grants.entitlement).startsWith('card_')), 'no exclusive cards for gems');
 
   assert.equal((await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig(1) })).status, 401);
@@ -264,6 +267,14 @@ test('signatures must be 64 bytes, and one bad entry cannot fail everyone\'s bat
   assert.deepEqual([p.status, p.body.retry], [503, true]);
 });
 
+test('a retired character: a burn from before it was retired unlocks it; a later burn becomes gems', async () => {
+  const after = await api('POST', '/api/burn', { itemId: 'excl_retired', signature: fakeSig('retiredNow') }, token);
+  assert.deepEqual([after.status, after.body.retired, after.body.unlocked, after.body.credited], [200, true, undefined, Math.floor(250_000 * 550 / 50_000)]);
+  assert.ok(!after.body.profile.entitlements.includes('card_pups'));
+  const before = await api('POST', '/api/burn', { itemId: 'excl_retired', signature: fakeSig('retiredBefore') }, token);
+  assert.deepEqual([before.status, before.body.unlocked], [200, 'pups']);
+});
+
 let replay;
 test('session tokens survive a server restart (stateless, signed with the data-folder secret); sign-in nonces do not', async () => {
   const used = (await api('POST', '/api/nonce', { wallet: GRIEFER.wallet })).body;
@@ -295,7 +306,7 @@ test('session secret: an empty secret file is replaced; a short BITKING_SECRET r
       const r = await fetch(`http://127.0.0.1:${p2}/api/profile`, { headers: { authorization: `Bearer ${forged}` } });
       assert.equal(r.status, 401, 'a token signed with an empty key is refused');
     } finally { proc.kill(); }
-    await assert.rejects(spawnGame({ PORT: String(p2 + 1), BITKING_DATA_DIR: dir, BITKING_SECRET: 'short' }), (e) => /too short/.test(e.stderr));
+    await assert.rejects(spawnGame({ PORT: String(p2 + 1), BITKING_DATA_DIR: dir, BITKING_SECRET: 'short' }).then((p) => { p.kill(); return p; }), (e) => /too short/.test(e.stderr));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

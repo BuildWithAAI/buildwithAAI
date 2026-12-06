@@ -3,8 +3,9 @@
 // Rules for gem packs AND burn items (claims can arrive up to CLAIM_WINDOW_SEC after the transaction):
 // - CHANGING A PRICE: keep the old one so transactions already sent are judged at the price they were sent for, e.g.
 //     priceTokens: 300_000, previousPrices: [{ priceTokens: 250_000, until: 1767225600 /* unix time of the change */ }]
-// - REMOVING AN ITEM: never delete it while claims may be pending; set `retired: true` instead
-//   (hidden from the store, pending claims are still credited).
+// - REMOVING AN ITEM: never delete it while claims may be pending. Set `retired: <unix time in seconds>` instead:
+//   hidden from the store from then on; transactions that landed before it are still credited normally; later ones
+//   get gems instead (a late burn: like a duplicate; a late gem-pack payment: at the lowest pack rate).
 export const TOKEN_ITEMS = {
   gems_small: { name: 'Pouch of Gems', gems: 100, priceTokens: 10_000 },
   gems_medium: { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 },

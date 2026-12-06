@@ -93,7 +93,7 @@ export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSe
   const paid = received < sent ? received : sent;
   if (received < required) return { ok: false, reason: 'underpaid', paid: (paid > 0n ? paid : 0n).toString(), decimals };
   if (sent < required) return { ok: false, reason: 'payer_mismatch' };
-  return { ok: true, received: received.toString() };
+  return { ok: true, received: received.toString(), paid: paid.toString(), decimals };
 }
 
 /** Whole tokens a wallet must burn for an exclusive item (early buyers get a discount). */
@@ -185,9 +185,14 @@ export function ipKey(raw) {
   let ip = String(raw).trim(), m;
   if ((m = /^\[([^\]]+)\](?::\d+)?$/.exec(ip))) ip = m[1]; // [v6]:port
   else if ((m = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(ip))) ip = m[1]; // v4:port
-  ip = ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
   const v = net.isIP(ip);
   if (v === 4) return ip;
-  if (v === 6) return ipv6Groups(ip).slice(0, 4).join(':') + '::/64';
-  return '?' + ip.slice(0, 64);
+  if (v !== 6) return '?' + ip.slice(0, 64);
+  const g = ipv6Groups(ip);
+  // An IPv4 client written as IPv6 (::ffff:a.b.c.d mapped, or the 64:ff9b::/96 NAT64 prefix) is keyed by its IPv4 address.
+  if (g.slice(0, 5).every((x) => x === '0') && g[5] === 'ffff' || (g[0] === '64' && g[1] === 'ff9b' && g.slice(2, 6).every((x) => x === '0'))) {
+    const a = parseInt(g[6], 16), b = parseInt(g[7], 16);
+    return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+  }
+  return g.slice(0, 4).join(':') + '::/64';
 }

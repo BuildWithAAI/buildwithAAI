@@ -1,0 +1,6 @@
+// Preloaded (node --import) before the server in purchase.test.js: a gem-pack price history and a retired pack.
+import { TOKEN_ITEMS } from '../../server/catalog.js';
+
+const now = Math.floor(Date.now() / 1000);
+TOKEN_ITEMS.gems_medium.previousPrices = [{ priceTokens: 40_000, until: now - 86400 }]; // cost 40,000 until yesterday
+TOKEN_ITEMS.gems_old = { name: 'Old Pack', gems: 100, priceTokens: 5_000, retired: now - 86400 }; // best rate, retired yesterday

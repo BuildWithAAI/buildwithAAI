@@ -107,6 +107,8 @@ function setSession(token, prof) {
 }
 /** The wallet the current session belongs to (the token starts with it), or null. Never stale, unlike `profile`. */
 const sessionWallet = () => (session ? session.split('.')[0] : null);
+/** Keep a profile from a reply only if it belongs to the session that is still active (it may have ended meanwhile). */
+function adopt(token, prof) { if (token && session === token && prof) profile = prof; return session === token; }
 /** Phantom's key for this page. After a reload it is null until connect(), which a site the user approved gets silently. */
 async function walletKey(p) {
   return p.publicKey || (await p.connect()).publicKey;
@@ -154,9 +156,10 @@ $('walletBtn').onclick = async () => {
   } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
 };
 async function pullGold() {
-  const r = await api('POST', '/api/withdraw-gold');
-  if (r.gold) { save.gold += r.gold; persist(); }
-  profile = r.profile;
+  const t = session;
+  const r = await api('POST', '/api/withdraw-gold', undefined, t);
+  if (r.gold) { save.gold += r.gold; persist(); } // already moved out of the server ledger: keep it either way
+  adopt(t, r.profile);
 }
 
 // ---------- lore ----------
@@ -256,11 +259,15 @@ function item(title, desc, price, disabled, onBuy) {
 }
 function claimBtn(label, kind) {
   const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = label;
-  b.onclick = async () => { try { profile = (await api('POST', '/api/claim', { kind })).profile; toast('Claimed!'); renderStore(); } catch (e) { if (e.status !== 401) toast(e.message); } };
+  b.onclick = async () => {
+    const t = session;
+    try { if (adopt(t, (await api('POST', '/api/claim', { kind }, t)).profile)) { toast('Claimed!'); renderStore(); } } catch (e) { if (e.status !== 401) toast(e.message); }
+  };
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
 async function spendGems(itemId) {
-  try { profile = (await api('POST', '/api/spend', { itemId })).profile; await pullGold(); toast('Purchased!'); renderStore(); }
+  const t = session;
+  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId }, t)).profile)) return; await pullGold(); toast('Purchased!'); renderStore(); }
   catch (e) { if (e.status !== 401) toast(e.message); }
 }
 
@@ -283,7 +290,9 @@ async function buyWithToken(itemId, shown) {
   try {
     toast('Preparing transaction…', 10000);
     // Current price from the server (this tab may have loaded before a price change).
-    cfg = await api('GET', '/api/config');
+    const fresh = validConfig(await api('GET', '/api/config'));
+    if (!fresh) return toast('Store unavailable, try again', 3000);
+    cfg = fresh;
     const it = cfg.tokenItems[itemId];
     if (!it) return toast('That pack is no longer sold', 3000);
     if (it.priceTokens !== shown.priceTokens) return toast(`The price changed to ${it.priceTokens.toLocaleString()} tokens. Tap again to buy.`, 4000);
@@ -382,7 +391,8 @@ async function settleClaim(pb) {
     if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
     if (session === token) profile = res.profile; // the player may have switched wallets meanwhile
     if (res.alreadyClaimed) toast('Already credited ✓');
-    else if (!burn) toast(res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
+    else if (!burn) toast(res.retired ? `${name} is no longer sold: +${res.credited} gems for what arrived 💎` : res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
+    else if (res.retired) toast(`${name} is no longer available: +${res.credited} gems instead 💎`, 4500);
     else if (res.underburned) toast(`That burn was below the ${name} price: +${res.credited} gems instead 💎`, 4500);
     else if (res.duplicate) toast(`You already own ${name}: +${res.credited} gems instead 💎`, 4000);
     else toast(`🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!`, 4000);
@@ -403,9 +413,10 @@ async function settleClaim(pb) {
 
 let cfgLoading = null;
 /** /api/config, fetched again whenever it is missing (e.g. the page loaded during a server restart). */
+const validConfig = (c) => (c && typeof c.tokenItems === 'object' && c.tokenItems && typeof c.burnItems === 'object' && c.burnItems ? c : null);
 function loadConfig() {
   if (cfg) return Promise.resolve(cfg);
-  return (cfgLoading ??= api('GET', '/api/config').then((c) => (cfg = c)).catch(() => null).finally(() => { cfgLoading = null; }));
+  return (cfgLoading ??= api('GET', '/api/config').then((c) => (cfg = validConfig(c))).catch(() => null).finally(() => { cfgLoading = null; }));
 }
 
 let retrying = false, retryTimer = null, retryDelay = 5000;
@@ -461,7 +472,8 @@ async function burnForExclusive(itemId) {
   let pb = null;
   try {
     // Fresh profile first: proves the session is still alive and gives the current price.
-    try { profile = await api('GET', '/api/profile'); } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
+    const t = session;
+    try { if (!adopt(t, await api('GET', '/api/profile', undefined, t))) return; } catch (e) { if (e.status !== 401) toast(`Store unavailable: ${e.message}`, 4000); return; }
     if (profile.entitlements.includes('card_' + it.card)) return toast(`You already own ${name}`);
     const price = profile.burnPrices[itemId];
     if (!confirm(`Burn ${price.toLocaleString()} tokens to unlock ${name}?\n\nBurned tokens are destroyed forever and removed from the total supply. This cannot be undone.`)) return;

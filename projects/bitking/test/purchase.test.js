@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -32,7 +32,12 @@ function payTx(whole) {
   };
 }
 const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - days * 86400 });
-const TXS = { [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000), [fakeSig('half')]: payTx(5_000), [fakeSig('dust')]: payTx(50), [fakeSig('old')]: aged(payTx(10_000), 31) };
+const TXS = {
+  [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000), [fakeSig('half')]: payTx(5_000), [fakeSig('dust')]: payTx(50), [fakeSig('old')]: aged(payTx(10_000), 31),
+  [fakeSig('pouch')]: payTx(10_000),
+  [fakeSig('oldprice')]: aged(payTx(40_000), 2), [fakeSig('nowshort')]: payTx(40_000), // gems_medium cost 40,000 until yesterday (fixture)
+  [fakeSig('beforeRetire')]: aged(payTx(5_000), 2), [fakeSig('afterRetire')]: payTx(5_000), // gems_old retired yesterday (fixture)
+};
 let balanceDown = false, slowTx = false;
 const rpcCalls = [];
 let rpcServer, gameProc, base, dataDir;
@@ -52,9 +57,9 @@ test.before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-pay-'));
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
-  gameProc = spawn(process.execPath, ['server/server.js'], {
+  gameProc = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'test/fixtures/catalog-purchase.mjs')).href, 'server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: TREASURY, TRUST_PROXY: '1', BITKING_BALANCE_TTL_MS: '0', BITKING_MAX_USED_NONCES: '3', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -116,7 +121,44 @@ test('an underpaid gem pack credits gems in proportion to what arrived (no bonus
   assert.deepEqual([old.status, old.body.error], [402, 'too_old']);
 });
 
-test('config: gem packs show the price in effect now', async () => {
+test('config: gem packs show the price in effect now, and hide retired packs', async () => {
   const cfg = (await api('GET', '/api/config')).body;
   assert.deepEqual(cfg.tokenItems.gems_medium, { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 });
+  assert.equal(cfg.tokenItems.gems_old, undefined);
+});
+
+test('naming a better-value pack does not raise the rate: short payments get the lowest rate of the packs on sale', async () => {
+  const r = await api('POST', '/api/purchase', { itemId: 'gems_large', signature: fakeSig('pouch') }, { token });
+  assert.deepEqual([r.status, r.body.underpaid, r.body.credited], [200, true, 100]); // 10,000 tokens = a Pouch, not 120 at the Vault rate
+});
+
+test('gem packs are judged at the price in effect when the payment landed', async () => {
+  const before = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('oldprice') }, { token });
+  assert.deepEqual([before.status, before.body.underpaid, before.body.credited], [200, undefined, Math.floor(550 * 1.4)]); // full pack + Lord bonus
+  const now = await api('POST', '/api/purchase', { itemId: 'gems_medium', signature: fakeSig('nowshort') }, { token });
+  assert.deepEqual([now.status, now.body.underpaid, now.body.credited], [200, true, 400]); // 40,000 of 50,000, at the Pouch rate
+});
+
+test('a retired pack: paid before it was retired = credited normally; after = gems at the lowest rate', async () => {
+  const before = await api('POST', '/api/purchase', { itemId: 'gems_old', signature: fakeSig('beforeRetire') }, { token });
+  assert.deepEqual([before.status, before.body.retired, before.body.credited], [200, undefined, Math.floor(100 * 1.4)]);
+  const after = await api('POST', '/api/purchase', { itemId: 'gems_old', signature: fakeSig('afterRetire') }, { token });
+  assert.deepEqual([after.status, after.body.retired, after.body.credited], [200, true, 50]); // 5,000 tokens at 0.01, not the old 0.02
+});
+
+test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {
+  // this server rotates after 3 used nonces (BITKING_MAX_USED_NONCES=3); 1 was used by the first test
+  const xff = '198.51.100.50';
+  const fresh = async () => {
+    const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET }, { xff })).body;
+    return { wallet: WALLET, nonce, signature: crypto.sign(null, Buffer.from(message), privateKey).toString('base64') };
+  };
+  const login = (b) => api('POST', '/api/login', b, { xff }).then((r) => r.status);
+  const a = await fresh(), b = await fresh(), old = await fresh(); // generation 1
+  assert.equal(await login(a), 200);
+  assert.equal(await login(await fresh()), 200); // 3rd use: rotates to generation 2
+  assert.equal(await login(b), 200, 'an unused nonce from the previous generation still works');
+  assert.equal(await login(a), 400, 'replay refused across the rotation');
+  for (let i = 0; i < 3; i++) assert.equal(await login(await fresh()), 200); // fills generation 2: rotates again
+  assert.equal(await login(old), 400, 'two rotations later, generation-1 nonces are void');
 });

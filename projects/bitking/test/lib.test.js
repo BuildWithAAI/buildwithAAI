@@ -47,6 +47,8 @@ test('rate-limit keys: IPv4 without port, IPv6 by its real /64', () => {
   for (const a of ['2001:db8::2', '2001:db8:0:0:1:2:3:4', '2001:db8::1:2:3:4', '[2001:db8::5]:443', '2001:DB8:0:0:ABCD::1']) assert.equal(ipKey(a), k, a);
   assert.notEqual(ipKey('2001:db8:0:1::1'), k);
   assert.equal(ipKey('2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff'), '2001:db8:aaaa:bbbb::/64');
+  // IPv4 clients written as IPv6 keep their own IPv4 key (they must not share one bucket)
+  for (const [a, v4] of [['0:0:0:0:0:ffff:192.0.2.1', '192.0.2.1'], ['::ffff:c000:201', '192.0.2.1'], ['64:ff9b::198.51.100.7', '198.51.100.7'], ['64:ff9b::c633:6407', '198.51.100.7']]) assert.equal(ipKey(a), v4, a);
 });
 
 test('verifies a real ed25519 wallet signature and rejects tampering', () => {
@@ -60,7 +62,7 @@ test('verifies a real ed25519 wallet signature and rejects tampering', () => {
   assert.ok(!verifyWalletSignature(WALLET, msg, sig));
 });
 
-test('accepts an exact payment', () => assert.deepEqual(checkPayment(tx(), args), { ok: true, received: String(10_000e6) }));
+test('accepts an exact payment', () => assert.deepEqual(checkPayment(tx(), args), { ok: true, received: String(10_000e6), paid: String(10_000e6), decimals: 6 }));
 test('rejects missing tx', () => assert.equal(checkPayment(null, args).reason, 'not_found'));
 test('rejects failed tx', () => assert.equal(checkPayment(tx({ meta: { ...tx().meta, err: { x: 1 } } }), args).reason, 'tx_failed'));
 test('rejects old tx', () => assert.equal(checkPayment(tx(), { ...args, nowSec: 1000 + 7200 }).reason, 'too_old'));
@@ -74,6 +76,9 @@ test('rejects underpayment, reporting what this wallet really paid (for a prorat
   // someone else paid the treasury: nothing counts as paid by this wallet
   const other = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 9_000e6)] } });
   assert.equal(checkPayment(other, args).paid, '0');
+  // the wallet lost more than the treasury got (the rest went elsewhere): only what arrived counts
+  const leak = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 1_000e6), bal(TREASURY, 9_000e6)] } });
+  assert.equal(checkPayment(leak, args).paid, String(9_000e6));
 });
 test('rejects payment from someone else to the treasury', () => {
   const t = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 10_000e6)] } });

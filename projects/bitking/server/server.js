@@ -28,6 +28,13 @@ const MAX_CLAIMS_PER_WALLET = 2;
 const STATUS_BATCH_MS = 250; // unknown signatures cost at most ~4 getSignatureStatuses calls per second in total
 const BALANCE_TTL_MS = Number(process.env.BITKING_BALANCE_TTL_MS ?? 30_000); // holder balance cache (tiers)
 
+// Catalog sanity: `retired` is the unix second an item stopped being sold (a boolean would retire it for every past claim too).
+for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
+  if ('retired' in it && !Number.isFinite(it.retired)) throw new Error(`catalog ${id}: retired must be a unix time in seconds`);
+}
+/** True when the item was no longer sold at unix time `atSec` (a transaction's blockTime). */
+const retiredAt = (item, atSec) => Number.isFinite(item.retired) && atSec >= item.retired;
+
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
 // ---------- persistence ----------
@@ -82,20 +89,33 @@ function sessionWallet(req) {
 // and only until they expire; that set grows only through valid, rate-limited sign-ins.
 // Nonces are signed with a key that lives only in memory, so the used-nonce set never has to outlive it:
 // a restart (or a full set) changes the key, which voids every nonce issued before. Players just sign in again.
-let nonceKey = crypto.randomBytes(32);
-const nonceMac = (s) => crypto.createHmac('sha256', nonceKey).update(s).digest('base64url');
+// When the used set fills up, the key rotates; the previous generation is still accepted until its nonces expire,
+// so a rotation only voids nonces older than one fill period.
+let nonceGen = { key: crypto.randomBytes(32), used: new Map() }; // used: nonce -> expiry
+let prevGen = null; // { key, used, until }
+const nonceMac = (key, s) => crypto.createHmac('sha256', key).update(s).digest('base64url');
+const MAX_USED_NONCES = Number(process.env.BITKING_MAX_USED_NONCES || 500_000); // env: tests only
 function issueNonce(wallet) {
   const issued = Date.now(), rand = crypto.randomBytes(12).toString('hex');
-  return `${issued}.${rand}.${nonceMac(`nonce|${wallet}|${issued}|${rand}`)}`;
+  return `${issued}.${rand}.${nonceMac(nonceGen.key, `nonce|${wallet}|${issued}|${rand}`)}`;
 }
-function nonceIssuedAt(wallet, nonce) {
+/** { issued, gen } for a valid, unexpired nonce of this wallet (used or not), else null. */
+function checkNonce(wallet, nonce) {
   const [issued, rand, tag, extra] = nonce.split('.');
   if (extra !== undefined || !/^\d{13}$/.test(issued || '') || !/^[0-9a-f]{24}$/.test(rand || '')) return null;
   if (Date.now() - Number(issued) > NONCE_MS || Number(issued) > Date.now() + 60_000) return null;
-  return sameMac(tag, nonceMac(`nonce|${wallet}|${issued}|${rand}`)) ? Number(issued) : null;
+  const msg = `nonce|${wallet}|${issued}|${rand}`;
+  if (prevGen && Date.now() > prevGen.until) prevGen = null;
+  for (const gen of [nonceGen, prevGen]) if (gen && sameMac(tag, nonceMac(gen.key, msg))) return { issued: Number(issued), gen };
+  return null;
 }
-const usedNonces = new Map(); // nonce -> expiry
-const MAX_USED_NONCES = 500_000;
+function useNonce(nonce, n) {
+  n.gen.used.set(nonce, n.issued + NONCE_MS); // single use, consumed only by a valid signature
+  if (n.gen === nonceGen && nonceGen.used.size >= MAX_USED_NONCES) {
+    prevGen = { ...nonceGen, until: Date.now() + NONCE_MS };
+    nonceGen = { key: crypto.randomBytes(32), used: new Map() };
+  }
+}
 
 // ---------- rate limits (fixed window, in memory) ----------
 const buckets = new Map(); // key -> { n, reset }
@@ -120,7 +140,7 @@ function clientKey(req) {
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);
-  for (const [k, exp] of usedNonces) if (exp < now) usedNonces.delete(k);
+  for (const gen of [nonceGen, prevGen]) if (gen) for (const [k, exp] of gen.used) if (exp < now) gen.used.delete(k);
   for (const [k, v] of balances) if (now - v.at > BALANCE_TTL_MS) balances.delete(k);
 }, 60_000).unref();
 
@@ -292,7 +312,7 @@ async function claimSignature(req, body, items, settle) {
     if (!by) return null;
     if (by !== w) return [409, { error: 'signature_already_used' }];
     const rec = peekPlayer(w).purchases.find((x) => x.sig === sig) || {};
-    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned, underpaid: rec.underpaid,
+    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned, underpaid: rec.underpaid, retired: rec.retired,
       burnedTokens: rec.burnedRaw ? rawToWhole(rec.burnedRaw, rec.decimals) : undefined, profile: await profileFor(w) }])();
   };
   const early = settled(); if (early) return early;
@@ -310,6 +330,15 @@ async function claimSignature(req, body, items, settle) {
     const n = (walletClaims.get(w) || 1) - 1;
     if (n) walletClaims.set(w, n); else walletClaims.delete(w);
   }
+}
+/**
+ * Gems for a payment that did not buy a pack at its price (no tier bonus). The transfer does not say which pack it was for,
+ * so it is credited at the LOWEST gems-per-token rate of the packs on sale (and never above the named pack's own rate):
+ * naming another pack can never pay better than buying the cheapest one.
+ */
+function proratedGems(item, paidWhole, atSec) {
+  const packs = [item, ...Object.values(TOKEN_ITEMS).filter((it) => !retiredAt(it, atSec))];
+  return Math.min(...packs.map((it) => Math.floor((paidWhole * it.gems) / priceAt(it, atSec))));
 }
 function recordBurn(w, item, sig, burnedRaw, decimals, unlocked) {
   const s = db.burns;
@@ -331,9 +360,9 @@ const routes = {
   'GET /api/config': async () => [200, {
     tokenEnabled: TOKEN_ENABLED, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
     // retired items are no longer sold, but claims for them are still credited
-    tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => !it.retired).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
+    tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => !retiredAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
     gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
-    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => !it.retired).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
+    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => !retiredAt(it, nowSec())).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
   }],
 
   // Public burn tracker: tokens destroyed through the store, plus the live on-chain supply.
@@ -359,16 +388,18 @@ const routes = {
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
       const ent = 'card_' + item.card;
+      const retired = retiredAt(item, tx.blockTime); // burned after the character stopped being sold
       let result;
-      if (check.ok && !ownsEntitlement(w, ent)) {
+      if (check.ok && !retired && !ownsEntitlement(w, ent)) {
         p.entitlements.push(ent);
         result = { unlocked: item.card };
       } else {
-        // Already owned, or short of the price: the tokens are gone either way, so pay them back as gems.
+        // Already owned, short of the price, or no longer sold: the tokens are gone either way, so pay them back as gems.
         const gems = refund(check.burned);
         p.gems += gems;
-        result = check.ok ? { duplicate: true, credited: gems } : { underburned: true, credited: gems, price };
+        result = !check.ok ? { underburned: true, credited: gems, price } : retired ? { retired: true, credited: gems } : { duplicate: true, credited: gems };
       }
+      if (result.credited === 0) return [402, { error: 'item_retired' }]; // dust burned for a retired item
       p.purchases.push({ sig, itemId, kind: 'burn', burnedRaw: check.burned, decimals: check.decimals, at: Date.now(), ...result });
       recordBurn(w, item, sig, check.burned, check.decimals, !!result.unlocked);
       db.usedSignatures[sig] = w;
@@ -389,11 +420,10 @@ const routes = {
     if (!allow('login:' + clientKey(req), 30)) return [429, { error: 'too_many_requests' }];
     const wallet = str(body.wallet), nonce = str(body.nonce), signature = str(body.signature);
     if (!B58_KEY.test(wallet)) return [400, { error: 'bad_wallet' }];
-    const issued = nonceIssuedAt(wallet, nonce);
-    if (issued === null || usedNonces.has(nonce)) return [400, { error: 'nonce_expired' }];
-    if (!verifyWalletSignature(wallet, signInMessage(wallet, nonce, new Date(issued).toISOString()), signature)) return [401, { error: 'bad_signature' }];
-    if (usedNonces.size >= MAX_USED_NONCES) { nonceKey = crypto.randomBytes(32); usedNonces.clear(); } // voids every outstanding nonce
-    usedNonces.set(nonce, issued + NONCE_MS); // single use, consumed only by a valid signature
+    const n = checkNonce(wallet, nonce);
+    if (!n || n.gen.used.has(nonce)) return [400, { error: 'nonce_expired' }];
+    if (!verifyWalletSignature(wallet, signInMessage(wallet, nonce, new Date(n.issued).toISOString()), signature)) return [401, { error: 'bad_signature' }];
+    useNonce(nonce, n);
     return [200, { token: issueSession(wallet), profile: await profileFor(wallet) }];
   },
 
@@ -406,22 +436,26 @@ const routes = {
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
     return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
       // Priced at the time of the payment (blockTime), like burns: a later price change never strands a pending claim.
-      const price = priceAt(item, tx.blockTime);
+      const price = priceAt(item, tx.blockTime), retired = retiredAt(item, tx.blockTime);
       const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
-      // Below the price: the tokens reached the treasury anyway, so credit the pack's gems in proportion (no tier bonus).
-      const prorated = check.reason === 'underpaid' ? Math.floor((rawToWhole(check.paid, check.decimals) * item.gems) / price) : 0;
-      if (!check.ok && prorated < 1) return [402, { error: check.reason }];
-      const prof = await profileFor(w);
-      const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
-      if (check.ok && prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
-      const gems = check.ok ? Math.floor(item.gems * prof.gemMultiplier) : prorated;
-      const result = check.ok ? { credited: gems } : { credited: gems, underpaid: true, price };
-      const p = player(w);
-      p.gems += gems;
-      p.purchases.push({ sig, itemId, kind: 'purchase', gems, at: Date.now(), ...result });
-      db.usedSignatures[sig] = w;
-      save();
-      return [200, { ...result, profile: await profileFor(w) }];
+      const credit = async (result) => {
+        const p = player(w);
+        p.gems += result.credited;
+        p.purchases.push({ sig, itemId, kind: 'purchase', gems: result.credited, at: Date.now(), ...result });
+        db.usedSignatures[sig] = w;
+        save();
+        return [200, { ...result, profile: await profileFor(w) }];
+      };
+      if (check.ok && !retired) {
+        const prof = await profileFor(w);
+        const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
+        if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
+        return credit({ credited: Math.floor(item.gems * prof.gemMultiplier) });
+      }
+      // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
+      const gems = check.ok || check.reason === 'underpaid' ? proratedGems(item, rawToWhole(check.paid, check.decimals), tx.blockTime) : 0;
+      if (gems < 1) return [402, { error: check.ok ? 'item_retired' : check.reason }];
+      return credit(check.ok ? { credited: gems, retired: true } : { credited: gems, underpaid: true, price });
     });
   },
 
