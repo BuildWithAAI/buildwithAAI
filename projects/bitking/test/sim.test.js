@@ -352,3 +352,40 @@ test('a slowed Shiba Ronin dashes slowed too (Poison Dart: movement -35%)', () =
   assert.ok(Math.abs(speedOf(true) - CARDS.ronin.dash.speed * CARDS.sniper.slow.mult) < 1);
 });
 
+
+test('a stun stops actions, not the clock: ability cooldowns, slows and a building\'s lifetime run on', () => {
+  const put = (b, team, key, x, y) => { b.hands[team][0] = key; b.bits[team] = 10; assert.equal(b.play(team, 0, x, y), null); return b.ents.filter((u) => u.key === key && u.team === team).at(-1); };
+  { // the Bull Champion's 14 s Stampede cooldown, with three enemy Pump Bolts on it meanwhile
+    const b = createBattle({ decks: { p: deck('champion'), e: deck('bolt') }, seed: 1 });
+    const c = put(b, 'p', 'champion', 180, 600);
+    run(b, 1.1); c.speed = 0;
+    assert.equal(b.ability('p'), null);
+    let t = 0, stunned = 0;
+    for (; c.abilCd > 0 && t < 20; t += 0.05) {
+      if ([2, 5, 8].some((s) => Math.abs(t - s) < 0.025)) put(b, 'e', 'bolt', c.x, c.y);
+      b.step(0.05); if (c.stunT > 0) stunned += 0.05;
+    }
+    assert.ok(stunned >= 1.4, `stunned ${stunned.toFixed(2)} s`);
+    assert.ok(Math.abs(t - CARDS.champion.active.cooldown) < 0.11, `ready after ${t.toFixed(2)} s`);
+  }
+  { // a Poison Dart's 2 s slow, and a Mining Rig's 30 s lifetime, while stunned for 0.5 s
+    const b = createBattle({ decks: { p: deck('knight'), e: deck('cannon') }, seed: 1 });
+    const k = put(b, 'p', 'knight', 180, 600), rig = put(b, 'p', 'cannon', 100, 600);
+    run(b, 1.1); k.speed = 0;
+    const hp0 = rig.hp;
+    k.slowT = CARDS.sniper.slow.time; k.stunT = 0.5; rig.stunT = 0.5;
+    let t = 0;
+    for (; k.slowT > 0 && t < 5; t += 0.05) b.step(0.05);
+    assert.ok(Math.abs(t - CARDS.sniper.slow.time) < 0.11, `slowed for ${t.toFixed(2)} s`);
+    assert.ok(Math.abs(hp0 - rig.hp - (rig.maxHp / CARDS.cannon.lifetime) * t) < 1, `the Rig lost ${(hp0 - rig.hp).toFixed(1)} hp in ${t.toFixed(2)} s`);
+  }
+  { // the Shiba Ronin's dash cooldown, while stunned for 0.5 s
+    const b = createBattle({ decks: { p: deck('ronin'), e: deck('knight') }, seed: 1 });
+    const r = put(b, 'p', 'ronin', 180, 600);
+    run(b, 1.1); r.speed = 0;
+    r.dashCd = CARDS.ronin.dash.cooldown; r.stunT = 0.5;
+    let t = 0;
+    for (; r.dashCd > 0 && t < 10; t += 0.05) b.step(0.05);
+    assert.ok(Math.abs(t - CARDS.ronin.dash.cooldown) < 0.11, `dash ready after ${t.toFixed(2)} s`);
+  }
+});

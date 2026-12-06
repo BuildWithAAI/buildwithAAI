@@ -11,8 +11,18 @@ const persist = () => localStorage.setItem(KEY, JSON.stringify(save));
 const reloadSave = () => Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const editSave = (fn) => { reloadSave(); fn(); persist(); };
 addEventListener('storage', (e) => {
-  // another tab's claim started or settled: redraw this tab's buttons (without retrying claims: that tab does it)
-  if (e.key === PENDING_KEY) { if (activeScreen() === 'store') renderStore(false); return; }
+  // another tab's claim started or settled: redraw this tab's buttons. That tab retries its claims, but it may close or sign
+  // out first, so this tab keeps a (backed-off) retry of its wallet's claims going too; one settled there: re-read the profile.
+  if (e.key === PENDING_KEY) {
+    if (activeScreen() === 'store') renderStore(false);
+    if (session) {
+      if (!retryTimer && pendingClaims().some((x) => x.wallet === sessionWallet())) retryTimer = setTimeout(() => { retryTimer = null; retryPending(); }, retryDelay);
+      let before = []; try { before = JSON.parse(e.oldValue || '[]'); } catch { /* unreadable: treat as empty */ }
+      const now = new Set(pendingClaims().map((x) => x.signature));
+      if (Array.isArray(before) && before.some((x) => x?.wallet === sessionWallet() && !now.has(x.signature))) refreshProfile();
+    }
+    return;
+  }
   if (e.key !== KEY) return;
   reloadSave();
   if (activeScreen() === 'menu') renderMenu();
@@ -216,7 +226,7 @@ $('walletBtn').onclick = async () => {
     try { await pullGold(); } catch { /* the gold stays on the server until the next pull */ }
     if (session !== res.token) return;
     toast(profile.early ? '⭐ Early buyer detected — perks unlocked!' : profile.balanceError ? 'Connected · tier unknown (balance unavailable right now)' : `Connected · Tier ${profile.tier}`);
-    renderMenu(); renderDeck();
+    renderMenu(); renderDeck(); if (activeScreen() === 'store') renderStore(false); // opened while signing in
     kickRetry(true); // claims saved on this device first; recovery may take a while
     recoverClaims(wallet).then((n) => { if (n && session === res.token) kickRetry(true); });
   } catch (e) { toast(`Wallet: ${e.message}`, 3000); }
@@ -346,11 +356,13 @@ function item(title, desc, price, disabled, onBuy) {
   const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = price; b.disabled = disabled; b.onclick = onBuy;
   d.appendChild(b); return d;
 }
+const claimingKinds = new Set(); // claims on their way: a redrawn Store must not offer them again meanwhile
 function claimBtn(label, kind) {
   const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = label;
+  b.disabled = claimingKinds.has(kind);
   b.onclick = async () => {
-    if (b.disabled) return; // a double tap: one claim at a time (the second would only be refused)
-    b.disabled = true;
+    if (claimingKinds.has(kind)) return; // a double tap: one claim at a time (the second would only be refused)
+    claimingKinds.add(kind); b.disabled = true;
     const t = session;
     try { if (adopt(t, (await api('POST', '/api/claim', { kind }, t)).profile)) { toast('Claimed!'); renderStore(); } } catch (e) {
       if (e.status === 401) return;
@@ -358,7 +370,10 @@ function claimBtn(label, kind) {
       toast(e.status === undefined ? 'Connection lost. Check your gems before claiming again.' : unclear(e) ? 'No clear answer from the store. Check your gems before claiming again.'
         : e.message === 'balance_unavailable' ? 'Your token balance cannot be read right now. Try again in a minute.' : e.message, 3500);
       if (unclear(e) || e.status === 409) await refreshProfile(t);
-    } finally { b.disabled = false; }
+    } finally {
+      claimingKinds.delete(kind); b.disabled = false;
+      if (!b.isConnected && activeScreen() === 'store') renderStore(false); // a button drawn meanwhile was disabled
+    }
   };
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
@@ -480,8 +495,9 @@ async function buyWithToken(itemId, shown) {
     }
     // The tier bonus counts as of the payment (live balance, tier table then in effect), and the button showed it from a
     // profile that may be hours old: read it again, so nobody pays for a bonus the server no longer grants.
-    const t = session, pr = await api('GET', '/api/profile', undefined, t);
+    const t = session, pr = await api('GET', '/api/profile?fresh=1', undefined, t); // fresh: not the server's cached balance
     if (!adopt(t, pr)) return toast('Signed out. Nothing was sent.', 3000);
+    if (shownMult > 1 && pr.balanceError) return toast('Your gem bonus cannot be checked right now. Nothing was sent. Try again in a minute.', 4500);
     if (shownMult !== null && !pr.balanceError && Math.round(pr.gemMultiplier * 100) < Math.round(shownMult * 100)) {
       return toast(`Your gem bonus is now +${Math.round((pr.gemMultiplier - 1) * 100)}% (tier ${pr.tier}). Nothing was sent. Check it and tap again.`, 4500);
     }

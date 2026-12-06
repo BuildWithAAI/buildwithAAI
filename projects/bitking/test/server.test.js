@@ -67,6 +67,7 @@ const TXS = {
   [fakeSig('diskfull')]: burnTx(250_000),
 };
 let supplyDelay = 0, supplyNull = false;
+let myBalance = 1_500_000; // Knight
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
 const rpcCalls = [];
@@ -84,7 +85,7 @@ test.before(async () => {
     const result = method === 'getTransaction' ? (visible(params[0]) ? TXS[params[0]] : null)
       : method === 'getSignatureStatuses' ? { context: { slot: 1 }, value: params[0].map((s) => (visible(s) ? { slot: 1, confirmations: null, err: null, confirmationStatus: 'confirmed' } : null)) }
       : method === 'getTokenSupply' ? (supplyNull ? null : { value: { amount: raw(999_500_000), decimals: 6 } })
-      : method === 'getTokenAccountsByOwner' ? { value: params[0] === WALLET ? [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 1_500_000 } } } } } }] : [] } : null;
+      : method === 'getTokenAccountsByOwner' ? { value: params[0] === WALLET ? [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: myBalance } } } } } }] : [] } : null;
     res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
   }).listen(0);
   await new Promise((r) => rpcServer.once('listening', r));
@@ -472,6 +473,9 @@ test('catalog and early-buyer mistakes stop the server at startup', async () => 
       [`C.EARLY_BUYER.bonus = 0.005;`, {}, /EARLY_BUYER: .*bonus a whole percent/],
       [`C.BURN_ITEMS.excl_champion.priceTokens = 0;`, {}, /priceTokens must be a whole number/],
       [`C.TOKEN_ITEMS.gems_small.gems = 0;`, {}, /gems must be a whole number/],
+      // a welcome gift of undefined gems would make balances NaN (which then buy everything); a missing list would crash
+      [`delete C.EARLY_BUYER.welcomeGems;`, {}, /welcomeGems must be a whole number/],
+      [`C.EARLY_BUYER.entitlements = 'skin_royal';`, {}, /entitlements a list of ids/],
     ];
     fs.writeFileSync(path.join(dir, 'bad-early.json'), JSON.stringify(['not-a-wallet']));
     for (const [i, [src, env, msg]] of cases.entries()) {
@@ -486,4 +490,36 @@ test('catalog and early-buyer mistakes stop the server at startup', async () => 
       assert.match(out, msg, src || JSON.stringify(env));
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the balance behind the tier: cached for ordinary reads, read now for ?fresh and for the reply to a burn', async () => {
+  const tier = async (q = '') => (await api('GET', '/api/profile' + q, null, token)).body;
+  try {
+    await tier('?fresh=1'); // the cache holds 1,500,000 (Knight)
+    myBalance = 900_000; // tokens left the wallet: Squire
+    assert.equal((await tier()).tier, 'Knight', 'an ordinary read may use the cached balance');
+    const fresh = await tier('?fresh=1');
+    assert.deepEqual([fresh.tier, fresh.balance, fresh.gemMultiplier], ['Squire', 900_000, 1.1]);
+    myBalance = 1_500_000; await tier('?fresh=1');
+    // a burn lowers the balance: its reply shows the tier after it (not the cached one from before)
+    TXS[fakeSig('tierdrop')] = burnTx(250_000);
+    myBalance = 900_000;
+    const r = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('tierdrop') }, token);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.profile.tier, r.body.profile.balance], ['Squire', 900_000]);
+  } finally { myBalance = 1_500_000; await tier('?fresh=1'); }
+});
+
+test('a stored balance that is not a number buys nothing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-nan-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000);
+  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ usedSignatures: {}, players: { [WALLET]: { gems: 'lots', gold: 0, entitlements: [], earlyClaimed: false, lastDaily: 0, purchases: [] } }, burns: { totalRaw: '0', decimals: 6, count: 0, unlocks: 0, recent: [] } }));
+  const proc = await spawnGame({ PORT: String(p2), BITKING_DATA_DIR: dir });
+  const call = async (m, p, body, t) => { const r = await fetch(`http://127.0.0.1:${p2}${p}`, { method: m, headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  try {
+    const { nonce, message } = (await call('POST', '/api/nonce', { wallet: WALLET })).body; // this data folder has its own session secret
+    const t = (await call('POST', '/api/login', { wallet: WALLET, nonce, signature: crypto.sign(null, Buffer.from(message), ME.privateKey).toString('base64') })).body.token;
+    const r = await call('POST', '/api/spend', { itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }, t);
+    assert.deepEqual([r.status, r.body.error], [402, 'not_enough_gems']);
+  } finally { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

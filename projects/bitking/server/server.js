@@ -64,6 +64,9 @@ for (const t of [EARLY_BUYER, ...(EARLY_BUYER.previousTerms || [])]) {
   if (!Number.isInteger(t.burnDiscountPct) || t.burnDiscountPct < 0 || t.burnDiscountPct > 99 || !wholePct(t.bonus)) throw new Error('catalog EARLY_BUYER: burnDiscountPct must be a whole percent 0-99 and bonus a whole percent >= 0, e.g. 0.5 (previousTerms entries too)');
 }
 for (const t of EARLY_BUYER.previousTerms || []) if (!Number.isFinite(t.until)) throw new Error('catalog EARLY_BUYER.previousTerms: each entry needs an until in unix seconds');
+if (!Number.isSafeInteger(EARLY_BUYER.welcomeGems) || EARLY_BUYER.welcomeGems < 0 || !Array.isArray(EARLY_BUYER.entitlements) || EARLY_BUYER.entitlements.some((e) => typeof e !== 'string')) {
+  throw new Error('catalog EARLY_BUYER: welcomeGems must be a whole number >= 0 (0 ends the welcome gift) and entitlements a list of ids ([] for none)');
+}
 if (!TOKEN_ITEMS.gems_medium) throw new Error('catalog: keep gems_medium (Chest of Gems): it sets the burn refund rate (retire it instead of deleting it)');
 // A transaction signed just before an item was retired or repriced can land a little later: claims allow this much.
 const CHANGE_GRACE_SEC = 600;
@@ -468,7 +471,7 @@ const routes = {
       recordBurn(w, item, sig, check.burned, check.decimals, !!result.unlocked);
       db.usedSignatures[sig] = w;
       save();
-      return [200, { ...result, burnedTokens: rawToWhole(check.burned, check.decimals), profile: await profileFor(w) }];
+      return [200, { ...result, burnedTokens: rawToWhole(check.burned, check.decimals), profile: await profileFor(w, tx.slot ?? 0) }]; // the balance after the burn (its tier)
     });
   },
 
@@ -493,7 +496,9 @@ const routes = {
 
   'GET /api/profile': async (req) => {
     const { w, err } = authed(req); if (err) return err;
-    return [200, await profileFor(w)];
+    // ?fresh: the balance read now, not the cached one (the client's check of the tier bonus right before a payment)
+    const fresh = new URL(req.url, 'http://x').searchParams.has('fresh');
+    return [200, await profileFor(w, fresh ? 0 : undefined)];
   },
 
   'POST /api/purchase': async (req, body) => {
@@ -552,7 +557,7 @@ const routes = {
     if (body.cost !== item.cost || JSON.stringify(body.grants ?? null) !== JSON.stringify(item.grants)) return [409, { error: 'price_changed', cost: item.cost }];
     const cur = peekPlayer(w);
     if (item.grants.entitlement && cur.entitlements.includes(item.grants.entitlement)) return [409, { error: 'already_owned' }];
-    if (cur.gems < item.cost) return [402, { error: 'not_enough_gems' }];
+    if (!(cur.gems >= item.cost)) return [402, { error: 'not_enough_gems' }]; // also never sells for a balance that is not a number
     const p = player(w);
     p.gems -= item.cost;
     if (item.grants.gold) p.gold += item.grants.gold;

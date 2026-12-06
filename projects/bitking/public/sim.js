@@ -324,12 +324,15 @@ export function createBattle(opts) {
       u.hitT = Math.max(0, u.hitT - dt); u.atkT += dt;
       if (u.hp <= 0) continue;
       if (u.spawnT > 0) { u.spawnT -= dt; continue; }
-      if (u.stunT > 0) { u.stunT -= dt; continue; }
+      // the clock runs on during a stun (it stops actions only): slows, cooldowns and a building's lifetime keep counting
       const slowF = u.slowT > 0 ? CARDS.sniper.slow.mult : 1;
       if (u.slowT > 0) u.slowT -= dt;
+      if (u.abilCd > 0) u.abilCd -= dt;
+      if (u.dashCd > 0) u.dashCd -= dt;
+      if (u.kind === 'building') { u.hp -= (u.maxHp / u.lifetime) * dt; if (u.hp <= 0) { onDeath(u); continue; } }
+      if (u.stunT > 0) { u.stunT -= dt; continue; }
       if (u.invulnT > 0 && !u.dashing && !(u.leapT > 0)) u.invulnT = 0;
       if (u.kind === 'building') {
-        u.hp -= (u.maxHp / u.lifetime) * dt; if (u.hp <= 0) { onDeath(u); continue; }
         const sp = CARDS[u.key].spawner;
         if (sp) {
           if ((u.spawnCd -= dt) <= 0) { u.spawnCd = sp.every; spawn(u.team, sp.key, u.x, u.y + (u.team === 'p' ? -18 : 18), u.level, 0.3); }
@@ -353,7 +356,6 @@ export function createBattle(opts) {
       }
       // mobile unit
       const c = CARDS[u.key];
-      if (u.abilCd > 0) u.abilCd -= dt;
       if (u.leapT > 0) { // Moonshot in flight
         const k = Math.min(1, dt / u.leapT);
         u.x += (u.leapTo.x - u.x) * k; u.y += (u.leapTo.y - u.y) * k; u.walkT += dt * 10;
@@ -380,7 +382,6 @@ export function createBattle(opts) {
         }
         if (healed) b.fx.push({ x: u.x, y: u.y, t: 0.5, max: 0.5, kind: 'heal', r: c.heal.radius });
       }
-      if (u.dashCd > 0) u.dashCd -= dt;
       if (u.stampT > 0) u.stampT -= dt;
       // target lock: keep the current target while it is in reach
       const locked = canHit(u, u.target) && dist(u, u.target) <= reachOf(u, u.target);

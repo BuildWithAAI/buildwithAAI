@@ -723,10 +723,13 @@ try {
     await daily.waitFor({ timeout: 10000 });
     const before = server().gems;
     { // the server could not read the token balance: a clear refusal (nothing credited), not "no clear answer"
-      await page.route('**/api/claim', (r) => r.fulfill({ status: 503, json: { error: 'balance_unavailable' } }), { times: 1 });
+      await page.route('**/api/claim', async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.fulfill({ status: 503, json: { error: 'balance_unavailable' } }); }, { times: 1 });
       await daily.click();
+      await page.click('#store .back'); await page.click('#storeBtn'); // the Store is drawn again while the claim is on its way
       await waitToast(/token balance cannot be read right now/, 10000).catch(() => {});
-      check('a daily claim refused because the token balance cannot be read: told so, the offer stays', /token balance cannot be read right now\. Try again in a minute/.test(await toastText()) && server().gems === before && await daily.count() === 1, `toast "${await toastText()}", ${await daily.count()} claim buttons`);
+      await page.waitForTimeout(200);
+      const usable = await daily.count() === 1 && !(await daily.isDisabled());
+      check('a daily claim refused because the token balance cannot be read: told so, the offer stays and can be tapped again', /token balance cannot be read right now\. Try again in a minute/.test(await toastText()) && server().gems === before && usable, `toast "${await toastText()}", ${await daily.count()} claim buttons, ${usable ? 'usable' : 'not usable'}`);
     }
     { // first a gateway's error page (the request never reached the server): told to check, and the profile is read again
       const reads = [], onReq = (r) => { if (r.method() === 'GET' && r.url().endsWith('/api/profile')) reads.push(1); };
@@ -757,14 +760,17 @@ try {
     const daily = page.locator('#perks button', { hasText: 'Claim daily' });
     await daily.waitFor({ timeout: 10000 });
     const had = server().gems;
-    let claimReqs = 0; // a double tap while the first claim is on its way sends one claim
-    await page.route('**/api/claim', async (r) => { claimReqs++; await new Promise((x) => setTimeout(x, 400)); await r.continue(); });
+    let claimReqs = 0; // a double tap while the first claim is on its way sends one claim, also after the Store was redrawn
+    await page.route('**/api/claim', async (r) => { claimReqs++; await new Promise((x) => setTimeout(x, 1500)); await r.continue(); });
     await daily.click({ force: true }); await page.waitForTimeout(100); await daily.click({ force: true });
+    await page.click('#store .back'); await page.click('#storeBtn'); await daily.waitFor({ timeout: 1000 }).catch(() => {});
+    const redrawnDisabled = await daily.isDisabled().catch(() => null);
+    await daily.click({ force: true, timeout: 1000 }).catch(() => {});
     await waitToast(/not_eligible/, 10000);
     await page.waitForFunction(() => ![...document.querySelectorAll('#perks button')].some((b) => b.textContent.includes('Claim daily')), null, { timeout: 5000 }).catch(() => {});
     await page.unroute('**/api/claim');
     check('a daily claim already taken in another tab: refused, and the offer goes away', server().gems === had && await daily.count() === 0 && await page.textContent('#gemPill2') === `💎 ${had}`, `${await daily.count()} claim buttons, pill ${await page.textContent('#gemPill2')}, server ${had}`);
-    check('a double tap on the daily claim: one claim sent', claimReqs === 1, `${claimReqs} claims`);
+    check('a double tap on the daily claim (also on the button drawn again meanwhile): one claim sent', claimReqs === 1 && redrawnDisabled === true, `${claimReqs} claims, redrawn button ${redrawnDisabled ? 'disabled' : 'enabled'}`);
     await page.click('#store .back');
   }
 
@@ -922,8 +928,7 @@ try {
       await page.route(higher, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j.profile ?? j, { gemMultiplier: 1.4, tier: 'Whale' }); await r.fulfill({ response: res, json: j }); });
       await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
       await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
-      await page.unroute(higher);
-      await page.click('#storeBtn');
+      await page.click('#storeBtn'); // ordinary reads keep the old bonus (like the server's 30 s balance cache): only a fresh read shows the drop
       await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
       const shown = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
       const txsBefore = packTxs.length, sentNow = sent.length;
@@ -931,6 +936,17 @@ try {
       await waitToast(/Your gem bonus is now/, 15000).catch(() => {});
       check('gem pack: the tier bonus dropped since the button was drawn: told so, nothing signed', /\b140\b/.test(shown) && /Your gem bonus is now \+\d+% \(tier [^)]+\)\. Nothing was sent/.test(await toastText()) && packTxs.length === txsBefore && sent.length === sentNow,
         `${shown.replace(/\s+/g, ' ')} | ${await toastText()} | ${packTxs.length - txsBefore} signed`);
+      await page.unroute(higher);
+      // the balance cannot be read right before signing: the bonus the button showed cannot be confirmed, nothing signed
+      const fresh = /\/api\/profile\?fresh=1$/;
+      await page.route(fresh, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j, { balance: 0, balanceError: 'balance_unavailable', tier: 'Peasant', gemMultiplier: 1 }); await r.fulfill({ response: res, json: j }); });
+      await page.waitForFunction(() => document.querySelector('#tokenItems .item button')?.disabled === false, null, { timeout: 10000 });
+      const shown2 = await page.locator('#tokenItems .item', { hasText: 'Pouch of Gems' }).innerText();
+      await pouch.click();
+      await waitToast(/cannot be checked right now/, 15000).catch(() => {});
+      check('gem pack: the bonus the button showed cannot be checked right before signing: nothing signed', /with your bonus/.test(shown2) && /Your gem bonus cannot be checked right now\. Nothing was sent/.test(await toastText()) && packTxs.length === txsBefore && sent.length === sentNow,
+        `${shown2.replace(/\s+/g, ' ')} | ${await toastText()} | ${packTxs.length - txsBefore} signed`);
+      await page.unroute(fresh);
     }
     await page.unroute('**/api/config');
     await page.click('#store .back');
@@ -1007,6 +1023,7 @@ try {
     await tab2.evaluate((t) => sessionStorage.setItem('bitking.session.v1', t), tok);
     await tab2.reload(); await tab2.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
     await tab2.click('#storeBtn'); await tab2.waitForSelector('#burnItems .item.exclusive');
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
     const rocket = tab2.locator('#burnItems .item', { hasText: 'Rocket Shiba' }).locator('button');
     await tab2.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Rocket Shiba') && !el.querySelector('button').disabled), null, { timeout: 10000 });
     await tab2.evaluate(() => { window.__oldBtn = [...document.querySelectorAll('#burnItems .item')].find((el) => el.textContent.includes('Rocket Shiba')).querySelector('button'); });
@@ -1018,9 +1035,46 @@ try {
     await tab2.waitForFunction(() => /already confirming/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
     const said = await tab2.textContent('#toast');
     check('a burn sent from another tab: the Store here shows it confirming, and a tap on the old button says so', /Confirming/.test(label) && /A burn for Spare Rocket is already confirming/.test(said) && sent.length === sentBefore, `label "${label}", toast "${said}"`);
+    { // the tab that sent a burn closes before it settles: this tab (Store open) claims it (a duplicate Astro burn: refunded in gems)
+      const dupSig = landBurn(10_000n, 'BitKing burn: excl_astro');
+      const claimsFrom = { page: 0, tab2: 0 };
+      const count = (who) => (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn') && JSON.parse(r.postData()).signature === dupSig) claimsFrom[who]++; };
+      const onPage = count('page'), onTab2 = count('tab2');
+      page.on('request', onPage); tab2.on('request', onTab2);
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig: dupSig });
+      await tab2.waitForFunction(() => /You already own Astro Alpha: \+\d+ gems instead/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 25000 }).catch(() => {});
+      page.off('request', onPage); tab2.off('request', onTab2);
+      const credited = server().usedSignatures[dupSig] === WALLET;
+      check('a burn another tab sent and never settled: this tab, with the Store open, claims it', credited && claimsFrom.tab2 >= 1 && claimsFrom.page === 0 && (await pending()).length === 0, `credited ${credited}, claims ${JSON.stringify(claimsFrom)}, toast "${await tab2.textContent('#toast')}"`);
+    }
+    { // a claim settled in the other tab: this tab reads its profile again (before its own retry would come round)
+      const sig2 = landBurn(10_000n, 'BitKing burn: excl_astro');
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig: sig2 });
+      await page.click('#storeBtn'); await waitToast(/You already own Astro Alpha/, 10000).catch(() => {}); // that tab settles it
+      const gems = server().players[WALLET].gems;
+      await tab2.waitForFunction((g) => document.querySelector('#gemPill2')?.textContent === `💎 ${g}`, gems, { timeout: 3000 }).catch(() => {});
+      check('a claim settled in another tab: this tab shows the new gems without its own retry', (await pending()).length === 0 && await tab2.textContent('#gemPill2') === `💎 ${gems}`, `pill ${await tab2.textContent('#gemPill2')}, server ${gems}`);
+      await page.click('#store .back');
+    }
     await tab2.close();
     await page.evaluate(() => localStorage.removeItem('bitking.pendingBurns.v1'));
   }
+
+  // signing in while the Store is open (a slow sign-in): once it completes, the Store shows the signed-in state
+  {
+    await page.click('#storeBtn'); await page.click('#signOutBtn'); await page.click('#store .back');
+    await page.route('**/api/login', async (r) => { await new Promise((x) => setTimeout(x, 2000)); await r.continue(); }, { times: 1 });
+    await page.click('#walletBtn');
+    await page.waitForTimeout(300); await page.click('#storeBtn');
+    await waitToast(/Connected/, 15000).catch(() => {});
+    await page.waitForTimeout(300);
+    const perks = await page.textContent('#perks');
+    check('signed in while the Store was open: it shows the signed-in perks and buttons', !/Connect your wallet/.test(perks) && await page.locator('#signOutBtn').count() === 1 && !(await burnBtn('Rocket Shiba').isDisabled()), perks.replace(/\s+/g, ' ').slice(0, 120));
+    await page.click('#store .back');
+  }
+
+  // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh
+  await page.waitForTimeout(61_000);
 
   // the browser's RPC stops answering right after a burn is sent (the server's RPC still sees it): the wait for it is
   // bounded, so the claim goes to the server instead of hanging with every burn button disabled
@@ -1077,7 +1131,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 11 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 13 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
