@@ -571,7 +571,7 @@ try {
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     const shown = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
-    await waitToast(/This price just changed/, 8000);
+    await waitToast(/This offer just changed/, 8000);
     const after = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
     check('a gem-store price changed since the tab loaded: refused, nothing charged, new price shown', /49 💎/.test(shown) && /50 💎/.test(after) && gemsBefore === await page.evaluate(() => document.querySelector('#gemPill')?.textContent), `${shown.replace(/\s+/g, ' ')} -> ${after.replace(/\s+/g, ' ')}`);
     await page.unroute('**/api/config');

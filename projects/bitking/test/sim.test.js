@@ -91,9 +91,13 @@ test('Moonshot: Astro Alpha leaps untouchable onto a target, then slams', () => 
   assert.equal(b.ability('p'), null);
   assert.ok(a.leapT > 0 && a.invulnT > 0);
   const aHp = a.hp;
-  run(b, 0.4);
-  assert.equal(a.hp, aHp, 'untouchable mid-leap');
+  // an enemy Pump Bolt lands about 0.5 s into the 0.8 s leap, on the Astro's path
+  assert.equal(b.play('e', handIdx(b, 'e', 'bolt'), (a.x + a.leapTo.x) / 2, (a.y + a.leapTo.y) / 2), null);
   run(b, 0.6);
+  assert.ok(a.leapT > 0 && !b.projs.length, 'the bolt landed during the leap');
+  assert.equal(a.hp, aHp, 'untouchable mid-leap');
+  assert.equal(a.stunT, 0, 'not stunned mid-leap');
+  run(b, 0.4);
   assert.ok(a.leapT === 0 && k.hp < hp0 - 100, 'slam damage landed');
   assert.equal(b.ability('p'), 'cooldown');
 });
@@ -227,4 +231,23 @@ test('Shiba Ronin is untouchable while dashing: no stun, knockback or slow (only
     assert.deepEqual([a.r.x, a.r.y, a.r.dashing], [c.r.x, c.r.y, true], 'Liquidation');
   }
   { const { b, r } = setup(); b.projs.push({ x: r.x, y: r.y - 1, target: r, speed: 360, dmg: 150, team: 'e', slow: CARDS.sniper.slow, style: 'dart' }); b.step(0.01); assert.equal(r.slowT || 0, 0, 'Swamp Sniper dart'); }
+  { // a charged Bull Champion's knockback hit
+    const a = setup(), c = setup();
+    for (const [s, charged] of [[a, true], [c, false]]) {
+      const bull = put(s.b, 'e', 'champion', 180, 250); // dropped on its own side, then placed beside the dashing Ronin
+      Object.assign(bull, { x: s.r.x - 30, y: s.r.y, spawnT: 0, charged, cd: 0, target: s.r });
+      s.b.step(0.01);
+    }
+    assert.deepEqual([a.r.x, a.r.y, a.r.dashing], [c.r.x, c.r.y, true], 'Stampede knockback');
+  }
+});
+
+test('ground units converging on a bridge from both sides cross it (they used to stand at the bridgehead for good)', () => {
+  for (const [key, x, y] of [['archers', 77, 420], ['archers', 282, 420], ['swarm', 77, 380]]) {
+    const b = createBattle({ decks: { p: deck(key), e: deck('knight') }, seed: 1 });
+    b.hands.p[0] = key; b.bits.p = 10; assert.equal(b.play('p', 0, x, y), null);
+    const mine = b.ents.filter((u) => u.team === 'p' && u.key === key);
+    run(b, 20); // the enemy AI is off: nothing interferes
+    for (const u of mine) assert.ok(u.hp <= 0 || u.y < RIVER_MID, `${key} at ${x}: a unit stuck at (${u.x.toFixed(0)}, ${u.y.toFixed(0)})`);
+  }
 });

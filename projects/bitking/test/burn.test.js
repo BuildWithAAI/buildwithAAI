@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, duplicateRate, earlyTermsAt, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
+import { checkBurn, duplicateRate, earlyTermsAt, graceInstants, burnPriceFor, burnPriceAt, priceAt, rawToWhole, onSaleAt, proratedGems, ratioGems, gemsWithBonus } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -197,5 +197,16 @@ test('early-buyer terms are judged as of the transaction (previousTerms), the mo
     assert.equal(burnPriceAt({ priceTokens: 250_000 }, 999, true), 187_500, 'a burn from before the discount ended keeps it');
     assert.equal(burnPriceAt({ priceTokens: 250_000 }, 2000, true), 250_000);
     assert.equal(burnPriceAt({ priceTokens: 250_000 }, 999, false), 250_000, 'not an early buyer');
+  } finally { delete EARLY_BUYER.previousTerms; Object.assign(EARLY_BUYER, old); }
+});
+
+test('the grace window never reaches back before an item went on sale (no offer existed then)', () => {
+  const old = { ...EARLY_BUYER };
+  try {
+    Object.assign(EARLY_BUYER, { burnDiscountPct: 0, previousTerms: [{ burnDiscountPct: 25, bonus: EARLY_BUYER.bonus, until: 1000 }] });
+    const fresh = { priceTokens: 250_000, since: 1000 }; // added in the same deploy that ended the discount
+    assert.deepEqual(graceInstants(fresh, 1115, 600), [1000, 1115]);
+    assert.equal(burnPriceAt(fresh, 1115, true, 600), 250_000, 'never sold with the discount');
+    assert.equal(burnPriceAt({ priceTokens: 250_000 }, 1115, true, 600), 187_500, 'an item already on sale: signed before the change');
   } finally { delete EARLY_BUYER.previousTerms; Object.assign(EARLY_BUYER, old); }
 });

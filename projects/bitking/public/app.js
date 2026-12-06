@@ -289,7 +289,7 @@ function renderStore() {
   if (!cfg.tokenEnabled) ti.insertAdjacentHTML('beforebegin', '<p class="fine" style="opacity:.8">Token payments are not configured on this server yet.</p>');
   for (const [id, it] of Object.entries(cfg.gemItems)) {
     const ent = it.grants.entitlement, has = ent && profile?.entitlements.includes(ent);
-    gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost, () => spendGems(id)));
+    gi.appendChild(item(it.name, it.grants.gold ? `${it.grants.gold} gold` : has ? 'Owned' : 'Unlock forever', `${it.cost} 💎`, !session || has || profile.gems < it.cost, () => spendGems(id, it)));
   }
   $('tierTable').innerHTML = `<table><tr><th>Tier</th><th>Hold</th><th>Gem bonus</th><th>Daily</th></tr>${cfg.tiers.map((t) => `<tr${profile?.tier === t.name ? ' style="color:#ffd23f"' : ''}><td>${t.name}</td><td>${t.min.toLocaleString()}+</td><td>+${Math.round(t.bonus * 100)}%</td><td>${t.daily}💎</td></tr>`).join('')}<tr><td>⭐ Early buyer</td><td>snapshot</td><td>+${cfg.earlyBuyer.bonus * 100}% extra</td><td>${cfg.earlyBuyer.welcomeGems}💎 once</td></tr></table>`;
 }
@@ -307,14 +307,15 @@ function claimBtn(label, kind) {
   };
   const d = document.createElement('div'); d.className = 'perk'; d.appendChild(b); return d;
 }
-async function spendGems(itemId) {
+/** Buy `shown` (the offer exactly as this button showed it: the server refuses it if the offer changed since). */
+async function spendGems(itemId, shown) {
   const t = session;
-  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId, cost: cfg.gemItems[itemId].cost }, t)).profile)) return; }
+  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId, cost: shown.cost, grants: shown.grants }, t)).profile)) return; }
   catch (e) {
-    if (e.message === 'price_changed') { // the store changed since this tab loaded it: show the new price, charge nothing
+    if (e.message === 'price_changed') { // the store changed since this tab showed it: show the new offer, charge nothing
       cfg = null; await loadConfig();
       if (activeScreen() === 'store') renderStore();
-      return toast('This price just changed. Check the new price and tap again.', 3500);
+      return toast('This offer just changed. Check it and tap again.', 3500);
     }
     if (e.status !== 401) toast(e.message);
     return;

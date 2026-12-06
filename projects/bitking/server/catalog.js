@@ -46,6 +46,9 @@ export const GEM_ITEMS = {
 };
 
 // Holder tiers by CURRENT token balance (whole tokens). Thresholds are placeholders. Keep them sorted by `min`, starting at 0.
+// CHANGING THE TABLE (thresholds or bonuses): keep the old one in PREVIOUS_TIERS with the time of the change, so gem-pack
+// payments already sent get the bonus of the table they were sent under:
+//   export const PREVIOUS_TIERS = [{ tiers: [ ...the old entries... ], until: 1767225600 /* unix time of the change */ }];
 export const TIERS = [
   { name: 'Peasant', min: 0, bonus: 0, daily: 0 },
   { name: 'Squire', min: 100_000, bonus: 0.10, daily: 10 },
@@ -53,6 +56,8 @@ export const TIERS = [
   { name: 'Lord', min: 5_000_000, bonus: 0.40, daily: 50 },
   { name: 'BitKing', min: 20_000_000, bonus: 0.60, daily: 100 },
 ];
+export const PREVIOUS_TIERS = [];
+
 
 // Early buyers (wallets in server/early-buyers.json) get these on top of their tier.
 export const EARLY_BUYER = {

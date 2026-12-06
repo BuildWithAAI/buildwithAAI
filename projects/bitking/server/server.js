@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, isSmallOrderKey, duplicateRate, earlyTermsAt, graceInstants, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, TIERS, PREVIOUS_TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, isSmallOrderKey, duplicateRate, earlyTermsAt, graceInstants, tiersAt, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -52,8 +52,11 @@ for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
     if (!Number.isFinite(pp.until) || !Number.isSafeInteger(pp.priceTokens) || pp.priceTokens <= 0) throw new Error(`catalog ${id}: previousPrices entries need a whole-token priceTokens and an until in unix seconds`);
   }
 }
-if (TIERS[0]?.min !== 0 || TIERS.some((t, i) => i > 0 && !(t.min > TIERS[i - 1].min))) throw new Error('catalog: TIERS must be sorted by ascending min, starting at 0');
-if (TIERS.some((t) => !(Number.isFinite(t.bonus) && t.bonus >= 0) || !(Number.isSafeInteger(t.daily) && t.daily >= 0))) throw new Error('catalog: each TIERS entry needs a bonus (number >= 0) and daily (whole number >= 0)');
+for (const p of PREVIOUS_TIERS) if (!Number.isFinite(p.until) || !Array.isArray(p.tiers)) throw new Error('catalog PREVIOUS_TIERS: each entry needs tiers (a table) and an until in unix seconds');
+for (const tiers of [TIERS, ...PREVIOUS_TIERS.map((p) => p.tiers)]) {
+  if (tiers[0]?.min !== 0 || tiers.some((t, i) => i > 0 && !(t.min > tiers[i - 1].min))) throw new Error('catalog: TIERS must be sorted by ascending min, starting at 0 (PREVIOUS_TIERS tables too)');
+  if (tiers.some((t) => !(Number.isFinite(t.bonus) && t.bonus >= 0) || !(Number.isSafeInteger(t.daily) && t.daily >= 0))) throw new Error('catalog: each TIERS entry needs a bonus (number >= 0) and daily (whole number >= 0)');
+}
 for (const t of [EARLY_BUYER, ...(EARLY_BUYER.previousTerms || [])]) {
   // at most 99%: a burn must destroy at least one token
   if (!Number.isInteger(t.burnDiscountPct) || t.burnDiscountPct < 0 || t.burnDiscountPct > 99 || !(Number.isFinite(t.bonus) && t.bonus >= 0)) throw new Error('catalog EARLY_BUYER: burnDiscountPct must be a whole percent 0-99 and bonus a number >= 0 (previousTerms entries too)');
@@ -493,6 +496,7 @@ const routes = {
       // The current treasury, plus old ones for payments that landed before their switch (+ grace). Each is checked
       // on its own and the best result is used, so one transaction paying two of them is never counted twice.
       const treasuries = [...(TOKEN_ENABLED ? [TREASURY] : []), ...PREVIOUS_TREASURIES.filter((t) => tx.blockTime < t.until + CHANGE_GRACE_SEC).map((t) => t.address)];
+      if (!treasuries.length) return [402, { error: 'underpaid' }]; // packs not on sale, and no listed treasury took payments then
       const checks = treasuries.map((treasury) => checkPayment(tx, { wallet: w, mint: MINT, treasury, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC }));
       const check = checks.find((c) => c.ok) ?? checks.reduce((a, c) => (BigInt(c.paid ?? '0') > BigInt(a.paid ?? '0') ? c : a));
       const credit = async (result) => {
@@ -512,9 +516,10 @@ const routes = {
         const before = Math.max(prof.balance + rawToWhole(check.paid, check.decimals), rawToWhole(check.preBalance, check.decimals));
         // The early-buyer bonus of the moment it was signed under (within the grace), judged together with that moment's
         // price: the best real offer this payment covers, never one moment's price with another's bonus.
-        const unit = 10n ** BigInt(check.decimals), tier = tierFor(before);
+        // The tier table of that moment too (PREVIOUS_TIERS).
+        const unit = 10n ** BigInt(check.decimals), tierAt = (t) => tierFor(before, tiersAt(t));
         const offers = graceInstants(item, tx.blockTime, CHANGE_GRACE_SEC).filter((t) => BigInt(check.paid) >= BigInt(priceAt(item, t)) * unit);
-        const mult = Math.max(gemMultiplier(tier, false), ...offers.map((t) => gemMultiplier(tier, earlyAt(w, t), earlyTermsAt(t).bonus)));
+        const mult = Math.max(gemMultiplier(tierAt(tx.blockTime), false), ...offers.map((t) => gemMultiplier(tierAt(t), earlyAt(w, t), earlyTermsAt(t).bonus)));
         return credit({ credited: gemsWithBonus(item.gems, mult) });
       }
       // Below the price, or a pack no longer sold: the tokens reached the treasury anyway, so credit gems for what arrived.
@@ -529,7 +534,8 @@ const routes = {
     const itemId = str(body.itemId);
     const item = Object.hasOwn(GEM_ITEMS, itemId) ? GEM_ITEMS[itemId] : null;
     if (!item) return [400, { error: 'unknown_item' }];
-    if (body.cost !== item.cost) return [409, { error: 'price_changed', cost: item.cost }]; // the tab showed another price
+    // the offer the tab showed (price and contents) must still be the offer
+    if (body.cost !== item.cost || JSON.stringify(body.grants ?? null) !== JSON.stringify(item.grants)) return [409, { error: 'price_changed', cost: item.cost }];
     const cur = peekPlayer(w);
     if (item.grants.entitlement && cur.entitlements.includes(item.grants.entitlement)) return [409, { error: 'already_owned' }];
     if (cur.gems < item.cost) return [402, { error: 'not_enough_gems' }];

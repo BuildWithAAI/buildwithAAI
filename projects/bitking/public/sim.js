@@ -225,7 +225,7 @@ export function createBattle(opts) {
     } else {
       if (u.splash) areaDamage(t.x, t.y, u.splash, dmg, u.team, { air: false });
       else damage(t, dmg, u.team);
-      if (kb && t.hp > 0 && t.kind === 'unit') push(t, u.x, u.y, kb);
+      if (kb && t.hp > 0 && t.kind === 'unit' && !(t.invulnT > 0)) push(t, u.x, u.y, kb); // not a dashing Ronin
       if (kb) b.fx.push({ x: t.x, y: t.y, t: 0.35, max: 0.35, kind: 'boom', r: 26 });
     }
   }
@@ -244,7 +244,9 @@ export function createBattle(opts) {
     if (myBottom === tBottom) return moveToward(u, t.x, t.y, dt, speed);
     const bx = BRIDGES.reduce((a, c) => (Math.abs(c - u.x) < Math.abs(a - u.x) ? c : a));
     const farBank = tBottom ? RIVER_BOT + 8 : RIVER_TOP - 8, nearBank = tBottom ? RIVER_TOP - 8 : RIVER_BOT + 8;
-    return Math.abs(u.x - bx) > 4 ? moveToward(u, bx, nearBank, dt, speed) : moveToward(u, bx, farBank, dt, speed);
+    // close enough to the bridge to cross: within the unit's own radius (two units converging on the bridgehead are held
+    // apart by separation, so a fixed 4 px could never be reached and both would stand there for good)
+    return Math.abs(u.x - bx) > 4 + u.r ? moveToward(u, bx, nearBank, dt, speed) : moveToward(u, bx, farBank, dt, speed);
   }
 
   function pickTarget(u) {

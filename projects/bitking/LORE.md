@@ -53,7 +53,7 @@ Mischief-makers from the bottom of the swamp who strap rockets to their backs an
 - **Laser Eyes**: archers trained to stare at the Genesis Block until their eyes glowed red. They do not blink. Ever.
 - **The Whale**: a colossal sea brute who carries a chest of treasure on his back. When he walks into a tower, the tower moves. He only cares about towers.
 - **Mining Rig**: a cannon built from humming crystal engines. Loud, hot, and powered entirely by Bits.
-- **Bull Champion**: the BitKing's personal guard, a golden bull warrior who appears only for the Kingdom's oldest allies (early supporters).
+- **Bull Champion**: the BitKing's personal guard, a golden bull warrior who answers only to tokens burned in the royal forge (see The Burned Offerings).
 
 ## Spells
 - **Liquidation**: a falling red candle of fire. In Blockhaven, a "red candle" is a meteor of the Bear Season.

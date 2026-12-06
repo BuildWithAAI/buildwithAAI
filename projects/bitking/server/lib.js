@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { TIERS, EARLY_BUYER, TOKEN_ITEMS } from './catalog.js';
+import { TIERS, PREVIOUS_TIERS, EARLY_BUYER, TOKEN_ITEMS } from './catalog.js';
 
 /** Legacy SPL Token and Token-2022 program ids (both show up as program "spl-token" in jsonParsed). */
 export const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
@@ -62,9 +62,12 @@ export function signInMessage({ domain, uri, wallet, nonce, issuedAt }) {
 /** `gems` with a bonus multiplier (e.g. 1.65), rounded down exactly (no floating-point shortfall). */
 export const gemsWithBonus = (gems, mult) => Math.floor((gems * Math.round(mult * 100)) / 100);
 
-export function tierFor(balanceWhole) {
-  let t = TIERS[0];
-  for (const tier of TIERS) if (balanceWhole >= tier.min) t = tier;
+/** The tier table in effect at unix time `t` (PREVIOUS_TIERS keeps old tables with the time they stopped applying). */
+export const tiersAt = (t) => PREVIOUS_TIERS.filter((p) => t < p.until).sort((a, b) => a.until - b.until)[0]?.tiers ?? TIERS;
+
+export function tierFor(balanceWhole, tiers = TIERS) {
+  let t = tiers[0];
+  for (const tier of tiers) if (balanceWhole >= tier.min) t = tier;
   return t;
 }
 
@@ -191,8 +194,10 @@ export function ratioGems(raw, decimals, gems, wholeTokens) {
  */
 export function graceInstants(item, atSec, grace = 0) {
   if (!Number.isFinite(atSec)) return [atSec];
-  const changes = [...(item.previousPrices || []), ...(EARLY_BUYER.previousTerms || [])].map((p) => p.until).filter((u) => u > atSec - grace && u <= atSec);
-  return [atSec - grace, ...changes, atSec];
+  // never before the item went on sale: no offer existed then
+  const from = Math.max(atSec - grace, Number.isFinite(item.since) ? Math.min(item.since, atSec) : -Infinity);
+  const changes = [...(item.previousPrices || []), ...(EARLY_BUYER.previousTerms || []), ...PREVIOUS_TIERS].map((p) => p.until).filter((u) => u > from && u <= atSec);
+  return [from, ...changes, atSec];
 }
 /**
  * Burn price for a burn landing at `atSec`: the lowest real offer during the `grace` seconds before it (price and
