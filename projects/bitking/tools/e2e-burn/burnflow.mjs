@@ -174,7 +174,9 @@ try {
   await page.addInitScript(({ WALLET }) => {
     window.phantom = { solana: {
       isPhantom: true, publicKey: null,
-      async connect() { const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey(WALLET); return { publicKey: this.publicKey }; },
+      // like Phantom: no key until connect() on each page load. onlyIfTrusted is refused here (worst case: site not trusted).
+      async connect(opts) { window.__connects = (window.__connects || 0) + 1; if (opts?.onlyIfTrusted) throw new Error('User rejected the request.'); const { PublicKey } = await import('https://esm.sh/@solana/web3.js@1.98.0'); this.publicKey = new PublicKey(WALLET); return { publicKey: this.publicKey }; },
+      async disconnect() { this.publicKey = null; },
       async signMessage(bytes) { let s = ''; for (const b of bytes) s += String.fromCharCode(b); const sig = atob(await window.__nodeSignMessage(btoa(s))); return { signature: Uint8Array.from(sig, (c) => c.charCodeAt(0)) }; },
       async signAndSendTransaction(tx) { const m = tx.serializeMessage(); let s = ''; for (const b of m) s += String.fromCharCode(b); return { signature: await window.__nodeSendTx(btoa(s)) }; },
     } };
@@ -277,6 +279,17 @@ try {
   // a reload in the same tab keeps the session (no new signature)
   await page.reload(); await page.waitForFunction(() => !document.querySelector('#walletBtn').textContent.includes('Connect'), null, { timeout: 5000 }).catch(() => {});
   check('reload keeps you signed in', !(await page.textContent('#walletBtn')).includes('Connect'), await page.textContent('#walletBtn'));
+  // after the reload Phantom has no key until connect(): a burn must still reach the wallet (dropped here, so nothing is spent)
+  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  sendMode = 'drop'; blockHeight = 2000;
+  const sentBeforeReloadBurn = sent.length;
+  await burnBtn('Bull Champion').click();
+  await waitToast(/never reached Solana|Switch Phantom|not sent/, 40000);
+  check('burn right after a reload reaches the wallet (Phantom reconnected)', sent.length === sentBeforeReloadBurn + 1 && /never reached Solana/.test(await toastText()), await toastText());
+  sendMode = 'land'; blockHeight = 10;
+  await page.click('#signOutBtn');
+  check('Sign out: signed out, wallet released', (await page.textContent('#walletBtn')).includes('Connect') && await page.evaluate(() => window.phantom.solana.publicKey === null && !sessionStorage.getItem('bitking.session.v1')));
+  await page.click('#store .back');
   // a new visit (no session yet): the owned Champion stays in the saved deck; Battle explains what to do
   await page.evaluate(() => sessionStorage.clear());
   await page.reload(); await page.waitForTimeout(400);

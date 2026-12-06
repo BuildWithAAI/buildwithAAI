@@ -68,12 +68,13 @@ Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](
 | Server RPC (can be a private/keyed URL) | `SOLANA_RPC_URL` |
 | Browser RPC (public only, never keyed) | `CLIENT_RPC_URL` |
 | Data folder | `BITKING_DATA_DIR` (default `data/`) |
-| Behind reverse proxies: how many append to `X-Forwarded-For` (usually 1). The client IP is read that many entries from the right, so it cannot be spoofed | `TRUST_PROXY=1` |
-| Session signing key (optional; default: random key saved in `data/secret`) | `BITKING_SECRET` |
+| Behind reverse proxies: how many append to `X-Forwarded-For` (usually 1). The client IP is read that many entries from the right; that is only safe if nobody can reach Node except the proxy (set `HOST=127.0.0.1` or firewall the port) | `TRUST_PROXY=1` |
+| Bind address (default: all interfaces) | `HOST` |
+| Session signing key (optional, 32+ characters; default: random key saved in `data/secret`). The server refuses to start with a shorter key | `BITKING_SECRET` |
 
-Sign-in: Phantom message signature (moves no funds). Each sign-in gets its own signed, single-use nonce (5 min), so nobody can block another wallet's sign-in. Sessions are signed tokens (24 h, kept per browser tab): they survive server restarts; deleting `data/secret` or changing `BITKING_SECRET` signs everyone out.
+Sign-in: Phantom message signature (moves no funds). Each sign-in gets its own signed, single-use nonce (5 min), so nobody can block another wallet's sign-in. A server restart voids sign-ins in progress (the player taps Connect again). Sessions are signed tokens (24 h, kept per browser tab): they survive server restarts; deleting `data/secret` or changing `BITKING_SECRET` signs everyone out. **Sign out** (Store) ends the session and releases Phantom so the player can pick another account; pending claims stay saved on the device.
 
-Use a private/keyed `SOLANA_RPC_URL` in production: public RPCs rate-limit, and claims then wait (pending) until the RPC answers.
+Use a private/keyed `SOLANA_RPC_URL` in production: public RPCs rate-limit, and claims then wait (pending) until the RPC answers. Both RPC URLs must serve transaction history for at least the 30-day claim window (`getSignatureStatuses` with `searchTransactionHistory`; hosted providers do, a pruned self-hosted node does not). Otherwise an old pending claim can look like a transaction that never landed and be dropped.
 
 **Back up `data/` (`db.json` and `secret`).** `db.json` holds every entitlement and every claimed signature; if it is lost, transactions from the last 30 days could be claimed again.
 
@@ -84,15 +85,17 @@ Bull Champion, Astro Alpha and Swamp Shogun can **only** be unlocked by burning 
 2. Phantom signs one transaction: `BurnChecked` (from the player's own token account, exact price) + a memo `BitKing burn: <item>`.
 3. The server fetches the transaction on-chain and unlocks the character only if: it succeeded; the logged-in wallet signed it **and** is the burn authority; the tokens came from an account that wallet owns; the mint matches; burned ≥ the price in effect **when the burn landed**; the wallet's balance really dropped; it landed < 30 days ago; the signature was never used by another wallet. Works for legacy SPL Token and Token-2022, top-level or inner instructions, legacy/v0/v1 transactions.
 4. The signature is saved on the device before anything else. If the chain or the server is slow, the claim stays pending (button shows ⏳) and retries by itself; it is never reported as failed. It is dropped only when the server finally rejects it, or when the chain proves the transaction never landed (unknown signature and expired blockhash: no tokens spent).
-5. Burns are never wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate.
+5. Burns are not wasted: a burn for a character already owned (e.g. two tabs), or below the price (e.g. after a price change), is paid back as gems at the Chest-of-Gems rate. Exception: a burn worth less than 1 gem (under ~91 tokens) is refused and not credited.
 6. Repeating a claim is safe (the same wallet gets the stored result again). Someone else posting your signature cannot block or steal it.
 
 Public burn tracker in the Store (`GET /api/burns`): total burned through the game, number of burns (`count`), characters unlocked (`unlocks`; a duplicate or underpriced burn is refunded as gems, so it counts as a burn but not an unlock), live on-chain supply.
 
-Prices (whole tokens, **placeholders**): `BURN_ITEMS` in `server/catalog.js`. When you change a price, keep the old one in `previousPrices` (see the comment there) so burns already sent are judged at their price.
+Prices (whole tokens, **placeholders**): `BURN_ITEMS` and `TOKEN_ITEMS` in `server/catalog.js`. Claims can arrive up to 30 days after the transaction, so:
+- **Changing a price:** keep the old one in `previousPrices` (see the comment there) so transactions already sent are judged at their price.
+- **Removing an item:** set `retired: true` instead of deleting it. It disappears from the store, and pending claims for it are still credited.
 
 ### Gem packs (transfer)
-Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ price, the player's balance dropped by ≥ price, it landed < 30 days ago, and the signature was never used by another wallet. It uses the same pending/retry flow as burns (30-day claim window). Tokens with a transfer fee would fail the "treasury received ≥ price" check. To make gem packs burn too, they would need the same burn flow (ask).
+Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold and cosmetics, never exclusive characters). The client reads the current price from the server right before it builds the transfer. The server credits gems only if: it succeeded, the player signed it, the treasury received ≥ the price in effect **when the payment landed**, the player's balance dropped by ≥ that price, it landed < 30 days ago, and the signature was never used by another wallet. A payment below the price is credited in proportion to what arrived, without the tier bonus (e.g. half the price → half the pack's gems), unless that is worth less than 1 gem. It uses the same pending/retry flow as burns (30-day claim window). Tokens with a transfer fee would arrive short and be credited in proportion. To make gem packs burn too, they would need the same burn flow (ask).
 
 ### Early-buyer & holder perks
 - **Early buyers**: put their wallet addresses in `server/early-buyers.json` (a snapshot you take from your token's holder/trade history). They get **25% off every exclusive burn**, +50% gems on every gem pack, 500 welcome gems and the Genesis tower aura.
@@ -100,8 +103,8 @@ Gem packs are paid with a `TransferChecked` to `BITKING_TREASURY` (gems buy gold
 - All prices, thresholds and bonuses: `server/catalog.js`. **Current token prices are placeholders**: set them from your token's real price.
 
 ### Tests
-- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and server end-to-end tests (real wallet signatures, mock RPC): unlock, safe repeat, duplicate and underburn refunds, someone else's burn, a burn the RPC sees late, a burn older than the claim window, a griefer racing your claim, overlapping claims from two tabs, nonce spam and forged sign-ins, spoofed `X-Forwarded-For`, a holder-balance outage, sessions surviving a restart, malformed URLs.
-- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds, a dropped connection, a burn the RPC sees late, a transaction that never lands, the config failing to load, the deck and session after a reload, a server restart, an expired session, and the session expiring while the wallet popup is open (the burn stays pending and finishes after signing in again). `cd tools/e2e-burn && npm i && npm test`.
+- `npm test`: burn verification against two **real mainnet transactions** (`test/fixtures/`) plus attack cases, and server end-to-end tests (real wallet signatures, mock RPC): unlock, safe repeat, duplicate and underburn refunds, someone else's burn, a burn the RPC sees late, a 2-day-old burn and one older than the claim window, malformed signatures and one bad signature in a batched RPC lookup, a griefer racing your claim, overlapping claims from two tabs, nonce spam, forged sign-ins and a replayed sign-in after a restart, an empty or short session secret, upgrading an old database, spoofed `X-Forwarded-For` and IPv6 /64 grouping, a holder-balance outage, underpaid gem packs, sessions surviving a restart, oversized bodies, malformed URLs.
+- `tools/e2e-burn/` (optional, has its own dependencies): real browser + real `@solana/web3.js`/`spl-token` + fake Phantom. Checks the exact transaction the client builds, a dropped connection, a burn the RPC sees late, a transaction that never lands, the config failing to load, the deck and session after a reload, a burn right after a reload (Phantom has to reconnect), Sign out, a server restart, an expired session, and the session expiring while the wallet popup is open (the burn stays pending and finishes after signing in again). Needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`, or a global install). Then `cd tools/e2e-burn && npm i && npm test`.
 
 ## Before launch (not done yet)
 1. Set the mint, treasury and real prices (gem packs and burn prices).

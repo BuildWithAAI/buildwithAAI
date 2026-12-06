@@ -4,10 +4,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_GEMS_PER_TOKEN, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, burnPriceAt, rawToWhole } from './lib.js';
+import { isPubkey, base58Decode, ipKey, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
+// Bind address. Behind a reverse proxy use 127.0.0.1 (or a firewall) so nobody can reach Node directly and forge X-Forwarded-For.
+const HOST = process.env.HOST || undefined;
 const MINT = process.env.BITKING_MINT || '';
 const TREASURY = process.env.BITKING_TREASURY || '';
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
@@ -32,7 +34,8 @@ const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/e
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) : { players: {}, usedSignatures: {} };
 db.burns ??= { totalRaw: '0', decimals: null, count: 0, recent: [] };
-db.burns.unlocks ??= db.burns.count;
+// Older databases had no unlock counter: count the burns that really unlocked a character (refunds are not unlocks).
+db.burns.unlocks ??= Object.values(db.players).reduce((n, p) => n + (p.purchases || []).filter((x) => x.kind === 'burn' && x.unlocked).length, 0);
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -51,9 +54,17 @@ const peekPlayer = (wallet) => db.players[wallet] ?? newPlayer();
 // The secret lives in the data folder (or BITKING_SECRET). Sessions survive restarts; deleting it signs everyone out.
 const SECRET_FILE = path.join(DATA_DIR, 'secret');
 const SECRET = process.env.BITKING_SECRET || (() => {
-  if (!fs.existsSync(SECRET_FILE)) fs.writeFileSync(SECRET_FILE, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-  return fs.readFileSync(SECRET_FILE, 'utf8').trim();
+  let s = fs.existsSync(SECRET_FILE) ? fs.readFileSync(SECRET_FILE, 'utf8').trim() : '';
+  if (!s) { // missing, or left empty by an interrupted first start: no session can exist yet, so make a new one
+    s = crypto.randomBytes(32).toString('hex');
+    const tmp = SECRET_FILE + '.tmp';
+    fs.writeFileSync(tmp, s, { mode: 0o600 });
+    fs.renameSync(tmp, SECRET_FILE);
+  }
+  return s;
 })();
+// A short or empty key would let anyone forge sessions: refuse to start.
+if (Buffer.byteLength(SECRET) < 32) throw new Error('Session secret too short: set BITKING_SECRET to 32+ random characters, or delete data/secret');
 const mac = (s) => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
 const sameMac = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const B58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -69,15 +80,19 @@ function sessionWallet(req) {
 }
 // A nonce carries its own issue time and MAC. Only nonces that were USED are remembered (to make them single-use),
 // and only until they expire; that set grows only through valid, rate-limited sign-ins.
+// Nonces are signed with a key that lives only in memory, so the used-nonce set never has to outlive it:
+// a restart (or a full set) changes the key, which voids every nonce issued before. Players just sign in again.
+let nonceKey = crypto.randomBytes(32);
+const nonceMac = (s) => crypto.createHmac('sha256', nonceKey).update(s).digest('base64url');
 function issueNonce(wallet) {
   const issued = Date.now(), rand = crypto.randomBytes(12).toString('hex');
-  return `${issued}.${rand}.${mac(`nonce|${wallet}|${issued}|${rand}`)}`;
+  return `${issued}.${rand}.${nonceMac(`nonce|${wallet}|${issued}|${rand}`)}`;
 }
 function nonceIssuedAt(wallet, nonce) {
   const [issued, rand, tag, extra] = nonce.split('.');
   if (extra !== undefined || !/^\d{13}$/.test(issued || '') || !/^[0-9a-f]{24}$/.test(rand || '')) return null;
   if (Date.now() - Number(issued) > NONCE_MS || Number(issued) > Date.now() + 60_000) return null;
-  return sameMac(tag, mac(`nonce|${wallet}|${issued}|${rand}`)) ? Number(issued) : null;
+  return sameMac(tag, nonceMac(`nonce|${wallet}|${issued}|${rand}`)) ? Number(issued) : null;
 }
 const usedNonces = new Map(); // nonce -> expiry
 const MAX_USED_NONCES = 500_000;
@@ -94,15 +109,13 @@ function allow(key, max, windowMs = 60_000) {
   return ++e.n <= max;
 }
 function trimOldest(map, n) { for (const k of map.keys()) { if (n-- <= 0) break; map.delete(k); } }
-/** Rate-limit key for the client: its IP, with IPv6 grouped by /64 (one host usually owns a whole /64). */
 function clientKey(req) {
   let ip = req.socket.remoteAddress || '?';
   if (TRUST_PROXY) {
     const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
     if (hops.length >= TRUST_PROXY) ip = hops[hops.length - TRUST_PROXY];
   }
-  ip = ip.replace(/^::ffff:/, '');
-  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip;
+  return ipKey(ip);
 }
 setInterval(() => {
   const now = Date.now();
@@ -153,7 +166,18 @@ async function flushStatuses() {
   try {
     const r = await rpc('getSignatureStatuses', [batch.map(([s]) => s), { searchTransactionHistory: true }]);
     batch.forEach(([, waiters], i) => waiters.forEach(([res]) => res(r?.value?.[i] ?? null)));
-  } catch (e) { batch.forEach(([, waiters]) => waiters.forEach(([, rej]) => rej(e))); }
+  } catch (e) {
+    // Signatures are checked before they are queued, but if the RPC still rejects a parameter, one bad entry
+    // must not fail everyone's claim: ask for each signature on its own.
+    if (batch.length > 1 && /param/i.test(e.message)) {
+      await Promise.all(batch.map(async ([s, waiters]) => {
+        try {
+          const r = await rpc('getSignatureStatuses', [[s], { searchTransactionHistory: true }]);
+          waiters.forEach(([res]) => res(r?.value?.[0] ?? null));
+        } catch (e1) { waiters.forEach(([, rej]) => rej(e1)); }
+      }));
+    } else batch.forEach(([, waiters]) => waiters.forEach(([, rej]) => rej(e)));
+  }
 }
 /**
  * Fetch a claimed transaction once per signature: overlapping requests for the same signature share one lookup.
@@ -242,6 +266,11 @@ function serveStatic(pathname, res) {
 }
 
 const walletClaims = new Map(); // wallet -> claims in flight
+/** A transaction signature: base58 of exactly 64 bytes (the RPC rejects anything else, for the whole batch). */
+function isSignature(sig) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(sig)) return false;
+  try { return base58Decode(sig).length === 64; } catch { return false; }
+}
 
 /**
  * Shared front half of /api/burn and /api/purchase. Statuses the client relies on:
@@ -256,14 +285,14 @@ async function claimSignature(req, body, items, settle) {
   const itemId = str(body.itemId), sig = str(body.signature);
   const item = Object.hasOwn(items, itemId) ? items[itemId] : null;
   if (!item) return [400, { error: 'unknown_item' }];
-  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return [400, { error: 'bad_signature' }];
+  if (!isSignature(sig)) return [400, { error: 'bad_signature' }];
   if (!allow('claim:' + w, 30) || !allow('claimip:' + clientKey(req), 60)) return [429, { error: 'too_many_requests', retry: true }];
   const settled = () => {
     const by = db.usedSignatures[sig];
     if (!by) return null;
     if (by !== w) return [409, { error: 'signature_already_used' }];
     const rec = peekPlayer(w).purchases.find((x) => x.sig === sig) || {};
-    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned,
+    return (async () => [200, { alreadyClaimed: true, unlocked: rec.unlocked, duplicate: rec.duplicate, credited: rec.credited ?? rec.gems, underburned: rec.underburned, underpaid: rec.underpaid,
       burnedTokens: rec.burnedRaw ? rawToWhole(rec.burnedRaw, rec.decimals) : undefined, profile: await profileFor(w) }])();
   };
   const early = settled(); if (early) return early;
@@ -301,8 +330,10 @@ function authed(req, max = 60) {
 const routes = {
   'GET /api/config': async () => [200, {
     tokenEnabled: TOKEN_ENABLED, burnEnabled: BURN_ENABLED, mint: MINT, treasury: TREASURY, clientRpc: CLIENT_RPC,
-    tokenItems: TOKEN_ITEMS, gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
-    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
+    // retired items are no longer sold, but claims for them are still credited
+    tokenItems: Object.fromEntries(Object.entries(TOKEN_ITEMS).filter(([, it]) => !it.retired).map(([id, it]) => [id, { name: it.name, gems: it.gems, priceTokens: priceAt(it, nowSec()) }])),
+    gemItems: GEM_ITEMS, tiers: TIERS, earlyBuyer: EARLY_BUYER,
+    burnItems: Object.fromEntries(Object.entries(BURN_ITEMS).filter(([, it]) => !it.retired).map(([id, it]) => [id, { name: it.name, card: it.card, priceTokens: burnPriceAt(it, nowSec(), false) }])),
   }],
 
   // Public burn tracker: tokens destroyed through the store, plus the live on-chain supply.
@@ -361,7 +392,7 @@ const routes = {
     const issued = nonceIssuedAt(wallet, nonce);
     if (issued === null || usedNonces.has(nonce)) return [400, { error: 'nonce_expired' }];
     if (!verifyWalletSignature(wallet, signInMessage(wallet, nonce, new Date(issued).toISOString()), signature)) return [401, { error: 'bad_signature' }];
-    if (usedNonces.size >= MAX_USED_NONCES) trimOldest(usedNonces, 50_000);
+    if (usedNonces.size >= MAX_USED_NONCES) { nonceKey = crypto.randomBytes(32); usedNonces.clear(); } // voids every outstanding nonce
     usedNonces.set(nonce, issued + NONCE_MS); // single use, consumed only by a valid signature
     return [200, { token: issueSession(wallet), profile: await profileFor(wallet) }];
   },
@@ -374,18 +405,23 @@ const routes = {
   'POST /api/purchase': async (req, body) => {
     if (!TOKEN_ENABLED) return [503, { error: 'token_store_not_configured' }];
     return claimSignature(req, body, TOKEN_ITEMS, async (w, item, itemId, sig, tx, settled) => {
-      const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: item.priceTokens, maxAgeSec: CLAIM_WINDOW_SEC });
-      if (!check.ok) return [402, { error: check.reason }];
+      // Priced at the time of the payment (blockTime), like burns: a later price change never strands a pending claim.
+      const price = priceAt(item, tx.blockTime);
+      const check = checkPayment(tx, { wallet: w, mint: MINT, treasury: TREASURY, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
+      // Below the price: the tokens reached the treasury anyway, so credit the pack's gems in proportion (no tier bonus).
+      const prorated = check.reason === 'underpaid' ? Math.floor((rawToWhole(check.paid, check.decimals) * item.gems) / price) : 0;
+      if (!check.ok && prorated < 1) return [402, { error: check.reason }];
       const prof = await profileFor(w);
       const again = settled(); if (again) return again; // settled by an overlapping request while the balance was read
-      if (prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
-      const gems = Math.floor(item.gems * prof.gemMultiplier);
+      if (check.ok && prof.balanceError) return [503, { error: 'rpc_unavailable', retry: true }]; // the tier bonus needs the balance
+      const gems = check.ok ? Math.floor(item.gems * prof.gemMultiplier) : prorated;
+      const result = check.ok ? { credited: gems } : { credited: gems, underpaid: true, price };
       const p = player(w);
       p.gems += gems;
-      p.purchases.push({ sig, itemId, kind: 'purchase', gems, credited: gems, at: Date.now() });
+      p.purchases.push({ sig, itemId, kind: 'purchase', gems, at: Date.now(), ...result });
       db.usedSignatures[sig] = w;
       save();
-      return [200, { credited: gems, profile: await profileFor(w) }];
+      return [200, { ...result, profile: await profileFor(w) }];
     });
   },
 
@@ -446,9 +482,11 @@ http.createServer(async (req, res) => {
     const [code, out] = await route(req, body);
     send(res, code, out);
   } catch (e) {
+    if (e.message === 'too_large') return send(res, 413, { error: 'too_large' });
     console.error(key, e.message);
     if (!res.headersSent) send(res, 500, { error: 'server_error' });
   }
-}).listen(PORT, () => {
+}).listen(PORT, HOST, () => {
+  if (TRUST_PROXY && !/^(127\.|::1$|localhost$)/.test(HOST || '')) console.warn('TRUST_PROXY is set: make sure only your proxy can reach this port (HOST=127.0.0.1 or a firewall), or X-Forwarded-For can be forged.');
   console.log(`BitKing on http://localhost:${PORT}  burn store: ${BURN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT)'}  gem packs: ${TOKEN_ENABLED ? 'ON' : 'OFF (set BITKING_MINT and BITKING_TREASURY)'}`);
 });

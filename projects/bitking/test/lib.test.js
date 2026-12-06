@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { base58Decode, isPubkey, verifyWalletSignature, checkPayment, tierFor, gemMultiplier } from '../server/lib.js';
+import { base58Decode, isPubkey, verifyWalletSignature, checkPayment, tierFor, gemMultiplier, ipKey } from '../server/lib.js';
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(buf) {
@@ -30,6 +30,25 @@ test('base58 round trip and pubkey check', () => {
   assert.ok(!isPubkey('0OIl'));
 });
 
+test('huge inputs are refused before the (quadratic) base58 decode runs', () => {
+  assert.throws(() => base58Decode('2'.repeat(129)), /too long/);
+  const t0 = performance.now();
+  for (let i = 0; i < 1000; i++) {
+    assert.equal(isPubkey('2'.repeat(9_970)), false);
+    assert.equal(verifyWalletSignature('2'.repeat(9_970), 'x', 'A'.repeat(9_000)), false);
+  }
+  assert.ok(performance.now() - t0 < 200, `1000 huge inputs took ${Math.round(performance.now() - t0)} ms`);
+});
+
+test('rate-limit keys: IPv4 without port, IPv6 by its real /64', () => {
+  assert.equal(ipKey('203.0.113.9:51234'), '203.0.113.9');
+  assert.equal(ipKey('::ffff:203.0.113.9'), '203.0.113.9');
+  const k = ipKey('2001:db8::1');
+  for (const a of ['2001:db8::2', '2001:db8:0:0:1:2:3:4', '2001:db8::1:2:3:4', '[2001:db8::5]:443', '2001:DB8:0:0:ABCD::1']) assert.equal(ipKey(a), k, a);
+  assert.notEqual(ipKey('2001:db8:0:1::1'), k);
+  assert.equal(ipKey('2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff'), '2001:db8:aaaa:bbbb::/64');
+});
+
 test('verifies a real ed25519 wallet signature and rejects tampering', () => {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(12);
@@ -49,9 +68,12 @@ test('rejects when wallet did not sign', () => {
   const t = tx({ transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: false }] } } });
   assert.equal(checkPayment(t, args).reason, 'wallet_not_signer');
 });
-test('rejects underpayment', () => {
+test('rejects underpayment, reporting what this wallet really paid (for a prorated credit)', () => {
   const t = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 41_000e6), bal(TREASURY, 9_000e6)] } });
-  assert.equal(checkPayment(t, args).reason, 'underpaid');
+  assert.deepEqual(checkPayment(t, args), { ok: false, reason: 'underpaid', paid: String(9_000e6), decimals: 6 });
+  // someone else paid the treasury: nothing counts as paid by this wallet
+  const other = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 9_000e6)] } });
+  assert.equal(checkPayment(other, args).paid, '0');
 });
 test('rejects payment from someone else to the treasury', () => {
   const t = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 10_000e6)] } });

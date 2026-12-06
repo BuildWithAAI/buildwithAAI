@@ -41,7 +41,8 @@ function burnTx(whole, { authority = WALLET, signer = WALLET } = {}) {
     meta: { err: null, preTokenBalances: [bal(1_000_000)], postTokenBalances: [bal(1_000_000 - whole)], innerInstructions: [] },
   };
 }
-const LATE = fakeSig('late'), SLOW = fakeSig('slow');
+const LATE = fakeSig('late'), SLOW = fakeSig('slow'), POISON = fakeSig('poison');
+const aged = (days) => { const t = burnTx(250_000); t.blockTime = Math.floor(Date.now() / 1000) - days * 86400; return t; };
 const TXS = {
   [fakeSig(1)]: burnTx(250_000),
   [fakeSig(2)]: burnTx(250_000),
@@ -51,6 +52,9 @@ const TXS = {
   [fakeSig('dust')]: (() => { const t = burnTx(1); t.transaction.message.instructions[0].parsed.info.tokenAmount.amount = '1'; t.meta.postTokenBalances[0].uiTokenAmount.amount = String(BigInt(raw(1_000_000)) - 1n); return t; })(),
   [SLOW]: burnTx(250_000),
   [LATE]: burnTx(250_000),
+  [fakeSig('2days')]: aged(2),
+  [fakeSig('31days')]: aged(31),
+  [fakeSig('victim')]: burnTx(250_000),
 };
 let lateVisible = false;
 const visible = (sig) => TXS[sig] && (sig !== LATE || lateVisible);
@@ -63,6 +67,8 @@ test.before(async () => {
     const { method, params } = JSON.parse(body);
     rpcCalls.push({ method, params });
     if (method === 'getSignatureStatuses' && params[0][0] === SLOW) await new Promise((r) => setTimeout(r, 400));
+    // like a real node with a parameter it cannot parse: the WHOLE batch fails
+    if (method === 'getSignatureStatuses' && params[0].includes(POISON)) return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid param: WrongSize' } }));
     const result = method === 'getTransaction' ? (visible(params[0]) ? TXS[params[0]] : null)
       : method === 'getSignatureStatuses' ? { context: { slot: 1 }, value: params[0].map((s) => (visible(s) ? { slot: 1, confirmations: null, err: null, confirmationStatus: 'confirmed' } : null)) }
       : method === 'getTokenSupply' ? { value: { amount: raw(999_500_000), decimals: 6 } }
@@ -75,16 +81,21 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   await startGame();
 });
-async function startGame() {
-  gameProc = spawn(process.execPath, ['server/server.js'], {
+/** Start a game server; resolves with the process once it listens, rejects with its stderr if it exits. */
+function spawnGame(env) {
+  const proc = spawn(process.execPath, ['server/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), BITKING_MINT: MINT, BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, BITKING_DATA_DIR: dataDir },
-    stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, BITKING_MINT: MINT, BITKING_TREASURY: '', SOLANA_RPC_URL: `http://127.0.0.1:${rpcServer.address().port}`, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await new Promise((resolve, reject) => {
-    gameProc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(); });
-    gameProc.once('exit', (c) => reject(new Error('server exited ' + c)));
+  let err = ''; proc.stderr.on('data', (d) => (err += d));
+  return new Promise((resolve, reject) => {
+    proc.stdout.on('data', (d) => { if (String(d).includes('BitKing on')) resolve(proc); });
+    proc.once('exit', (c) => reject(Object.assign(new Error('server exited ' + c), { stderr: err })));
   });
+}
+async function startGame() {
+  gameProc = await spawnGame({ PORT: String(port), BITKING_DATA_DIR: dataDir });
 }
 test.after(() => { gameProc?.kill(); rpcServer?.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
@@ -135,10 +146,10 @@ test('sign-in input hardening: type confusion, replay, tampered tokens, huge wal
   assert.equal((await api('GET', '/api/profile', null, `${GRIEFER.wallet}.${exp}.${tag}`)).status, 401);
   assert.equal((await api('GET', '/api/profile', null, `${w}.${Number(exp) + 1}.${tag}`)).status, 401);
   assert.equal((await api('GET', '/api/profile', null, token)).status, 200);
-  // a 10 KB "wallet" is rejected cheaply (no quadratic base58 decode)
-  const t0 = performance.now();
-  for (let i = 0; i < 20; i++) assert.equal((await api('POST', '/api/nonce', { wallet: '2'.repeat(9_970) })).status, i < 26 ? 400 : 429);
-  assert.ok(performance.now() - t0 < 500, `20 huge wallets took ${Math.round(performance.now() - t0)} ms`);
+  // a 10 KB "wallet" is refused (the decode cost itself is covered in lib.test.js)
+  assert.equal((await api('POST', '/api/nonce', { wallet: '2'.repeat(9_970) })).status, 400);
+  assert.equal((await api('POST', '/api/login', { wallet: '2'.repeat(9_900), nonce: 'x', signature: 'y' })).status, 400);
+  assert.equal((await api('POST', '/api/login', { wallet: '2'.repeat(20_000) })).status, 413, 'an oversized body is refused, not a server error');
 });
 
 test('burn store end to end', async () => {
@@ -232,12 +243,74 @@ test('a griefer posting my signature first cannot make my claim fail', async () 
   assert.equal(rpcCalls.filter((c) => c.method === 'getSignatureStatuses' && c.params[0][0] === SLOW).length, 1, 'one shared lookup');
 });
 
-test('session tokens survive a server restart (stateless, signed with the data-folder secret)', async () => {
+test('claim window: a 2-day-old burn is credited; one older than 30 days is a final too_old', async () => {
+  const ok = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('2days') }, token);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const old = await api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('31days') }, token);
+  assert.deepEqual([old.status, old.body.error, old.body.retry], [402, 'too_old', undefined]);
+});
+
+test('signatures must be 64 bytes, and one bad entry cannot fail everyone\'s batched status lookup', async () => {
+  for (const sig of ['z'.repeat(88), '2'.repeat(64), 'z'.repeat(90)]) {
+    assert.deepEqual([(await api('POST', '/api/burn', { itemId: 'excl_champion', signature: sig }, token)).body.error], ['bad_signature'], sig);
+  }
+  // POISON is well-formed but the mock RPC rejects any batch containing it
+  const [p, v] = await Promise.all([
+    api('POST', '/api/burn', { itemId: 'excl_champion', signature: POISON }, griefToken),
+    api('POST', '/api/burn', { itemId: 'excl_champion', signature: fakeSig('victim') }, token),
+  ]);
+  assert.ok(rpcCalls.some((c) => c.method === 'getSignatureStatuses' && c.params[0].includes(POISON) && c.params[0].includes(fakeSig('victim'))), 'both were in one batch');
+  assert.equal(v.status, 200, JSON.stringify(v.body));
+  assert.deepEqual([p.status, p.body.retry], [503, true]);
+});
+
+let replay;
+test('session tokens survive a server restart (stateless, signed with the data-folder secret); sign-in nonces do not', async () => {
+  const used = (await api('POST', '/api/nonce', { wallet: GRIEFER.wallet })).body;
+  const usedBody = { wallet: GRIEFER.wallet, nonce: used.nonce, signature: crypto.sign(null, Buffer.from(used.message), GRIEFER.privateKey).toString('base64') };
+  assert.equal((await api('POST', '/api/login', usedBody)).status, 200);
+  const unused = (await api('POST', '/api/nonce', { wallet: GRIEFER.wallet })).body;
+  replay = { used: usedBody, unused: { wallet: GRIEFER.wallet, nonce: unused.nonce, signature: crypto.sign(null, Buffer.from(unused.message), GRIEFER.privateKey).toString('base64') } };
   gameProc.kill(); await new Promise((r) => gameProc.once('exit', r));
   await startGame();
   const prof = await api('GET', '/api/profile', null, token);
   assert.equal(prof.status, 200);
   assert.ok(prof.body.entitlements.includes('card_shogun'));
+  // a captured sign-in cannot be replayed after the restart emptied the used-nonce list
+  assert.equal((await api('POST', '/api/login', replay.used)).status, 400);
+  assert.equal((await api('POST', '/api/login', replay.unused)).status, 400, 'nonces from before a restart are void: sign in again');
+  assert.equal((await login(GRIEFER)).status, 200);
+});
+
+test('session secret: an empty secret file is replaced; a short BITKING_SECRET refuses to start', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-secret-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000);
+  try {
+    fs.writeFileSync(path.join(dir, 'secret'), '  \n'); // e.g. left empty by an interrupted first start
+    const proc = await spawnGame({ PORT: String(p2), BITKING_DATA_DIR: dir });
+    try {
+      assert.match(fs.readFileSync(path.join(dir, 'secret'), 'utf8'), /^[0-9a-f]{64}$/);
+      const exp = Date.now() + 3600_000;
+      const forged = `${WALLET}.${exp}.${crypto.createHmac('sha256', '').update(`session|${WALLET}|${exp}`).digest('base64url')}`;
+      const r = await fetch(`http://127.0.0.1:${p2}/api/profile`, { headers: { authorization: `Bearer ${forged}` } });
+      assert.equal(r.status, 401, 'a token signed with an empty key is refused');
+    } finally { proc.kill(); }
+    await assert.rejects(spawnGame({ PORT: String(p2 + 1), BITKING_DATA_DIR: dir, BITKING_SECRET: 'short' }), (e) => /too short/.test(e.stderr));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('upgrading an old database counts unlocks from the ledger (refunds are not unlocks)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitking-migrate-'));
+  const p2 = 20000 + Math.floor(Math.random() * 20000);
+  const rec = (x) => ({ sig: fakeSig('m' + JSON.stringify(x)), itemId: 'excl_astro', kind: 'burn', burnedRaw: raw(250_000), decimals: 6, at: 1, ...x });
+  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ usedSignatures: {}, players: { [WALLET]: { gems: 0, gold: 0, entitlements: ['card_astro'], earlyClaimed: false, lastDaily: 0,
+    purchases: [rec({ unlocked: 'astro' }), rec({ duplicate: true, credited: 2750 }), rec({ underburned: true, credited: 1100 }), { sig: 'p', kind: 'purchase', gems: 550 }] } },
+  burns: { totalRaw: raw(750_000), decimals: 6, count: 3, recent: [] } }));
+  const proc = await spawnGame({ PORT: String(p2), BITKING_DATA_DIR: dir });
+  try {
+    const b = await (await fetch(`http://127.0.0.1:${p2}/api/burns`)).json();
+    assert.deepEqual([b.count, b.unlocks], [3, 1]);
+  } finally { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('malformed request URLs do not crash the server', async () => {

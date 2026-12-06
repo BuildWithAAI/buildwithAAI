@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { TIERS, EARLY_BUYER } from './catalog.js';
 
 /** Legacy SPL Token and Token-2022 program ids (both show up as program "spl-token" in jsonParsed). */
@@ -88,7 +89,9 @@ export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSe
   const required = BigInt(priceTokens) * 10n ** BigInt(decimals);
   const received = postT.total - preT.total;
   const sent = preW.total - postW.total;
-  if (received < required) return { ok: false, reason: 'underpaid' };
+  // `paid`: what reached the treasury from this wallet (the server credits an underpaid pack in proportion)
+  const paid = received < sent ? received : sent;
+  if (received < required) return { ok: false, reason: 'underpaid', paid: (paid > 0n ? paid : 0n).toString(), decimals };
   if (sent < required) return { ok: false, reason: 'payer_mismatch' };
   return { ok: true, received: received.toString() };
 }
@@ -100,16 +103,17 @@ export function burnPriceFor(item, isEarly) {
 }
 
 /**
- * Price in effect when the burn happened (`atSec` = the transaction's blockTime).
+ * Price (whole tokens) in effect at unix time `atSec` (a transaction's blockTime).
  * `item.previousPrices` = [{ priceTokens, until }] where `until` is the unix second the price stopped applying.
  */
+export function priceAt(item, atSec) {
+  if (!Number.isFinite(atSec)) return item.priceTokens;
+  const older = (item.previousPrices || []).filter((p) => atSec < p.until).sort((a, b) => a.until - b.until);
+  return older.length ? older[0].priceTokens : item.priceTokens;
+}
+/** Burn price in effect at `atSec`, after the early-buyer discount. */
 export function burnPriceAt(item, atSec, isEarly) {
-  let priceTokens = item.priceTokens;
-  if (Number.isFinite(atSec)) {
-    const older = (item.previousPrices || []).filter((p) => atSec < p.until).sort((a, b) => a.until - b.until);
-    if (older.length) priceTokens = older[0].priceTokens;
-  }
-  return burnPriceFor({ priceTokens }, isEarly);
+  return burnPriceFor({ priceTokens: priceAt(item, atSec) }, isEarly);
 }
 
 /**
@@ -164,4 +168,26 @@ export function checkBurn(tx, { wallet, mint, priceTokens, maxAgeSec = 3600, now
 export function rawToWhole(raw, decimals) {
   const r = BigInt(raw), d = 10n ** BigInt(decimals || 0);
   return Number(r / d) + Number(r % d) / Number(d);
+}
+
+/** The 8 groups of an IPv6 address (expands `::` and a trailing dotted IPv4 part). */
+export function ipv6Groups(ip) {
+  ip = ip.split('%')[0]; // zone id
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  if (v4) { const [a, b, c, d] = v4.slice(1).map(Number); ip = ip.slice(0, v4.index) + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16); }
+  const [head, tail] = ip.split('::');
+  const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
+  return groups.map((g) => parseInt(g, 16).toString(16));
+}
+/** Rate-limit key for an address: IPv4 as is, IPv6 by its /64 (one host usually owns a whole /64). Ports are ignored. */
+export function ipKey(raw) {
+  let ip = String(raw).trim(), m;
+  if ((m = /^\[([^\]]+)\](?::\d+)?$/.exec(ip))) ip = m[1]; // [v6]:port
+  else if ((m = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(ip))) ip = m[1]; // v4:port
+  ip = ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+  const v = net.isIP(ip);
+  if (v === 4) return ip;
+  if (v === 6) return ipv6Groups(ip).slice(0, 4).join(':') + '::/64';
+  return '?' + ip.slice(0, 64);
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { checkBurn, burnPriceFor, burnPriceAt, rawToWhole } from '../server/lib.js';
+import { checkBurn, burnPriceFor, burnPriceAt, priceAt, rawToWhole } from '../server/lib.js';
 import { BURN_ITEMS, EARLY_BUYER } from '../server/catalog.js';
 
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -98,6 +98,8 @@ test('burn prices: a burn is priced at the price in effect when it landed', () =
   assert.equal(burnPriceAt(item, 2000, false), 300_000);
   assert.equal(burnPriceAt(item, null, false), 300_000);
   assert.equal(burnPriceAt(item, 1500, true), burnPriceFor({ priceTokens: 250_000 }, true));
+  assert.equal(priceAt(item, 1500), 250_000, 'gem packs use the same history, without the burn discount');
+  assert.equal(priceAt({ priceTokens: 10 }, 1500), 10);
 });
 test('underburn reports the verified amount (so it can be refunded), but only what the balance really lost', () => {
   assert.deepEqual(checkBurn(synth([burnIx(100_000)], 500_000, 400_000), S), { ok: false, reason: 'underburned', burned: String(100_000n * 10n ** 6n), decimals: 6 });

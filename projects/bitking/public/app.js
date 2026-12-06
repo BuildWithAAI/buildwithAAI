@@ -105,6 +105,19 @@ function setSession(token, prof) {
   session = token; profile = prof;
   if (token) sessionStorage.setItem(SESSION_KEY, token); else sessionStorage.removeItem(SESSION_KEY);
 }
+/** The wallet the current session belongs to (the token starts with it), or null. Never stale, unlike `profile`. */
+const sessionWallet = () => (session ? session.split('.')[0] : null);
+/** Phantom's key for this page. After a reload it is null until connect(), which a site the user approved gets silently. */
+async function walletKey(p) {
+  return p.publicKey || (await p.connect()).publicKey;
+}
+function signOut() {
+  setSession(null, null);
+  clearTimeout(retryTimer); retryTimer = null;
+  try { Promise.resolve(provider()?.disconnect?.()).catch(() => {}); } catch { /* lets the player pick another account next time */ }
+  renderMenu(); renderDeck(); if (activeScreen() === 'store') renderStore();
+  toast('Signed out. Pending burns stay saved on this device.', 3000);
+}
 async function api(method, path, body, token = session) {
   const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
@@ -198,7 +211,8 @@ function renderStore() {
   }
   if (!session) perks.innerHTML = '<div class="perk">Connect your wallet to buy with the token and unlock holder perks.</div>';
   else {
-    perks.innerHTML = `<div class="perk">Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? `<br>⭐ <b>Early Buyer</b>: Genesis tower aura + ${cfg.earlyBuyer.burnDiscountPct}% off exclusive characters` : ''}</div>`;
+    perks.innerHTML = `<div class="perk">${short(profile.wallet)} · Tier <b>${profile.tier}</b> · balance ${profile.balance.toLocaleString()} · gem bonus <b>+${Math.round((profile.gemMultiplier - 1) * 100)}%</b>${profile.early ? `<br>⭐ <b>Early Buyer</b>: Genesis tower aura + ${cfg.earlyBuyer.burnDiscountPct}% off exclusive characters` : ''} <button class="pill" id="signOutBtn">Sign out</button></div>`;
+    $('signOutBtn').onclick = signOut;
     if (profile.canClaimEarly) perks.appendChild(claimBtn(`Claim ${cfg.earlyBuyer.welcomeGems} early-buyer gems`, 'early'));
     if (profile.canClaimDaily) perks.appendChild(claimBtn(`Claim daily ${profile.dailyGems} gems`, 'daily'));
     const skins = profile.entitlements.filter((e) => e.startsWith('skin_'));
@@ -261,17 +275,24 @@ async function loadSolana() {
   return solana;
 }
 let buying = false;
-async function buyWithToken(itemId, it) {
+async function buyWithToken(itemId, shown) {
   const p = provider(); if (!p) return toast('Phantom not found');
   if (buying) return;
   buying = true;
   let pb = null;
   try {
     toast('Preparing transaction…', 10000);
+    // Current price from the server (this tab may have loaded before a price change).
+    cfg = await api('GET', '/api/config');
+    const it = cfg.tokenItems[itemId];
+    if (!it) return toast('That pack is no longer sold', 3000);
+    if (it.priceTokens !== shown.priceTokens) return toast(`The price changed to ${it.priceTokens.toLocaleString()} tokens. Tap again to buy.`, 4000);
     const { web3, spl } = await loadSolana();
     const conn = new web3.Connection(cfg.clientRpc, 'confirmed');
-    const mint = new web3.PublicKey(cfg.mint), treasury = new web3.PublicKey(cfg.treasury), owner = p.publicKey, wallet = profile?.wallet;
-    if (!owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
+    const wallet = sessionWallet();
+    const owner = await walletKey(p);
+    if (!wallet || !owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
+    const mint = new web3.PublicKey(cfg.mint), treasury = new web3.PublicKey(cfg.treasury);
     const mintAcc = await conn.getParsedAccountInfo(mint);
     const programId = mintAcc.value.owner; // legacy SPL Token or Token-2022
     const decimals = mintAcc.value.data.parsed.info.decimals;
@@ -320,7 +341,7 @@ const pendingClaims = () => JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'
 const setPendingClaims = (l) => localStorage.setItem(PENDING_KEY, JSON.stringify(l));
 const addPending = (pb) => setPendingClaims([...pendingClaims(), pb]);
 const removePending = (sig) => setPendingClaims(pendingClaims().filter((x) => x.signature !== sig));
-const isPending = (itemId) => !!profile && pendingClaims().some((x) => x.wallet === profile.wallet && x.itemId === itemId && x.kind !== 'purchase');
+const isPending = (itemId) => !!session && pendingClaims().some((x) => x.wallet === sessionWallet() && x.itemId === itemId && x.kind !== 'purchase');
 const fmt = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -352,14 +373,16 @@ const claiming = new Set(); // signatures a finishClaim() is working on right no
 
 /** Ask the server to credit one signed transaction. Returns true once settled (credited, or finally rejected). */
 async function settleClaim(pb) {
-  if (!session || profile?.wallet !== pb.wallet) return false; // only the wallet that sent it can claim it: keep it
+  const token = session;
+  if (!token || sessionWallet() !== pb.wallet) return false; // only the wallet that sent it can claim it: keep it
   const burn = pb.kind !== 'purchase';
   const name = (burn ? cfg.burnItems : cfg.tokenItems)[pb.itemId]?.name || pb.itemId;
   try {
-    const res = await api('POST', burn ? '/api/burn' : '/api/purchase', { itemId: pb.itemId, signature: pb.signature });
-    profile = res.profile;
+    const res = await api('POST', burn ? '/api/burn' : '/api/purchase', { itemId: pb.itemId, signature: pb.signature }, token);
+    if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
+    if (session === token) profile = res.profile; // the player may have switched wallets meanwhile
     if (res.alreadyClaimed) toast('Already credited ✓');
-    else if (!burn) toast(`+${res.credited} gems credited 💎`, 3500);
+    else if (!burn) toast(res.underpaid ? `That payment was below the ${name} price: +${res.credited} gems for what arrived 💎` : `+${res.credited} gems credited 💎`, 4000);
     else if (res.underburned) toast(`That burn was below the ${name} price: +${res.credited} gems instead 💎`, 4500);
     else if (res.duplicate) toast(`You already own ${name}: +${res.credited} gems instead 💎`, 4000);
     else toast(`🔥 Burned ${fmt(res.burnedTokens)} tokens. ${name} unlocked!`, 4000);
@@ -398,7 +421,7 @@ async function retryPending() {
   try {
     if (!(await loadConfig())) left = pendingClaims().length;
     else for (const pb of pendingClaims()) {
-      if (pb.wallet !== profile?.wallet) continue;
+      if (pb.wallet !== sessionWallet()) continue;
       if (claiming.has(pb.signature)) { left++; continue; }
       if (await settleClaim(pb)) { removePending(pb.signature); settled++; } else left++;
       if (!session) break;
@@ -412,7 +435,7 @@ async function retryPending() {
 
 /** After the wallet sent a transaction: wait for it, then claim it. Never reports "failed": the tokens may be gone. */
 async function finishClaim(conn, pb, blockhash) {
-  const mine = () => !!session && profile?.wallet === pb.wallet;
+  const mine = () => sessionWallet() === pb.wallet;
   claiming.add(pb.signature);
   try {
     try { await conn.confirmTransaction({ signature: pb.signature, blockhash, lastValidBlockHeight: pb.lastValidBlockHeight }, 'confirmed'); }
@@ -445,8 +468,9 @@ async function burnForExclusive(itemId) {
     toast('Preparing burn…', 10000);
     const { web3, spl } = await loadSolana();
     const conn = new web3.Connection(cfg.clientRpc, 'confirmed');
-    const owner = p.publicKey, wallet = profile.wallet;
-    if (!owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
+    const wallet = sessionWallet();
+    const owner = await walletKey(p);
+    if (!wallet || profile.wallet !== wallet || !owner || owner.toString() !== wallet) return toast('Switch Phantom to the wallet you signed in with', 4000);
     const mint = new web3.PublicKey(cfg.mint);
     const mintAcc = await conn.getParsedAccountInfo(mint);
     const programId = mintAcc.value.owner; // legacy SPL Token or Token-2022
@@ -489,6 +513,7 @@ if (savedSession) {
   api('GET', '/api/profile', undefined, savedSession).then((prof) => {
     if (session) return; // signed in by hand meanwhile
     setSession(savedSession, prof);
+    provider()?.connect({ onlyIfTrusted: true }).catch(() => {}); // silent for an approved site; burns connect again if needed
     renderMenu(); renderDeck(); if (activeScreen() === 'store') renderStore();
     kickRetry(true);
   }).catch((e) => { if (e.status === 401) sessionStorage.removeItem(SESSION_KEY); });

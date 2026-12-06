@@ -31,7 +31,8 @@ function payTx(whole) {
     meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, 2_000_000), bal(2, TREASURY, 0)], postTokenBalances: [bal(1, WALLET, 2_000_000 - whole), bal(2, TREASURY, whole)] },
   };
 }
-const TXS = { [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000) };
+const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - days * 86400 });
+const TXS = { [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000), [fakeSig('half')]: payTx(5_000), [fakeSig('dust')]: payTx(50), [fakeSig('old')]: aged(payTx(10_000), 31) };
 let balanceDown = false, slowTx = false;
 const rpcCalls = [];
 let rpcServer, gameProc, base, dataDir;
@@ -101,4 +102,21 @@ test('two overlapping claims of my own gem-pack signature: both succeed, gems cr
   assert.deepEqual([a.status, b.status], [200, 200], JSON.stringify([a.body.error, b.body.error]));
   assert.equal([a, b].filter((x) => x.body.alreadyClaimed).length, 1);
   assert.equal(b.body.profile.gems, 2 * Math.floor(550 * 1.4));
+});
+
+test('an underpaid gem pack credits gems in proportion to what arrived (no bonus); dust and >30-day-old payments are refused', async () => {
+  const half = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('half') }, { token });
+  assert.equal(half.status, 200, JSON.stringify(half.body));
+  assert.deepEqual([half.body.underpaid, half.body.credited], [true, 50]); // 5,000 of 10,000 tokens -> 50 of 100 gems
+  const again = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('half') }, { token });
+  assert.deepEqual([again.body.alreadyClaimed, again.body.underpaid, again.body.credited], [true, true, 50]);
+  const dust = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('dust') }, { token });
+  assert.deepEqual([dust.status, dust.body.error], [402, 'underpaid']); // 50 tokens = 0.5 gem
+  const old = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('old') }, { token });
+  assert.deepEqual([old.status, old.body.error], [402, 'too_old']);
+});
+
+test('config: gem packs show the price in effect now', async () => {
+  const cfg = (await api('GET', '/api/config')).body;
+  assert.deepEqual(cfg.tokenItems.gems_medium, { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 });
 });
