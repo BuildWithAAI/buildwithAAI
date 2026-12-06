@@ -1074,6 +1074,7 @@ try {
     const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
     await page.route('**/api/burn', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
     await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+    await page.evaluate(() => { document.querySelector('#toast').textContent = ''; }); // an earlier toast said the same
     await page.click('#storeBtn'); // the Store retries pending claims: the first reply is lost, the retry 5 s later is answered
     await waitToast(/Astro Alpha.*\+\d+ gems instead|Already credited/, 20000).catch(() => {});
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').length === 0, null, { timeout: 5000 }).catch(() => {}); // removed right after the toast
