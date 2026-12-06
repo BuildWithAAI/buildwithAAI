@@ -12,11 +12,11 @@ Goal: prove the battles are fun before adding more economy.
 - [ ] Analytics: day-1 / day-7 return rate, match length, card win/use rates
 - [ ] **Gate:** ≥35–40% of testers return next day, ≥12% after a week
 
-**Balance pass done:** shared rules engine (`public/sim.js`), one ability per card, level matching, overtime, pocket deploys, AI-vs-AI simulator. Watchlist (with-vs-without metric): Ribbit Oracle 36–39%, Rug Pull / Rocket Shiba / Mining Rig 42–45%; Frog Pond / Anon Sage / Laser Eyes 55–60%. Next: a balance pass on these.
+**Balance pass done:** shared rules engine (`public/sim.js`), one ability per card, level matching, overtime, pocket deploys, AI-vs-AI simulator. Watchlist (with-vs-without metric): Ribbit Oracle 36–39%, Rug Pull / Rocket Shiba / Mining Rig 42–45%; Anon Sage / Frog Pond / Laser Eyes 56–60%, The Whale 55–56%. Next: a balance pass on these.
 
 **Mechanics pass done:** side towers 1250 HP / 42 dmg, overtime tower decay, drag-to-deploy with range preview, 2-card preview, Champion Stampede button, King wake alert, new cards Rocket Shiba (fast win condition), Frog Pond (spawner), Rug Pull (pull spell). Bot games: overtime 75% → 57%, tiebreak 45% → 7%. Air role now covered by Astro Alpha (exclusive).
 
-**Burn store done:** exclusive Champions (Bull Champion, Astro Alpha, Swamp Shogun) unlock only by burning the token (`BurnChecked`, verified on-chain), max 1 Champion per deck, public burn tracker, early buyers 25% off. Pay-to-win gate: a Champion vs an ordinary 8th card wins 49–51% (paired AI-vs-AI test); one Champion on the field at a time.
+**Burn store done:** exclusive Champions (Bull Champion, Astro Alpha, Swamp Shogun) unlock only by burning the token (`BurnChecked`, verified on-chain), max 1 Champion per deck, public burn tracker, early buyers 25% off. Pay-to-win gate: a Champion vs an ordinary 8th card wins 49–51% on average (paired AI-vs-AI test, 8 seeds, 14,000 games per Champion; Astro's Moonshot cut 120 → 100 damage to get there); one Champion on the field at a time.
 
 ## Phase 2 — Real PvP
 - [ ] Move battle logic to a shared TypeScript simulation (fixed-point math, seeded randomness; no `Math.sin/cos` in game logic)

@@ -27,7 +27,7 @@ node tools/balance-sim.mjs 3000 7 500   # AI vs AI: matches, seed, Champion pair
 ```
 Metrics: **with-vs-without** (games where exactly one deck has the card: how often that deck wins; target 45–55%), **any Champion vs none**, and the **paired Champion test** (same 7 cards + Champion vs + an ordinary card; target ≤ 52%). Latest run: `tools/balance-results.txt`.
 
-Watchlist (with-vs-without, AI vs AI): strong: Frog Pond, Anon Sage, Laser Eyes (55–60%); weak: Ribbit Oracle (36–39%), Rug Pull, Rocket Shiba, Mining Rig (42–45%). The earlier "win% when in deck" metric hid this spread.
+Watchlist (with-vs-without, AI vs AI): strong: Anon Sage, Frog Pond, Laser Eyes (56–60%), The Whale (55–56%); weak: Ribbit Oracle (36–39%), Rug Pull, Rocket Shiba, Mining Rig (42–45%). The earlier "win% when in deck" metric hid this spread.
 
 ## Art & characters
 Original crypto-themed art in `public/assets/` (generated for this project). Theme: **Bull Kingdom** (you, orange/gold) vs **Bear Empire** (enemy, purple/crimson).
@@ -56,7 +56,7 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
 
-🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins 49–51% (`tools/balance-results.txt`). Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
+🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins on average Bull 50.7%, Astro 49.3%, Shogun 50.6% (8 seeds, 14,000 paired games each; single runs of 1,000–2,000 games range 47–54% from sampling noise). Details: `tools/balance-results.txt`. Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 
