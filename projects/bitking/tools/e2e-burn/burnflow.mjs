@@ -978,7 +978,7 @@ try {
   // a burn refunded in gems that settles after the player went back to the menu: the menu shows the new gems
   {
     const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
-    const cheaper = async (r) => { const res = await r.fetch(); const j = await res.json(); j.burnPrices.excl_spare = 90_000; await r.fulfill({ response: res, json: j }); }; // below the server's price
+    const cheaper = async (r) => { const res = await r.fetch(); const j = await res.json(); j.burnPrices.excl_spare = 1_000; await r.fulfill({ response: res, json: j }); }; // below the server's price (the wallet keeps enough for the Rocket burns below)
     await page.route('**/api/profile', cheaper);
     await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
     await page.waitForFunction(() => [...document.querySelectorAll('#burnItems .item')].some((el) => el.textContent.includes('Rocket Shiba') && !el.querySelector('button').disabled), null, { timeout: 10000 });
@@ -1073,7 +1073,7 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 10 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 11 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
