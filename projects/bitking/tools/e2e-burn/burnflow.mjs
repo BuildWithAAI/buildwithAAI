@@ -832,10 +832,11 @@ try {
   {
     const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
     const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
-    { // gems for two more chests: a duplicate burn sent from another device, refunded in gems
-      const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
+    { // gems for three more chests: a duplicate burn sent from another device, refunded in gems
+      const sig = landBurn(20_000n, 'BitKing burn: excl_astro');
       await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
-      await page.click('#storeBtn'); await waitToast(/\+110 gems/, 20000); await page.click('#store .back');
+      await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+      await page.click('#storeBtn'); await waitToast(/\+2\d\d gems/, 20000); await page.click('#store .back');
     }
     const token = await page.evaluate(() => sessionStorage.getItem('bitking.session.v1'));
     const tabB = await page.context().newPage();
