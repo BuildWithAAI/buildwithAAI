@@ -659,7 +659,33 @@ try {
     await page.waitForTimeout(4000);
     const left = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gold;
     check('a second purchase while the first gold pull is slow: the gold of both arrives', await gold() === before + 2000 && left === 0, `${before} -> ${await gold()}, ${left} left on the server, ${n} pulls`);
+    const gemsNow = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].gems, pill = await page.textContent('#gemPill2');
+    check('...and the slow pull\'s older reply does not take the gem count back', pill === `💎 ${gemsNow}` && await chest.isDisabled() === gemsNow < 50, `${pill} vs server ${gemsNow}, Gold Chest ${await chest.isDisabled() ? 'disabled' : 'enabled'}`);
     await page.unroute('**/api/withdraw-gold');
+    await page.click('#store .back');
+  }
+
+  // a tab whose gem count is behind the server (spent in another tab) buys: refused, and the real count is fetched
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    // another tab spends the gems down below a Gold Chest (its gold is pulled by this tab's reload below)
+    await page.evaluate(async () => {
+      const t = sessionStorage.getItem('bitking.session.v1'), buy = () => fetch('/api/spend', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` }, body: JSON.stringify({ itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }) });
+      while ((await buy()).ok);
+    });
+    const stale = /\/api\/(profile|withdraw-gold)$/;
+    await page.route(stale, async (r) => { const res = await r.fetch(); const j = await res.json(); (j.profile ?? j).gems = 500; await r.fulfill({ response: res, json: j }); });
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#gemPill')?.textContent === '💎 500', null, { timeout: 10000 });
+    await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
+    await page.unroute(stale);
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    const chest = page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button');
+    const had = server().gems;
+    await chest.click();
+    await waitToast(/not_enough_gems/, 10000);
+    await page.waitForFunction((g) => document.querySelector('#gemPill2')?.textContent === `💎 ${g}`, had, { timeout: 5000 }).catch(() => {});
+    check('a purchase refused because this tab was behind: the real gem count is fetched', had < 50 && server().gems === had && await page.textContent('#gemPill2') === `💎 ${had}` && await chest.isDisabled(), `server ${had}, pill ${await page.textContent('#gemPill2')}, Gold Chest ${await chest.isDisabled() ? 'disabled' : 'enabled'}`);
+    await page.waitForTimeout(1000);
     await page.click('#store .back');
   }
 
@@ -683,6 +709,96 @@ try {
     check('balance unavailable at sign-in: the toast does not name the lowest tier', /tier unknown/.test(signedIn) && !/Peasant/.test(signedIn), signedIn);
     await page.unroute(noBalance);
     await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+  }
+
+  // the reply to a daily claim is lost after the server credited it: the player is told, and the gems are fetched again
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    const daily = page.locator('#perks button', { hasText: 'Claim daily' });
+    await daily.waitFor({ timeout: 10000 });
+    const before = server().gems;
+    await page.route('**/api/claim', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+    await daily.click();
+    await waitToast(/Connection lost\. Check your gems before claiming again/, 10000);
+    await page.waitForFunction((g) => document.querySelector('#gemPill2')?.textContent === `💎 ${g}`, server().gems, { timeout: 5000 }).catch(() => {});
+    check('a lost reply to a daily claim: told to check, and the gems and the claim button match the server', server().gems > before && await page.textContent('#gemPill2') === `💎 ${server().gems}` && await daily.count() === 0, `server ${before} -> ${server().gems}, pill ${await page.textContent('#gemPill2')}, ${await daily.count()} claim buttons`);
+    await page.click('#store .back');
+  }
+
+  // a tab that still offers the daily claim after another tab took it: refused, and the offer goes away
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    const stale = /\/api\/(profile|withdraw-gold)$/;
+    await page.route(stale, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j.profile ?? j, { canClaimDaily: true }); await r.fulfill({ response: res, json: j }); });
+    await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+    await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
+    await page.unroute(stale);
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    const daily = page.locator('#perks button', { hasText: 'Claim daily' });
+    await daily.waitFor({ timeout: 10000 });
+    const had = server().gems;
+    await daily.click();
+    await waitToast(/not_eligible/, 10000);
+    await page.waitForFunction(() => ![...document.querySelectorAll('#perks button')].some((b) => b.textContent.includes('Claim daily')), null, { timeout: 5000 }).catch(() => {});
+    check('a daily claim already taken in another tab: refused, and the offer goes away', server().gems === had && await daily.count() === 0 && await page.textContent('#gemPill2') === `💎 ${had}`, `${await daily.count()} claim buttons, pill ${await page.textContent('#gemPill2')}, server ${had}`);
+    await page.click('#store .back');
+  }
+
+  // a reload while a Gold Chest purchase is on its way (the server completed it): the restored session brings the gold
+  {
+    const server = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET];
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    { // gems for one more chest: a duplicate burn sent from another device, refunded in gems
+      const sig = landBurn(10_000n, 'BitKing burn: excl_astro');
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
+      await page.click('#storeBtn'); await waitToast(/\+110 gems/, 20000); await page.click('#store .back');
+    }
+    const before = await gold(), gemsBefore = server().gems;
+    await page.route('**/api/spend', async (r) => { await r.fetch(); /* the reply never arrives */ });
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.waitForFunction(() => [...document.querySelectorAll('#gemItems .item')].some((el) => el.textContent.includes('Gold Chest') && !el.querySelector('button').disabled), null, { timeout: 10000 });
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    for (let i = 0; i < 50 && server().gold === 0; i++) await page.waitForTimeout(100); // the server completed the purchase
+    await page.unroute('**/api/spend');
+    await page.reload();
+    await page.waitForFunction((g) => JSON.parse(localStorage.getItem('bitking.save.v1')).gold === g, before + 1000, { timeout: 10000 }).catch(() => {});
+    check('a reload while a gem purchase is on its way: the restored session brings its gold', server().gems === gemsBefore - 50 && await gold() === before + 1000 && server().gold === 0, `gems ${gemsBefore} -> ${server().gems}, gold ${before} -> ${await gold()}, ${server().gold} left on the server`);
+  }
+
+  // another tab unlocked a Champion that this tab's profile does not list yet: this tab asks the server again instead of
+  // showing it locked in Deck or refusing the battle
+  {
+    const tok = await page.evaluate(() => sessionStorage.getItem('bitking.session.v1'));
+    const setDeck = (deck) => page.evaluate((deck) => { const s = JSON.parse(localStorage.getItem('bitking.save.v1')); s.deck = deck; localStorage.setItem('bitking.save.v1', JSON.stringify(s)); }, deck);
+    const BASE = ['knight', 'archers', 'golem', 'swarm', 'mage', 'cannon', 'fireball', 'bolt'], WITH_ASTRO = [...BASE.slice(0, 7), 'astro'];
+    const staleTab = async () => { // a tab whose profile was read before the unlock
+      const tab = await page.context().newPage();
+      const stale = /\/api\/(profile|withdraw-gold)$/;
+      await tab.route(stale, async (r) => { const res = await r.fetch(); const j = await res.json(); const pr = j.profile ?? j; pr.entitlements = pr.entitlements.filter((e) => e !== 'card_astro'); await r.fulfill({ response: res, json: j }); });
+      await tab.goto(`http://127.0.0.1:${port}/`);
+      await tab.evaluate((t) => sessionStorage.setItem('bitking.session.v1', t), tok);
+      await tab.reload(); await tab.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
+      await tab.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
+      await tab.unroute(stale);
+      return tab;
+    };
+    const owns = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).players[WALLET].entitlements.includes('card_astro');
+    await setDeck(BASE);
+    const tab2 = await staleTab();
+    await tab2.click('#deckBtn'); await tab2.waitForSelector('#deckList .row');
+    const astroRow = () => tab2.locator('#deckList .row', { hasText: 'Astro Alpha' }).innerText();
+    const lockedBefore = (await astroRow()).includes('🔒');
+    await setDeck(WITH_ASTRO); // the other tab puts the new Champion in the shared deck
+    await tab2.waitForFunction(() => ![...document.querySelectorAll('#deckList .row')].find((r) => r.textContent.includes('Astro Alpha'))?.textContent.includes('🔒'), null, { timeout: 5000 }).catch(() => {});
+    check('a Champion unlocked and put in the deck in another tab: shown as owned here too', owns && lockedBefore && !(await astroRow()).includes('🔒'), `${lockedBefore ? 'locked' : 'owned'} -> ${(await astroRow()).includes('🔒') ? 'locked' : 'owned'}`);
+    await tab2.close();
+    const tab3 = await staleTab(); // the deck already held the Champion when this tab read its profile
+    await tab3.click('#battleBtn');
+    await tab3.waitForSelector('#battle.active', { timeout: 10000 }).catch(() => {});
+    check('a deck with a Champion unlocked in another tab: the battle starts', await tab3.locator('#battle.active').count() === 1, await tab3.textContent('#toast'));
+    await tab3.close();
+    await setDeck(BASE);
   }
 
   // gem packs (this server sells none: the store config is faked to sell the Pouch)
@@ -761,6 +877,10 @@ try {
     await page.waitForTimeout(1000);
   }
 
+  // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh (a probe would
+  // only show the count is under the limit, not that the next block's requests fit)
+  await page.waitForTimeout(61_000);
+
   // the browser's RPC stops answering right after a burn is sent (the server's RPC still sees it): the wait for it is
   // bounded, so the claim goes to the server instead of hanging with every burn button disabled
   {
@@ -803,8 +923,8 @@ try {
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 8 && db.burns.unlocks === 4, JSON.stringify(db.burns));
-  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[149]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/404/409 replies
+  check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 9 && db.burns.unlocks === 4, JSON.stringify(db.burns));
+  const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
   check('no page errors', real.length === 0, JSON.stringify(real.slice(0, 3)));
 } finally {
   await browser.close(); server.kill(); rpc.close(); wss.close(); fs.rmSync(dataDir, { recursive: true, force: true });

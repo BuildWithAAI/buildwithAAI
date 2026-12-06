@@ -52,14 +52,16 @@ for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
     if (!Number.isFinite(pp.until) || !Number.isSafeInteger(pp.priceTokens) || pp.priceTokens <= 0) throw new Error(`catalog ${id}: previousPrices entries need a whole-token priceTokens and an until in unix seconds`);
   }
 }
+// gemsWithBonus credits whole percents: 0.125 would be paid as 13%, 0.005 as nothing
+const wholePct = (b) => Number.isFinite(b) && b >= 0 && Math.abs(b * 100 - Math.round(b * 100)) < 1e-9;
 for (const p of PREVIOUS_TIERS) if (!Number.isFinite(p.until) || !Array.isArray(p.tiers)) throw new Error('catalog PREVIOUS_TIERS: each entry needs tiers (a table) and an until in unix seconds');
 for (const tiers of [TIERS, ...PREVIOUS_TIERS.map((p) => p.tiers)]) {
   if (tiers[0]?.min !== 0 || tiers.some((t, i) => i > 0 && !(t.min > tiers[i - 1].min))) throw new Error('catalog: TIERS must be sorted by ascending min, starting at 0 (PREVIOUS_TIERS tables too)');
-  if (tiers.some((t) => !(Number.isFinite(t.bonus) && t.bonus >= 0) || !(Number.isSafeInteger(t.daily) && t.daily >= 0))) throw new Error('catalog: each TIERS entry needs a bonus (number >= 0) and daily (whole number >= 0)');
+  if (tiers.some((t) => !wholePct(t.bonus) || !(Number.isSafeInteger(t.daily) && t.daily >= 0))) throw new Error('catalog: each TIERS entry needs a bonus (a whole percent >= 0, e.g. 0.15) and daily (whole number >= 0)');
 }
 for (const t of [EARLY_BUYER, ...(EARLY_BUYER.previousTerms || [])]) {
   // at most 99%: a burn must destroy at least one token
-  if (!Number.isInteger(t.burnDiscountPct) || t.burnDiscountPct < 0 || t.burnDiscountPct > 99 || !(Number.isFinite(t.bonus) && t.bonus >= 0)) throw new Error('catalog EARLY_BUYER: burnDiscountPct must be a whole percent 0-99 and bonus a number >= 0 (previousTerms entries too)');
+  if (!Number.isInteger(t.burnDiscountPct) || t.burnDiscountPct < 0 || t.burnDiscountPct > 99 || !wholePct(t.bonus)) throw new Error('catalog EARLY_BUYER: burnDiscountPct must be a whole percent 0-99 and bonus a whole percent >= 0, e.g. 0.5 (previousTerms entries too)');
 }
 for (const t of EARLY_BUYER.previousTerms || []) if (!Number.isFinite(t.until)) throw new Error('catalog EARLY_BUYER.previousTerms: each entry needs an until in unix seconds');
 if (!TOKEN_ITEMS.gems_medium) throw new Error('catalog: keep gems_medium (Chest of Gems): it sets the burn refund rate (retire it instead of deleting it)');

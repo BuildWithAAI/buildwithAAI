@@ -298,3 +298,36 @@ test('a stun resets the attack: Hashrate and Laser Focus build up from zero agai
     assert.ok(stunned.some((l) => focused.includes(l)) && stunned.every((l) => l.focus === 0 && l.focusId === 0), `focus cleared by the stun: ${lasers.map((l) => [l.stunT.toFixed(2), l.focus])}`);
   }
 });
+
+test('two towers falling in the same tick: the first decides and the crowns on screen match the result', () => {
+  const deck = DECK_CARDS.filter((k) => !CARDS[k].exclusive).slice(0, 8);
+  const results = new Set();
+  for (const extra of [0, 1]) { // the update order alternates every tick: try both
+    let end = null;
+    const b = createBattle({ decks: { p: deck, e: deck }, seed: 1, onEvent: (e) => { if (e.type === 'end') end = e; } });
+    b.time = 0.01; b.step(0.05); // -> overtime (sudden death)
+    assert.ok(b.overtime);
+    for (let i = 0; i < extra; i++) b.step(0.05);
+    for (const t of b.ents) if (t.kind === 'tower' && !t.king && t.side === 0) t.hp = 0.1; // both crumble this tick
+    b.step(0.05);
+    assert.ok(b.over && end);
+    assert.deepEqual(b.crowns, end.crowns, 'the HUD reads b.crowns; the result screen reads the end event');
+    assert.equal(b.crowns.p + b.crowns.e, 1);
+    results.add(b.result);
+  }
+  assert.deepEqual([...results].sort(), ['loss', 'win'], 'which tower falls first alternates, so neither side is always favoured');
+  // regular time: one Liquidation finishes a King and a guard together: 3 crowns, not 4
+  const fdeck = ['fireball', ...deck.filter((k) => k !== 'fireball')].slice(0, 8);
+  let end = null;
+  const b = createBattle({ decks: { p: fdeck, e: fdeck }, seed: 1, onEvent: (e) => { if (e.type === 'end') end = e; } });
+  b.step(0.05);
+  const king = b.ents.find((t) => t.team === 'e' && t.king), guards = b.ents.filter((t) => t.team === 'e' && !t.king && t.kind === 'tower');
+  king.hp = 50; for (const g of guards) g.hp = 50;
+  b.hands.p[0] = 'fireball'; b.bits.p = 10;
+  const g = guards[0];
+  assert.equal(b.play('p', 0, (king.x + g.x) / 2, (king.y + g.y) / 2), null);
+  for (let i = 0; i < 200 && !b.over; i++) b.step(1 / 60);
+  assert.ok(guards.some((t) => t.hp <= 0) && king.hp <= 0, 'the spell reached both');
+  assert.deepEqual([b.crowns, end.crowns], [{ p: 3, e: 0 }, { p: 3, e: 0 }]);
+});
+

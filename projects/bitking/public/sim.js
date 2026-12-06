@@ -201,6 +201,7 @@ export function createBattle(opts) {
     if (c?.spawner) for (let i = 0; i < c.spawner.onDeath; i++) spawn(e.team, c.spawner.key, e.x + (i ? 10 : -10), e.y, e.level || 1, 0.3);
     if (e.kind !== 'tower') return;
     b.ruins.push({ x: e.x, y: e.y, team: e.team, king: e.king, size: e.size });
+    if (b.over) return; // the result was decided earlier this tick: a tower falling after it scores nothing
     const winner = other(e.team);
     if (e.king) { b.crowns[winner] = 3; finish(); return; }
     b.crowns[winner] += 1;

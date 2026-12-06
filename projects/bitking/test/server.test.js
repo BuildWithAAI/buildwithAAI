@@ -466,6 +466,10 @@ test('catalog and early-buyer mistakes stop the server at startup', async () => 
       ['', { BITKING_EARLY_BUYERS_FILE: path.join(dir, 'bad-early.json') }, /early-buyers\.json: expected a wallet address/],
       [`C.TIERS.push({ name: 'Whale', min: 50_000_000, daily: 200 });`, {}, /each TIERS entry needs a bonus/],
       [`C.EARLY_BUYER.burnDiscountPct = 100;`, {}, /burnDiscountPct must be a whole percent 0-99/],
+      // bonuses are credited in whole percents: 12.5% would be paid as 13%, 0.5% as nothing
+      [`C.TIERS[1].bonus = 0.125;`, {}, /each TIERS entry needs a bonus \(a whole percent/],
+      [`C.PREVIOUS_TIERS.push({ until: 1767225600, tiers: [{ name: 'Peasant', min: 0, bonus: 0.075, daily: 0 }] });`, {}, /each TIERS entry needs a bonus \(a whole percent/],
+      [`C.EARLY_BUYER.bonus = 0.005;`, {}, /EARLY_BUYER: .*bonus a whole percent/],
       [`C.BURN_ITEMS.excl_champion.priceTokens = 0;`, {}, /priceTokens must be a whole number/],
       [`C.TOKEN_ITEMS.gems_small.gems = 0;`, {}, /gems must be a whole number/],
     ];
