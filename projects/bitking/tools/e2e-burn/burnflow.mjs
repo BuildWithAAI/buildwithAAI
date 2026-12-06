@@ -1076,6 +1076,7 @@ try {
     await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
     await page.click('#storeBtn'); // the Store retries pending claims: the first reply is lost, the retry 5 s later is answered
     await waitToast(/Astro Alpha.*\+\d+ gems instead|Already credited/, 20000).catch(() => {});
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]').length === 0, null, { timeout: 5000 }).catch(() => {}); // removed right after the toast
     check('a claim whose reply was lost: the next try still says what happened (refunded in gems), not just "Already credited"', /below the Astro Alpha price: \+\d+ gems instead/.test(await toastText()) && (await pending()).length === 0, await toastText());
     await page.click('#store .back');
   }
