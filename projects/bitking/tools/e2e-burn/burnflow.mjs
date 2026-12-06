@@ -1041,16 +1041,20 @@ try {
       const count = (who) => (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/burn') && JSON.parse(r.postData()).signature === dupSig) claimsFrom[who]++; };
       const onPage = count('page'), onTab2 = count('tab2');
       page.on('request', onPage); tab2.on('request', onTab2);
-      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig: dupSig });
-      await tab2.waitForFunction(() => /You already own Astro Alpha: \+\d+ gems instead/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 25000 }).catch(() => {});
+      // added next to the one above (nothing of this wallet removed: this tab has no reason to read its profile again)
+      await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([...JSON.parse(localStorage.getItem('bitking.pendingBurns.v1') || '[]'), { kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig: dupSig });
+      await tab2.waitForFunction(() => /Astro Alpha.*\+\d+ gems instead/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 25000 }).catch(() => {});
       page.off('request', onPage); tab2.off('request', onTab2);
       const credited = server().usedSignatures[dupSig] === WALLET;
-      check('a burn another tab sent and never settled: this tab, with the Store open, claims it', credited && claimsFrom.tab2 >= 1 && claimsFrom.page === 0 && (await pending()).length === 0, `credited ${credited}, claims ${JSON.stringify(claimsFrom)}, toast "${await tab2.textContent('#toast')}"`);
+      check('a burn another tab sent and never settled: this tab, with the Store open, claims it', credited && claimsFrom.tab2 >= 1 && claimsFrom.page === 0 && !(await pending()).some((x) => x.signature === dupSig), `credited ${credited}, claims ${JSON.stringify(claimsFrom)}, toast "${await tab2.textContent('#toast')}"`);
     }
     { // a claim settled in the other tab: this tab reads its profile again (before its own retry would come round)
+      await page.evaluate(() => localStorage.removeItem('bitking.pendingBurns.v1'));
+      await tab2.reload(); await tab2.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 }); // no retry timer left
+      await tab2.click('#storeBtn'); await tab2.waitForSelector('#burnItems .item.exclusive'); await tab2.waitForTimeout(300);
       const sig2 = landBurn(10_000n, 'BitKing burn: excl_astro');
       await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_astro', wallet: WALLET, at: Date.now() }])), { WALLET, sig: sig2 });
-      await page.click('#storeBtn'); await waitToast(/You already own Astro Alpha/, 10000).catch(() => {}); // that tab settles it
+      await page.click('#storeBtn'); await waitToast(/Astro Alpha.*gems instead/, 10000).catch(() => {}); // that tab settles it
       const gems = server().players[WALLET].gems;
       await tab2.waitForFunction((g) => document.querySelector('#gemPill2')?.textContent === `💎 ${g}`, gems, { timeout: 3000 }).catch(() => {});
       check('a claim settled in another tab: this tab shows the new gems without its own retry', (await pending()).length === 0 && await tab2.textContent('#gemPill2') === `💎 ${gems}`, `pill ${await tab2.textContent('#gemPill2')}, server ${gems}`);
@@ -1059,6 +1063,9 @@ try {
     await tab2.close();
     await page.evaluate(() => localStorage.removeItem('bitking.pendingBurns.v1'));
   }
+
+  // the checks above sent many requests for this wallet: let the server's per-minute limits start afresh
+  await page.waitForTimeout(61_000);
 
   // signing in while the Store is open (a slow sign-in): once it completes, the Store shows the signed-in state
   {
