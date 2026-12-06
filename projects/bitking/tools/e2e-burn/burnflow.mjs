@@ -998,6 +998,7 @@ try {
   {
     const tok = await page.evaluate(() => sessionStorage.getItem('bitking.session.v1'));
     const tab2 = await page.context().newPage();
+    await tab2.addInitScript(() => { window.phantom = { solana: { isPhantom: true, publicKey: null, connect: () => Promise.reject(new Error('User rejected the request.')), disconnect: async () => {} } }; }); // a wallet is installed (never asked here)
     await tab2.goto(`http://127.0.0.1:${port}/`);
     await tab2.evaluate((t) => sessionStorage.setItem('bitking.session.v1', t), tok);
     await tab2.reload(); await tab2.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
