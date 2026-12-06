@@ -479,14 +479,14 @@ try {
 
   // claims saved on this device are retried right after sign-in, even while the chain scan is slow
   {
-    const sig = landBurn(10_000n, 'BitKing burn: excl_shogun');
+    const sig = landBurn(30_000n, 'BitKing burn: excl_shogun');
     await page.evaluate(() => sessionStorage.clear());
     await page.reload(); await page.waitForTimeout(400);
     await page.evaluate(({ WALLET, sig }) => localStorage.setItem('bitking.pendingBurns.v1', JSON.stringify([{ kind: 'burn', signature: sig, itemId: 'excl_shogun', wallet: WALLET, at: Date.now() }])), { WALLET, sig });
     sigsDelay = 12_000;
     await signIn();
     const t0 = Date.now();
-    await waitToast(/below the Swamp Shogun price: \+110 gems instead/, 8_000).catch(() => {});
+    await waitToast(/below the Swamp Shogun price: \+330 gems instead/, 8_000).catch(() => {});
     check('slow chain scan: the saved claim settles right after sign-in', /Swamp Shogun/.test(await toastText()) && Date.now() - t0 < 8_000, await toastText());
     sigsDelay = 0;
   }
@@ -529,9 +529,31 @@ try {
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
     await page.waitForTimeout(800);
     const afterLoss = await gold();
+    check('a lost gold-pull reply: the purchase is still reported as done', /Purchased! Your gold arrives/.test(await toastText()), await toastText());
     await page.click('#signOutBtn'); await page.click('#store .back');
     await signIn(); await page.waitForTimeout(500); // sign-in pulls gold
     check('a lost gold-pull reply: the gold arrives with the next pull', afterLoss === before && await gold() === before + 1000, `${before} -> ${afterLoss} -> ${await gold()}`);
+  }
+
+  // two pulls with the same id, replies out of order: the first (0 gold, nothing recorded) must not use the id up
+  {
+    const gold = () => page.evaluate(() => JSON.parse(localStorage.getItem('bitking.save.v1')).gold);
+    const before = await gold();
+    let releaseFirst; const firstHeld = new Promise((r) => (releaseFirst = r));
+    let n = 0;
+    await page.route('**/api/withdraw-gold', async (r) => {
+      const res = await r.fetch(); // reaches the server now
+      if (++n === 1) { await firstHeld; return r.fulfill({ response: res }); } // the 0-gold reply, delayed
+      releaseFirst(); await new Promise((x) => setTimeout(x, 300)); return r.fulfill({ response: res }); // the 1000-gold one lands after it
+    });
+    await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await page.locator('#gemItems .item', { hasText: 'Golden Bull' }).locator('button').click(); // no gold in it: its pull moves 0
+    await page.waitForTimeout(400);
+    await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await page.waitForTimeout(1500);
+    check('two gold pulls sharing an id, replies out of order: the gold still arrives', n === 2 && await gold() === before + 1000, `${n} pulls, ${before} -> ${await gold()}`);
+    await page.unroute('**/api/withdraw-gold');
+    await page.click('#store .back');
   }
 
   // a claim still unsettled 30 days later (server: not found) is dropped, and the player is told

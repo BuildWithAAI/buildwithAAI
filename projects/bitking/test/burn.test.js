@@ -117,6 +117,14 @@ test('price changes: a claim is judged at the lowest price in effect during the 
   const pouch = { gems: 100, priceTokens: 10_000, previousPrices: [{ priceTokens: 5_000, until: 2000 }] };
   assert.equal(proratedGems(pouch, '10000', 0, 2100, [pouch], 600), 200, 'short payments use the same grace');
 });
+test('burn refunds follow the Chest of Gems price (repricing the packs reprices refunds)', async () => {
+  const { TOKEN_ITEMS, duplicateRate } = await import('../server/catalog.js');
+  const chest = TOKEN_ITEMS.gems_medium, old = chest.priceTokens;
+  try {
+    chest.priceTokens = 100_000;
+    assert.deepEqual(duplicateRate(), { gems: chest.gems, tokens: 100_000 });
+  } finally { chest.priceTokens = old; }
+});
 test('gem math is exact integer math (no floating-point shortfall)', () => {
   assert.equal(ratioGems(String(90_000n * 10n ** 6n), 6, 550, 50_000), 990, '90,000 tokens at the Chest rate (float math gave 989)');
   assert.equal(ratioGems(String(180_000n * 10n ** 6n), 6, 550, 50_000), 1980);

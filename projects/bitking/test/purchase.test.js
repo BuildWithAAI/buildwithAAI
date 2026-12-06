@@ -200,6 +200,17 @@ test('gold withdrawal can be repeated safely: a pull whose reply was lost return
   assert.equal((await api('POST', '/api/withdraw-gold', {}, { token })).body.gold, 0);
 });
 
+test('a lost gold-pull reply is still returned after many pulls from other devices', async () => {
+  assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200);
+  const lost = 'ee'.repeat(16);
+  assert.equal((await api('POST', '/api/withdraw-gold', { id: lost }, { token })).body.gold, 1000); // this reply never arrived
+  for (let i = 0; i < 11; i++) { // another device buys and pulls 11 more chests
+    assert.equal((await api('POST', '/api/spend', { itemId: 'gold_chest' }, { token })).status, 200);
+    assert.equal((await api('POST', '/api/withdraw-gold', { id: i.toString(16).padStart(32, '0') }, { token })).body.gold, 1000);
+  }
+  assert.equal((await api('POST', '/api/withdraw-gold', { id: lost }, { token })).body.gold, 1000, 'the first device gets its gold again');
+});
+
 test('sign-in nonce key rotation (used set full) keeps recent nonces valid and replay impossible', async () => {
   // this server rotates after 3 used nonces (BITKING_MAX_USED_NONCES=3); 1 was used by the first test
   const xff = '198.51.100.50';

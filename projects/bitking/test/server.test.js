@@ -155,6 +155,7 @@ test('sign-in input hardening: type confusion, replay, tampered tokens, huge wal
   assert.equal((await api('GET', '/api/profile', null, token)).status, 200);
   // a 10 KB "wallet" is refused (the decode cost itself is covered in lib.test.js)
   assert.equal((await api('POST', '/api/nonce', { wallet: '2'.repeat(9_970) })).status, 400);
+  assert.equal((await api('POST', '/api/nonce', { wallet: '11111111111111111111111111111111' })).status, 400, 'a small-order address (nobody holds its key)');
   assert.equal((await api('POST', '/api/login', { wallet: '2'.repeat(9_900), nonce: 'x', signature: 'y' })).status, 400);
   assert.equal((await api('POST', '/api/login', { wallet: '2'.repeat(20_000) })).status, 413, 'an oversized body is refused, not a server error');
 });

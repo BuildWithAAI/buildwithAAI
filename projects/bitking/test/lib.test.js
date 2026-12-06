@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { base58Decode, isPubkey, verifyWalletSignature, checkPayment, tierFor, gemMultiplier, ipKey } from '../server/lib.js';
+import { base58Decode, isPubkey, isSmallOrderKey, verifyWalletSignature, checkPayment, tierFor, gemMultiplier, ipKey } from '../server/lib.js';
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(buf) {
@@ -49,6 +49,20 @@ test('rate-limit keys: IPv4 without port, IPv6 by its real /64', () => {
   assert.equal(ipKey('2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff'), '2001:db8:aaaa:bbbb::/64');
   // IPv4 clients written as IPv6 keep their own IPv4 key (they must not share one bucket)
   for (const [a, v4] of [['0:0:0:0:0:ffff:192.0.2.1', '192.0.2.1'], ['::ffff:c000:201', '192.0.2.1'], ['64:ff9b::198.51.100.7', '198.51.100.7'], ['64:ff9b::c633:6407', '198.51.100.7']]) assert.equal(ipKey(a), v4, a);
+});
+
+test('small-order Ed25519 addresses (no key holder) cannot sign in with forged signatures', () => {
+  // the 8 torsion points: y = 1 (identity), p-1, 0 and the two order-8 values, each with both sign bits
+  const P = 2n ** 255n - 19n, Y8 = 0x7a03ac9277fdc74ec6cc392cfa53202a0f67100d760b3cba4fd84d3d706a17c7n;
+  const enc = (y, sign) => { const b = Buffer.alloc(32); for (let i = 0; i < 32; i++) b[i] = Number((y >> BigInt(8 * i)) & 255n); if (sign) b[31] |= 0x80; return b; };
+  const points = [1n, P - 1n, 0n, Y8, P - Y8].flatMap((y) => [enc(y, 0), enc(y, 1)]);
+  const msg = 'BitKing sign-in test';
+  for (const wallet of ['4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM', '11111111111111111111111111111111']) { // identity; System Program (y = 0)
+    for (const R of points) assert.equal(verifyWalletSignature(wallet, msg, Buffer.concat([R, Buffer.alloc(32)]).toString('base64')), false, wallet);
+  }
+  const k = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).subarray(12);
+  assert.equal(isSmallOrderKey(k), false, 'a real key is not small-order');
+  assert.equal(isSmallOrderKey(enc(P + 1n, 0)), true, 'non-canonical encoding of the identity too');
 });
 
 test('verifies a real ed25519 wallet signature and rejects tampering', () => {

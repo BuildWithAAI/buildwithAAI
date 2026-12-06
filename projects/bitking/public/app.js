@@ -189,8 +189,10 @@ async function pullGold() {
   if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(k, id); }
   const r = await api('POST', '/api/withdraw-gold', { id }, t);
   editSave(() => {
-    if (localStorage.getItem(k) !== id) return; // another tab applied this pull already
-    save.gold += r.gold || 0;
+    // 0 gold: the server recorded nothing, so the id is still unused and stays (a later pull with it may move gold).
+    // Key gone or changed: another tab applied this pull already.
+    if (!(r.gold > 0) || localStorage.getItem(k) !== id) return;
+    save.gold += r.gold;
     localStorage.removeItem(k);
   });
   adopt(t, r.profile);
@@ -303,8 +305,13 @@ function claimBtn(label, kind) {
 }
 async function spendGems(itemId) {
   const t = session;
-  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId }, t)).profile)) return; await pullGold(); toast('Purchased!'); renderStore(); }
-  catch (e) { if (e.status !== 401) toast(e.message); }
+  try { if (!adopt(t, (await api('POST', '/api/spend', { itemId }, t)).profile)) return; }
+  catch (e) { if (e.status !== 401) toast(e.message); return; }
+  // bought: a failed gold pull does not undo that (the gold stays on the server and comes with the next pull)
+  let pulled = true;
+  try { await pullGold(); } catch { pulled = false; }
+  toast(pulled ? 'Purchased!' : 'Purchased! Your gold arrives with the next sign-in or purchase.', 3500);
+  renderMenu(); if (activeScreen() === 'store') renderStore();
 }
 
 let solana = null;

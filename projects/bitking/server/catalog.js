@@ -16,6 +16,9 @@ export const TOKEN_ITEMS = {
   gems_medium: { name: 'Chest of Gems', gems: 550, priceTokens: 50_000 },
   gems_large: { name: 'Vault of Gems', gems: 1200, priceTokens: 100_000 },
 };
+// Burn refunds (duplicate, below the price, not on sale) pay the Chest of Gems rate. Derived from that pack, so
+// repricing it reprices refunds too: a refund never pays more gems per token than buying the Chest would.
+export const duplicateRate = () => ({ gems: TOKEN_ITEMS.gems_medium.gems, tokens: TOKEN_ITEMS.gems_medium.priceTokens });
 
 // Exclusive characters. The ONLY way to get them: burn tokens from your own wallet.
 // A burn destroys the tokens (total supply goes down); nobody receives them, not even the treasury.
@@ -31,7 +34,7 @@ export const BURN_ITEMS = {
 export const CLAIM_WINDOW_SEC = 30 * 24 * 3600;
 // If a burn arrives for a character the wallet already owns (e.g. bought in two tabs at once),
 // the player gets gems instead, at the Chest of Gems rate, so the burned tokens are never wasted.
-export const DUPLICATE_RATE = { gems: 550, tokens: 50_000 }; // whole numbers: refunds are computed exactly
+
 
 // Items bought with gems (server ledger). Exclusive characters are NOT sold for gems.
 export const GEM_ITEMS = {

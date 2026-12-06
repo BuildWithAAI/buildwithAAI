@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, DUPLICATE_RATE, TIERS, EARLY_BUYER } from './catalog.js';
-import { isPubkey, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
+import { TOKEN_ITEMS, GEM_ITEMS, BURN_ITEMS, CLAIM_WINDOW_SEC, duplicateRate, TIERS, EARLY_BUYER } from './catalog.js';
+import { isPubkey, isSmallOrderKey, base58Decode, ipKey, onSaleAt, proratedGems, ratioGems, gemsWithBonus, verifyWalletSignature, signInMessage, tierFor, gemMultiplier, checkPayment, checkBurn, priceAt, burnPriceAt, rawToWhole } from './lib.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 8080);
@@ -39,8 +39,10 @@ for (const [id, it] of Object.entries({ ...TOKEN_ITEMS, ...BURN_ITEMS })) {
     if (!Number.isFinite(pp.until) || !Number.isSafeInteger(pp.priceTokens) || pp.priceTokens <= 0) throw new Error(`catalog ${id}: previousPrices entries need a whole-token priceTokens and an until in unix seconds`);
   }
 }
+if (!TOKEN_ITEMS.gems_medium) throw new Error('catalog: keep gems_medium (Chest of Gems): it sets the burn refund rate (retire it instead of deleting it)');
 // A transaction signed just before an item was retired or repriced can land a little later: claims allow this much.
 const CHANGE_GRACE_SEC = 600;
+const PULL_KEEP_MS = 365 * 24 * 3600_000; // gold-pull records (see /api/withdraw-gold)
 
 const earlyBuyers = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'server/early-buyers.json'), 'utf8')));
 
@@ -396,7 +398,8 @@ const routes = {
       // the lowest price of the CHANGE_GRACE_SEC before it, for a burn signed just before a price rise.
       const price = burnPriceAt(item, tx.blockTime, earlyBuyers.has(w), CHANGE_GRACE_SEC);
       const check = checkBurn(tx, { wallet: w, mint: MINT, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC });
-      const refund = (raw) => ratioGems(raw, check.decimals, DUPLICATE_RATE.gems, DUPLICATE_RATE.tokens);
+      const rate = duplicateRate();
+      const refund = (raw) => ratioGems(raw, check.decimals, rate.gems, rate.tokens);
       // Below the price: refunded as gems, unless it is dust worth less than one gem.
       if (!check.ok && !(check.reason === 'underburned' && refund(check.burned) >= 1)) return [402, { error: check.reason }];
       const p = player(w);
@@ -424,7 +427,7 @@ const routes = {
   'POST /api/nonce': async (req, body) => {
     if (!allow('nonce:' + clientKey(req), 30)) return [429, { error: 'too_many_requests' }];
     const wallet = str(body.wallet);
-    if (!B58_KEY.test(wallet) || !isPubkey(wallet)) return [400, { error: 'bad_wallet' }];
+    if (!B58_KEY.test(wallet) || !isPubkey(wallet) || isSmallOrderKey(base58Decode(wallet))) return [400, { error: 'bad_wallet' }];
     const nonce = issueNonce(wallet);
     return [200, { nonce, message: signInMessage({ ...site(req), wallet, nonce, issuedAt: new Date(Number(nonce.slice(0, 13))).toISOString() }) }];
   },
@@ -521,7 +524,9 @@ const routes = {
     if (gold > 0) { // no write (and no new row) when there is nothing to move
       const p = player(w);
       p.gold = 0;
-      if (id) p.pulls = [{ id, gold }, ...(p.pulls || [])].slice(0, 10);
+      // every pull that moved gold is kept for a year (each one cost a gem purchase, so this is bounded by spending):
+      // a device whose reply was lost can come back much later, after many pulls from other devices
+      if (id) p.pulls = [{ id, gold, at: Date.now() }, ...(p.pulls || []).filter((x) => !(Date.now() - x.at > PULL_KEEP_MS))];
       save();
     }
     return [200, { gold, profile: { ...prof, gold: 0 } }];

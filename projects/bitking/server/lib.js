@@ -28,12 +28,23 @@ export function isPubkey(str) {
 }
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+// Small-order Ed25519 points (the 8 torsion points, in any encoding). Nobody holds a key for them, but OpenSSL's verify
+// accepts forged signatures for them (e.g. the System Program address 1111…1), so they can never sign in.
+const P25519 = 2n ** 255n - 19n;
+const Y8 = 0x7a03ac9277fdc74ec6cc392cfa53202a0f67100d760b3cba4fd84d3d706a17c7n; // y of the order-8 points
+const SMALL_ORDER_Y = new Set([0n, 1n, P25519 - 1n, Y8, P25519 - Y8]);
+export function isSmallOrderKey(raw) {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? raw[i] & 0x7f : raw[i]); // little-endian, sign bit cleared
+  return SMALL_ORDER_Y.has(y % P25519);
+}
 
 /** Verify a Phantom signMessage signature (base64) over `message` by `wallet` (base58). */
 export function verifyWalletSignature(wallet, message, signatureB64) {
   try {
     if (!isPubkey(wallet) || typeof signatureB64 !== 'string' || signatureB64.length > 200) return false;
     const raw = base58Decode(wallet);
+    if (isSmallOrderKey(raw)) return false;
     const key = crypto.createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
     const sig = Buffer.from(signatureB64, 'base64');
     if (sig.length !== 64) return false;
