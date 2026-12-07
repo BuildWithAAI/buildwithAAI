@@ -104,3 +104,26 @@ any Champion vs no Champion: 48.8% (773 games)
 #   505: 49.5 / 48.4 / 49.8
 #   606: 53.1 / 46.3 / 50.1
 # Pooled over 8 seeds (16,000 paired games each, 95% CI ±0.8): Bull 51.6%, Astro 47.5%, Shogun 49.5%
+
+# After forced moves stopped taking ground units over the river (round 25): node tools/balance-sim.mjs 0 <seed> 1000
+# Paired Champion test (2000 games each): Bull / Astro / Shogun
+#     7: 49.5 / 47.5 / 49.2
+#    21: 51.5 / 46.7 / 47.9
+#   101: 50.7 / 48.0 / 47.1
+#   202: 53.0 / 49.5 / 48.5
+#   303: 51.4 / 45.5 / 51.9
+#   404: 49.6 / 47.2 / 49.8
+#   505: 49.6 / 47.6 / 48.0
+#   606: 52.4 / 46.8 / 51.2
+# Pooled over 8 seeds (16,000 paired games each, 95% CI ±0.8): Bull 51.0%, Astro 47.4%, Shogun 49.2%
+# Watchlist: node tools/balance-sim.mjs 3000 <seed> 0
+== seed 7
+Frog Pond 60.5 | Degen Gremlins 58.6 | The Whale 57.4 | Anon Sage 55.4 | Laser Eyes 54.5 | Shiba Ronin 52.2
+Moon Pups 50.7 | HODL Knight 50.1 | Bull Champion 50.0 | Swamp Shogun 50.0 | Pump Bolt 48.6 | Astro Alpha 48.5
+Swamp Sniper 47.6 | Rug Pull 47.5 | Liquidation 45.3 | Mining Rig 44.5 | Rocket Shiba 40.4 | Ribbit Oracle 37.4
+any Champion vs no Champion: 47.4% (735 games)
+== seed 21
+Degen Gremlins 62.2 | Frog Pond 61.0 | Laser Eyes 56.7 | Anon Sage 56.1 | The Whale 54.3 | Moon Pups 52.2
+Shiba Ronin 52.1 | Bull Champion 50.4 | Pump Bolt 50.3 | Swamp Shogun 49.9 | Astro Alpha 49.5 | HODL Knight 49.4
+Swamp Sniper 47.4 | Liquidation 45.9 | Rug Pull 44.7 | Mining Rig 42.0 | Rocket Shiba 40.8 | Ribbit Oracle 35.4
+any Champion vs no Champion: 49.5% (773 games)

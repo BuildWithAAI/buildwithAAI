@@ -29,7 +29,7 @@ node tools/balance-sim.mjs 3000 7 500   # AI vs AI: matches, seed, Champion pair
 ```
 Metrics: **with-vs-without** (games where exactly one deck has the card: how often that deck wins; target 45–55%), **any Champion vs none**, and the **paired Champion test** (same 7 cards + Champion vs + an ordinary card; target ≤ 52%). Latest run: `tools/balance-results.txt`.
 
-Watchlist (with-vs-without, AI vs AI, seeds 7 and 21): strong: Degen Gremlins (61–63%), Frog Pond (61%), Anon Sage, The Whale (56–57%); weak: Ribbit Oracle (35–38%), Rocket Shiba (39–42%), Mining Rig (43–45%), Liquidation (45–46%). The earlier "win% when in deck" metric hid this spread.
+Watchlist (with-vs-without, AI vs AI, seeds 7 and 21): strong: Degen Gremlins (59–62%), Frog Pond (60–61%), Anon Sage, Laser Eyes, The Whale (54–57%); weak: Ribbit Oracle (35–37%), Rocket Shiba (40–41%), Mining Rig (42–45%), Liquidation, Rug Pull (45–48%). The earlier "win% when in deck" metric hid this spread.
 
 ## Art & characters
 Original crypto-themed art in `public/assets/` (generated for this project). Theme: **Bull Kingdom** (you, orange/gold) vs **Bear Empire** (enemy, purple/crimson).
@@ -58,7 +58,7 @@ Every card has one ability that gives it a job (stats live in `public/sim.js`):
 | Frog Pond | 5 | Spawner building | Spawns a Froglet every 5s for 40s, and 2 more when destroyed. |
 | Rug Pull | 2 | Control spell | Yanks enemies in the area into its center and cancels charges and dashes. 80 damage, 25% to towers. |
 
-🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins on average Bull 51.6%, Astro 47.5%, Shogun 49.5% (8 seeds, 16,000 paired games each, ±0.8% at 95% confidence; single runs of 2,000 games range 46–53% from sampling noise). Bull stays on the watchlist. Details: `tools/balance-results.txt`. Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
+🔥 = exclusive Champion (burn to unlock). Pay-to-win gate: a deck with a Champion vs the same deck with an ordinary 8th card wins on average Bull 51.0%, Astro 47.4%, Shogun 49.2% (8 seeds, 16,000 paired games each, ±0.8% at 95% confidence; single runs of 2,000 games range 45–53% from sampling noise). Bull stays on the watchlist. Details: `tools/balance-results.txt`. Champions add new ways to play, not raw power. Only one Champion per deck, and only one on the field at a time.
 
 Full world, factions and character bios: [LORE.md](LORE.md). Plan: [ROADMAP.md](ROADMAP.md).
 
