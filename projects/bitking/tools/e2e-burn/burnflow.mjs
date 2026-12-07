@@ -680,12 +680,22 @@ try {
       const t = sessionStorage.getItem('bitking.session.v1'), buy = () => fetch('/api/spend', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` }, body: JSON.stringify({ itemId: 'gold_chest', cost: 50, grants: { gold: 1000 } }) });
       while ((await buy()).ok);
     });
+    { // opening the Store reads the profile again: it shows the gems the server has now
+      const menuPill = await page.textContent('#gemPill');
+      await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+      await page.waitForFunction((g) => document.querySelector('#gemPill2')?.textContent === `💎 ${g}`, server().gems, { timeout: 5000 }).catch(() => {});
+      check('gems spent in another tab: opening the Store shows the count the server has now', menuPill !== `💎 ${server().gems}` && await page.textContent('#gemPill2') === `💎 ${server().gems}`, `menu ${menuPill}, store ${await page.textContent('#gemPill2')}, server ${server().gems}`);
+      await page.click('#store .back');
+    }
+    // the other tab spends after this tab's Store was opened (its re-read on opening is faked too)
     const stale = /\/api\/(profile|withdraw-gold)$/;
     await page.route(stale, async (r) => { const res = await r.fetch(); const j = await res.json(); (j.profile ?? j).gems = 500; await r.fulfill({ response: res, json: j }); });
     await page.reload(); await page.waitForFunction(() => document.querySelector('#gemPill')?.textContent === '💎 500', null, { timeout: 10000 });
     await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
-    await page.unroute(stale);
+    const reread = page.waitForResponse((r) => r.url().endsWith('/api/profile'), { timeout: 10000 }).catch(() => {});
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
+    await reread; await page.waitForTimeout(200);
+    await page.unroute(stale);
     const chest = page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button');
     const had = server().gems;
     await chest.click();
@@ -717,6 +727,9 @@ try {
     await page.unroute(noBalance);
     await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
   }
+
+  // every Store opening reads the profile again: let the per-wallet limit (60 a minute) start afresh before the claims
+  await page.waitForTimeout(61_000);
 
   // the reply to a daily claim is lost after the server credited it: the player is told, and the gems are fetched again
   {
@@ -765,17 +778,19 @@ try {
     await page.route(stale, async (r) => { const res = await r.fetch(); const j = await res.json(); Object.assign(j.profile ?? j, { canClaimDaily: true }); await r.fulfill({ response: res, json: j }); });
     await page.reload(); await page.waitForFunction(() => /\d/.test(document.querySelector('#gemPill')?.textContent || ''), null, { timeout: 10000 });
     await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
-    await page.unroute(stale);
+    // the other tab claims after this tab's Store was opened (its re-reads on opening are faked too)
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     const daily = page.locator('#perks button', { hasText: 'Claim daily' });
     await daily.waitFor({ timeout: 10000 });
     const had = server().gems;
     let claimReqs = 0; // a double tap while the first claim is on its way sends one claim, also after the Store was redrawn
-    await page.route('**/api/claim', async (r) => { claimReqs++; await new Promise((x) => setTimeout(x, 1500)); await r.continue(); });
+    await page.route('**/api/claim', async (r) => { claimReqs++; await new Promise((x) => setTimeout(x, 3000)); await r.continue(); });
     await daily.click({ force: true }); await page.waitForTimeout(100); await daily.click({ force: true });
-    await page.click('#store .back'); await page.click('#storeBtn'); await daily.waitFor({ timeout: 1000 }).catch(() => {});
+    const reread = page.waitForResponse((r) => r.url().endsWith('/api/profile'), { timeout: 10000 }).catch(() => {});
+    await page.click('#store .back'); await page.click('#storeBtn'); await reread; await daily.waitFor({ timeout: 1000 }).catch(() => {});
     const redrawnDisabled = await daily.isDisabled().catch(() => null);
     await daily.click({ force: true, timeout: 1000 }).catch(() => {});
+    await page.unroute(stale); // before the refusal: the re-read after it gets the real profile
     await waitToast(/not_eligible/, 10000);
     await page.waitForFunction(() => ![...document.querySelectorAll('#perks button')].some((b) => b.textContent.includes('Claim daily')), null, { timeout: 5000 }).catch(() => {});
     await page.unroute('**/api/claim');
@@ -1127,7 +1142,9 @@ try {
       await page.waitForTimeout(800); // the restored session's gold pull (also faked) has answered
       const sigA = encodeB58(crypto.randomBytes(64)), sigB = encodeB58(crypto.randomBytes(64));
       let openGate; const gate = new Promise((x) => { openGate = x; });
+      const reread = page.waitForResponse((r) => r.url().endsWith('/api/profile'), { timeout: 10000 }).catch(() => {}); // the Store's re-read on opening
       await page.route('**/api/burn', async (r) => { // the server's answer for a claim settled before: the real (lower) profile
+        await reread; await new Promise((x) => setTimeout(x, 200)); // after the Store's re-read on opening (faked: the old bonus) was taken in
         if (r.request().postDataJSON().signature === sigB) await gate; // the pass is still busy with this one
         const prof = await (await fetch(`http://127.0.0.1:${port}/api/profile`, { headers: { authorization: r.request().headers().authorization } })).json();
         await r.fulfill({ json: { alreadyClaimed: true, profile: prof } });
