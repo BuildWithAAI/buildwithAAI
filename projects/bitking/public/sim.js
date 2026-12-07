@@ -356,12 +356,16 @@ export function createBattle(opts) {
       if (u.kind === 'tower' && b.overtime && !u.king) { u.hp -= u.maxHp * OT_DECAY * dt; if (u.hp <= 0) { onDeath(u); continue; } }
       if (u.kind === 'tower' || u.kind === 'building') {
         if (u.kind === 'tower' && !u.active) continue;
+        // towers shoot troops first, then buildings (one dropped in the pocket); buildings shoot troops only.
+        // A tower aiming at a building looks again every tick, so a troop that comes into reach is shot instead.
         if (!(canHit(u, u.target) && dist(u, u.target) <= reachOf(u, u.target) && u.target.kind === 'unit')) {
           u.target = null; let bd = Infinity;
           for (const o of b.ents) {
-            if (o.kind !== 'unit' || !canHit(u, o)) continue;
+            if (!(o.kind === 'unit' || (u.kind === 'tower' && o.kind === 'building')) || !canHit(u, o)) continue;
             const d = dist(u, o);
-            if (d <= reachOf(u, o) && d < bd) { bd = d; u.target = o; }
+            if (d > reachOf(u, o)) continue;
+            const score = d + (o.kind === 'building' ? 1e6 : 0);
+            if (score < bd) { bd = score; u.target = o; }
           }
         }
         u.cd -= dt * slowF;

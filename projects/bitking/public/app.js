@@ -225,7 +225,8 @@ $('walletBtn').onclick = async () => {
   if (session) return show('store');
   const p = provider();
   if (!p) {
-    if (/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    // iPadOS browsers send a desktop Mac user agent by default: a Mac with a touch screen is an iPad
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
       location.href = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`;
     } else toast('Install the Phantom wallet to connect', 3000);
     return;

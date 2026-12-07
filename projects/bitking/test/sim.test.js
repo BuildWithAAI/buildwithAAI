@@ -444,3 +444,41 @@ test('a knockback or a Rug Pull never takes a ground unit over the river: it sto
     assert.ok(w.y <= RIVER_MID, `${spell}: still on its own side (y=${w.y.toFixed(1)}, middle ${RIVER_MID})`);
   }
 });
+
+test('towers shoot a building in their reach (one dropped in the pocket), troops first; a building never shoots a building', () => {
+  for (const key of ['pond', 'cannon']) {
+    const b = battle('bolt');
+    const g = b.ents.find((u) => u.team === 'e' && u.kind === 'tower' && !u.king && u.side === 0);
+    g.hp = 1; assert.equal(b.play('p', handIdx(b, 'p', 'bolt'), g.x, g.y), null);
+    run(b, 2);
+    const king = b.ents.find((u) => u.team === 'e' && u.king);
+    assert.ok(g.hp <= 0 && king.active, 'the guard fell and the King woke');
+    b.bits.p = 10; assert.equal(b.play('p', handIdx(b, 'p', key), 150, 220), null, `${key} in the pocket`);
+    const bld = b.ents.filter((u) => u.team === 'p' && u.key === key).at(-1);
+    assert.ok(Math.hypot(bld.x - king.x, bld.y - king.y) < king.range + king.r + bld.r, 'inside the King\'s reach');
+    const step = (s) => { for (let t = 0; t < s; t += 0.05) { b.ents = b.ents.filter((u) => u.key !== 'froglet'); b.step(0.05); } };
+    step(1.2); // deployed
+    const hp0 = bld.hp;
+    step(3);
+    assert.equal(king.target, bld, `${key}: the King aims at the building`);
+    assert.ok(hp0 - bld.hp > (bld.maxHp / bld.lifetime) * 3 + 1, `${key}: it takes more than its lifetime decay (${(hp0 - bld.hp).toFixed(1)})`);
+    b.bits.p = 10; assert.equal(b.play('p', handIdx(b, 'p', 'knight'), 125, 222), null, 'knight in the pocket'); // a troop comes into reach
+    const knight = b.ents.find((u) => u.team === 'p' && u.key === 'knight');
+    assert.ok(Math.hypot(knight.x - king.x, knight.y - king.y) > Math.hypot(bld.x - king.x, bld.y - king.y), 'the troop is farther than the building');
+    assert.ok(Math.hypot(knight.x - king.x, knight.y - king.y) < king.range + king.r + knight.r, 'the troop is in reach');
+    step(0.1);
+    assert.equal(king.target, knight, `${key}: the King turns to the troop`);
+  }
+  // an enemy Mining Rig next to the player's Frog Pond: it does not shoot the Pond
+  const b = battle('pond', 'cannon');
+  assert.equal(b.play('p', handIdx(b, 'p', 'pond'), 120, 400), null);
+  run(b, 1.2);
+  const pond = b.ents.find((u) => u.team === 'p' && u.key === 'pond');
+  assert.equal(b.play('e', handIdx(b, 'e', 'cannon'), 120, 240), null);
+  run(b, 1.2);
+  const cannon = b.ents.find((u) => u.team === 'e' && u.key === 'cannon');
+  cannon.x = pond.x + 40; cannon.y = pond.y; // moved beside it (no deploy zone allows that)
+  let aimed = false;
+  for (let t = 0; t < 3; t += 0.05) { b.ents = b.ents.filter((u) => u.key !== 'froglet'); b.step(0.05); if (cannon.target === pond) aimed = true; }
+  assert.ok(!aimed, 'the Mining Rig never aims at the Frog Pond');
+});

@@ -37,7 +37,7 @@ Not everyone in Blockhaven serves a crown. The **Meme Tribes** are free peoples 
 
 ### 🐸 The Marsh Clans — frogs of the Liquidity Swamp
 A vast swamp where the Genesis Block's overflow pooled into glowing water. The frogs who live there are calm, wise, a little weird, and older than any kingdom. They croak prophecies nobody understands until it is too late.
-- **Ribbit Oracle**: a tree-frog shaman who heals allies with swamp water. Speaks only in riddles. *"The pond remembers."*
+- **Ribbit Oracle**: a tree-frog shaman who heals allied troops with swamp water. Speaks only in riddles. *"The pond remembers."*
 - **Swamp Sniper**: a poison-dart frog who never misses and never explains. Rumor says she has been aiming at the same target for three seasons.
 
 ### 🐕 The Moon Pack — shibas of the Rocket Peaks

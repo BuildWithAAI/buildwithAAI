@@ -1407,6 +1407,32 @@ try {
     await ctx.close();
   }
 
+  // Connect Wallet without Phantom: phones and tablets open the page in Phantom's app, desktops are told to install it.
+  // iPadOS browsers send a desktop Mac user agent, so an iPad is a Mac with a touch screen.
+  {
+    const tries = [
+      ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1', 5, true],
+      ['iPad (desktop user agent)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 5, true],
+      ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 0, false],
+    ];
+    const seen = [];
+    for (const [name, userAgent, touch, deepLink] of tries) {
+      const ctx = await browser.newContext({ userAgent });
+      await ctx.addInitScript((n) => { Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => n }); }, touch);
+      let opened = null;
+      await ctx.route('https://phantom.app/**', (r) => { opened = r.request().url(); return r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Phantom</body></html>' }); });
+      const p3 = await ctx.newPage();
+      await p3.goto(`http://127.0.0.1:${port}/`);
+      await p3.click('#walletBtn');
+      await p3.waitForTimeout(1500);
+      const said = await p3.textContent('#toast').catch(() => '');
+      const ok = deepLink ? !!opened && opened.startsWith(`https://phantom.app/ul/browse/${encodeURIComponent(`http://127.0.0.1:${port}/`)}`) : !opened && /Install the Phantom wallet/.test(said);
+      seen.push(`${name}: ${opened ? 'opened Phantom' : `toast "${said}"`}${ok ? '' : ' (wrong)'}`);
+      await ctx.close();
+    }
+    check('Connect Wallet without Phantom: an iPhone and an iPad open the game in Phantom, a Mac is told to install it', seen.every((x) => !x.endsWith('(wrong)')), seen.join(' | '));
+  }
+
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   check('server ledger: entitlements + burns recorded', ['card_astro', 'card_shogun', 'card_champion'].every((e) => db.players[WALLET].entitlements.includes(e)) && db.burns.count === 15 && db.burns.unlocks === 4, JSON.stringify(db.burns));
   const real = errors.filter((e) => !e.includes('net::ERR_FAILED') && !/status of (40[1249]|429|50[23])/.test(e) && !/^503 Service Unavailable/.test(e)); // injected failures (incl. the stalled RPC); expected 401/402/404/409 replies
