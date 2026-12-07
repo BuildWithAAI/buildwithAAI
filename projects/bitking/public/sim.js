@@ -181,14 +181,24 @@ export function createBattle(opts) {
       if (o.hp > 0 && o.kind !== 'tower') {
         const untouchable = o.invulnT > 0; // a dashing Ronin: no damage, stun, knockback or slow (Rug Pull's pull still lands)
         if (stunFor && !untouchable) stun(o, stunFor);
-        if (pull && o.kind === 'unit') { o.x = x + (o.x - x) * (1 - pull); o.y = y + (o.y - y) * (1 - pull); cancelMomentum(o); o.target = null; }
+        if (pull && o.kind === 'unit') { const bottom = o.y > RIVER_MID; o.x = x + (o.x - x) * (1 - pull); o.y = y + (o.y - y) * (1 - pull); keepSide(o, bottom); cancelMomentum(o); o.target = null; }
         if (knockback && o.kind === 'unit' && !untouchable) push(o, x, y, knockback);
       }
     }
   }
   function push(o, fromX, fromY, d) {
-    const dx = o.x - fromX, dy = o.y - fromY, len = Math.hypot(dx, dy) || 1;
+    const dx = o.x - fromX, dy = o.y - fromY, len = Math.hypot(dx, dy) || 1, bottom = o.y > RIVER_MID;
     o.x = clamp(o.x + (dx / len) * d, o.r, W - o.r); o.y = clamp(o.y + (dy / len) * d, o.r, H - o.r);
+    keepSide(o, bottom);
+  }
+  /**
+   * A ground unit crosses the river only by walking over a bridge (pathStep). Being moved by something else (pushed apart
+   * from other units, knocked back, pulled by Rug Pull) never takes it past the river's middle: it stops there.
+   * Flying units and Rocket Shiba cross anywhere. (Tongue Lash's yank is a move by design: it lands next to the Shogun.)
+   */
+  function keepSide(u, bottom) {
+    if (u.air || CARDS[u.key]?.riverJump || (u.y > RIVER_MID) === bottom) return;
+    u.y = bottom ? RIVER_MID + 0.01 : RIVER_MID;
   }
   function onDeath(e) {
     b.fx.push({ x: e.x, y: e.y, t: 0.45, max: 0.45, kind: 'boom', r: e.kind === 'tower' ? 50 : 22 });
@@ -416,13 +426,14 @@ export function createBattle(opts) {
 
     // separation (ground with ground, air with air)
     const units = b.ents.filter((e) => e.kind === 'unit' && e.hp > 0 && !e.dashing);
+    const sides = units.map((u) => u.y > RIVER_MID); // taken after walking: a push apart never moves a ground unit over the river
     for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
       const a = units[i], c2 = units[j];
       if (a.air !== c2.air) continue;
       const d = dist(a, c2), min = a.r + c2.r;
       if (d > 0 && d < min) { const p = (min - d) / 2, nx = (c2.x - a.x) / d, ny = (c2.y - a.y) / d; a.x -= nx * p; a.y -= ny * p; c2.x += nx * p; c2.y += ny * p; }
     }
-    for (const u of units) u.x = clamp(u.x, u.r, W - u.r);
+    units.forEach((u, i) => { u.x = clamp(u.x, u.r, W - u.r); keepSide(u, sides[i]); });
 
     for (const p of b.projs) {
       const tx = p.target ? p.target.x : p.tx, ty = p.target ? p.target.y : p.ty;

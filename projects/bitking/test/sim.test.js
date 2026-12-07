@@ -414,3 +414,33 @@ test('a Frog Pond on the front row of the deploy zone: its Froglets still cross 
     assert.ok(BRIDGES.some((bx) => Math.abs(at.x - bx) < 25), `${team}: crossed at x=${at.x.toFixed(1)} (bridges at ${BRIDGES})`);
   }
 });
+
+test('units stacked on the front row push each other apart, never over the river: they cross at a bridge', () => {
+  for (const [team, y0, dir] of [['p', RIVER_BOT + 6, 1], ['e', RIVER_TOP - 6, -1]]) {
+    const b = createBattle({ decks: { p: deck('golem'), e: deck('golem') }, seed: 1 });
+    b.bits[team] = 10;
+    for (const [k, dy] of [['golem', 0], ['knight', 6], ['swarm', 12]]) { b.hands[team][0] = k; assert.equal(b.play(team, 0, 180, y0 + dir * dy), null, `${team}: ${k} is a valid drop`); }
+    const crossed = new Map(); // unit -> x where it first reached the other bank
+    for (let i = 0; i < 400; i++) {
+      b.step(0.05);
+      for (const u of b.ents) if (u.team === team && u.kind === 'unit' && !u.air && !crossed.has(u) && (team === 'p' ? u.y < RIVER_TOP : u.y > RIVER_BOT)) crossed.set(u, u.x);
+    }
+    assert.ok(crossed.size >= 3, `${team}: units reached the other bank (${crossed.size})`);
+    for (const [u, x] of crossed) assert.ok(BRIDGES.some((bx) => Math.abs(x - bx) < 25), `${team}: ${u.key} crossed at x=${x.toFixed(1)} (bridges at ${BRIDGES})`);
+  }
+});
+
+test('a knockback or a Rug Pull never takes a ground unit over the river: it stops at the middle', () => {
+  for (const [spell, cy] of [['fireball', 296], ['rugpull', 350]]) {
+    const b = battle(spell);
+    b.hands.e[0] = 'golem'; assert.equal(b.play('e', 0, 180, 300), null);
+    run(b, 1.1); // deployed
+    const w = b.ents.find((u) => u.team === 'e' && u.key === 'golem');
+    w.x = 180; w.y = 312; w.stunT = 5; // on its own bank by the river, away from the bridges, held still
+    assert.equal(b.play('p', handIdx(b, 'p', spell), 180, cy), null);
+    run(b, 2);
+    assert.ok(w.hp < w.maxHp, `${spell}: hit`);
+    assert.ok(w.y > 320, `${spell}: moved toward the river (y=${w.y.toFixed(1)})`);
+    assert.ok(w.y <= RIVER_MID, `${spell}: still on its own side (y=${w.y.toFixed(1)}, middle ${RIVER_MID})`);
+  }
+});

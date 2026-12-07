@@ -19,6 +19,7 @@ No dependencies. Node 20+.
 - Overtime: 2 extra minutes, ×2 then ×3 Bits; next tower wins (if two towers fall in the same instant, the first one decides; a later one scores nothing). Side towers crumble 0.5% HP per second so overtime always ends. If still tied, the side with the lowest-HP tower loses.
 - A sleeping King wakes when hit or when a side tower falls (gold flash + alert).
 - Every stun (Pump Bolt, Moonshot, Tongue Lash) resets the target's attack: its wind-up restarts, Hashrate and Laser Focus build up from zero again, and charges and dashes end. A stun stops actions (moving, attacking, healing, spawning), not the clock: ability and dash cooldowns, slows and a building's lifetime keep counting down.
+- Ground units cross the river only by walking over a bridge (flying units and Rocket Shiba cross anywhere). Being pushed apart by other units, knocked back (Liquidation, Stampede) or pulled by Rug Pull never takes a ground unit past the river's middle; Tongue Lash's yank is the one move that can (it lands the target next to the Shogun).
 - Pocket: once you destroy an enemy guard tower, you can also deploy on that side of their half, up to 5 tiles from the river (highlighted like your own side while aiming).
 
 ## Balance
