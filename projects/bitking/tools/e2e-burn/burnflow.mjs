@@ -393,8 +393,10 @@ try {
     if (resetSecret) fs.rmSync(path.join(dataDir, 'secret'));
     await startServer();
   }
+  // the Store's re-read on opening has been answered before the server stops (else the page logs a refused connection)
+  const storeOpened = async () => { const reread = page.waitForResponse((r) => r.url().endsWith('/api/profile'), { timeout: 10000 }); await page.click('#storeBtn'); await reread; };
   await signIn();
-  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await storeOpened(); await page.waitForSelector('#burnItems .item.exclusive');
   await restartServer({ resetSecret: false });
   check('server restart keeps the session', (await page.evaluate(() => fetch('/api/profile', { headers: { authorization: 'Bearer ' + sessionStorage.getItem('bitking.session.v1') } }).then((r) => r.status))) === 200);
   await restartServer({ resetSecret: true });
@@ -407,7 +409,7 @@ try {
   // the session dies WHILE the wallet popup is open (another request gets 401): the sent burn must not be lost
   await page.click('#store .back');
   await signIn();
-  await page.click('#storeBtn'); await page.waitForSelector('#burnItems .item.exclusive');
+  await storeOpened(); await page.waitForSelector('#burnItems .item.exclusive');
   await page.waitForSelector('#perks button:has-text("Claim daily")');
   duringSign = async () => {
     await restartServer({ resetSecret: true });
