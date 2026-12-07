@@ -225,8 +225,9 @@ $('walletBtn').onclick = async () => {
   if (session) return show('store');
   const p = provider();
   if (!p) {
-    // iPadOS browsers send a desktop Mac user agent by default: a Mac with a touch screen is an iPad
-    if (/Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+    // iPadOS and Android tablets (Chrome's default "desktop site" on large screens) send desktop user agents: a Mac or
+    // X11 Linux with a touch screen is a tablet (Chromebooks say 'X11; CrOS' and can install the extension)
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh|X11; Linux/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
       location.href = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`;
     } else toast('Install the Phantom wallet to connect', 3000);
     return;

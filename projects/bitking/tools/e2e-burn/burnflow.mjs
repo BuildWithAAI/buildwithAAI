@@ -1414,6 +1414,9 @@ try {
       ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1', 5, true],
       ['iPad (desktop user agent)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 5, true],
       ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 0, false],
+      ['Android tablet (desktop user agent)', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 5, true],
+      ['Linux PC', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 0, false],
+      ['Chromebook (touch screen)', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 10, false],
     ];
     const seen = [];
     for (const [name, userAgent, touch, deepLink] of tries) {
@@ -1430,7 +1433,7 @@ try {
       seen.push(`${name}: ${opened ? 'opened Phantom' : `toast "${said}"`}${ok ? '' : ' (wrong)'}`);
       await ctx.close();
     }
-    check('Connect Wallet without Phantom: an iPhone and an iPad open the game in Phantom, a Mac is told to install it', seen.every((x) => !x.endsWith('(wrong)')), seen.join(' | '));
+    check('Connect Wallet without Phantom: an iPhone, an iPad and an Android tablet (desktop user agents) open the game in Phantom, a Mac, a PC and a Chromebook are told to install it', seen.every((x) => !x.endsWith('(wrong)')), seen.join(' | '));
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
