@@ -593,9 +593,9 @@ try {
 
   // a gem-store price changed after this tab loaded the store: the server refuses it, nothing is charged, the new price shows
   {
-    let stale = true;
+    let stale = true, holdRefetch = null;
     await page.route('**/api/config', async (r) => {
-      if (!stale) return r.continue();
+      if (!stale) { await holdRefetch; return r.continue(); }
       stale = false;
       const res = await r.fetch(); const j = await res.json();
       j.gemItems.gold_chest.cost -= 1; // what this tab believes
@@ -605,8 +605,14 @@ try {
     const gemsBefore = await page.evaluate(() => document.querySelector('#gemPill')?.textContent);
     await page.click('#storeBtn'); await page.waitForSelector('#gemItems .item');
     const shown = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
+    let releaseRefetch; holdRefetch = new Promise((x) => { releaseRefetch = x; }); // the new config arrives late
     await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).locator('button').click();
+    await page.waitForTimeout(800); // refused: the tab is fetching the new offer
+    await page.click('#store .back'); await page.click('#storeBtn'); // the Store drawn again meanwhile
+    const meanwhile = { items: await page.locator('#gemItems .item').count(), offline: /Store server offline/.test(await page.textContent('#perks')) };
+    releaseRefetch();
     await waitToast(/This offer just changed/, 8000);
+    check('the store config is kept while the new offer loads: the Store drawn meanwhile still shows its items', meanwhile.items > 0 && !meanwhile.offline, JSON.stringify(meanwhile));
     check('a toast does not swallow taps on what is under it', await page.evaluate(() => { const t = document.querySelector('#toast'), r = t.getBoundingClientRect(); return !t.classList.contains('hidden') && r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== t; }));
     const after = await page.locator('#gemItems .item', { hasText: 'Gold Chest' }).innerText();
     check('a gem-store price changed since the tab loaded: refused, nothing charged, new price shown', /49 💎/.test(shown) && /50 💎/.test(after) && gemsBefore === await page.evaluate(() => document.querySelector('#gemPill')?.textContent), `${shown.replace(/\s+/g, ' ')} -> ${after.replace(/\s+/g, ' ')}`);
@@ -1410,18 +1416,24 @@ try {
   // Connect Wallet without Phantom: phones and tablets open the page in Phantom's app, desktops are told to install it.
   // iPadOS browsers send a desktop Mac user agent, so an iPad is a Mac with a touch screen.
   {
-    const tries = [
-      ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1', 5, true],
-      ['iPad (desktop user agent)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 5, true],
-      ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 0, false],
-      ['Android tablet (desktop user agent)', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 5, true],
-      ['Linux PC', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 0, false],
-      ['Chromebook (touch screen)', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 10, false],
+    const LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const tries = [ // name, user agent, touch points, primary pointer coarse (touch only), opens Phantom
+      ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1', 5, true, true],
+      ['iPad (desktop user agent)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 5, true, true],
+      ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15', 0, false, false],
+      ['Android tablet (desktop user agent)', LINUX, 5, true, true],
+      ['Linux touch-screen laptop (touchpad)', LINUX, 10, false, false],
+      ['Linux PC', LINUX, 0, false, false],
+      ['Chromebook (touch screen)', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 10, true, false],
     ];
     const seen = [];
-    for (const [name, userAgent, touch, deepLink] of tries) {
+    for (const [name, userAgent, touch, coarse, deepLink] of tries) {
       const ctx = await browser.newContext({ userAgent });
-      await ctx.addInitScript((n) => { Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => n }); }, touch);
+      await ctx.addInitScript(([n, c]) => {
+        Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => n });
+        const mm = window.matchMedia.bind(window);
+        window.matchMedia = (q) => (/^\(\s*pointer\s*:\s*coarse\s*\)$/.test(q) ? { matches: c, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false } : mm(q));
+      }, [touch, coarse]);
       let opened = null;
       await ctx.route('https://phantom.app/**', (r) => { opened = r.request().url(); return r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Phantom</body></html>' }); });
       const p3 = await ctx.newPage();
@@ -1433,7 +1445,7 @@ try {
       seen.push(`${name}: ${opened ? 'opened Phantom' : `toast "${said}"`}${ok ? '' : ' (wrong)'}`);
       await ctx.close();
     }
-    check('Connect Wallet without Phantom: an iPhone, an iPad and an Android tablet (desktop user agents) open the game in Phantom, a Mac, a PC and a Chromebook are told to install it', seen.every((x) => !x.endsWith('(wrong)')), seen.join(' | '));
+    check('Connect Wallet without Phantom: an iPhone, an iPad and an Android tablet (desktop user agents) open the game in Phantom; a Mac, a Linux PC, a Linux touch-screen laptop and a Chromebook are told to install it', seen.every((x) => !x.endsWith('(wrong)')), seen.join(' | '));
   }
 
   const db = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));

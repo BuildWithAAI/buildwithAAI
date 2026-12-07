@@ -225,9 +225,11 @@ $('walletBtn').onclick = async () => {
   if (session) return show('store');
   const p = provider();
   if (!p) {
-    // iPadOS and Android tablets (Chrome's default "desktop site" on large screens) send desktop user agents: a Mac or
-    // X11 Linux with a touch screen is a tablet (Chromebooks say 'X11; CrOS' and can install the extension)
-    if (/Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh|X11; Linux/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+    // Tablets that send desktop user agents: iPadOS sends a Mac one (no Mac has a touch screen); an Android tablet on
+    // Chrome's default "desktop site" sends an X11 Linux one, like a Linux PC, so there touch must also be the primary
+    // input (no mouse or touchpad). Chromebooks ('X11; CrOS') and PCs can install the extension: they get the toast.
+    const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+    if (/Android|iPhone|iPad/i.test(ua) || (/Macintosh/.test(ua) && touch) || (/X11; Linux/.test(ua) && touch && matchMedia('(pointer: coarse)').matches)) {
       location.href = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`;
     } else toast('Install the Phantom wallet to connect', 3000);
     return;
@@ -440,7 +442,8 @@ async function spendGems(itemId, shown) {
   }
   catch (e) {
     if (e.message === 'price_changed') { // the store changed since this tab showed it: show the new offer, charge nothing
-      cfg = null; await loadConfig();
+      // the new offer; the config this tab has stays in use until it arrives (other code reads it meanwhile)
+      const fresh = validConfig(await api('GET', '/api/config').catch(() => null)); if (fresh) cfg = fresh;
       release(); redraw();
       return toast('This offer just changed. Check it and tap again.', 3500);
     }
@@ -688,7 +691,7 @@ async function settleClaim(pb) {
   const token = session;
   if (!token || sessionWallet() !== pb.wallet) return false; // only the wallet that sent it can claim it: keep it
   const burn = pb.kind !== 'purchase';
-  const name = (burn ? cfg.burnItems : cfg.tokenItems)[pb.itemId]?.name || pb.itemId;
+  const name = ((burn ? cfg?.burnItems : cfg?.tokenItems) || {})[pb.itemId]?.name || pb.itemId;
   try {
     const res = await api('POST', burn ? '/api/burn' : '/api/purchase', { itemId: pb.itemId, signature: pb.signature }, token);
     if (!res?.profile) return false; // not the game server's answer (e.g. a page served by something in between): retry
