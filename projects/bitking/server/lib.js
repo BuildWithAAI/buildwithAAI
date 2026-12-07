@@ -101,17 +101,30 @@ function sumRaw(balances, mint, owner) {
   return { total, decimals };
 }
 
+const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
+/** The memo texts of a parsed transaction: its own instructions and the ones its programs called. */
+export function memosOf(tx) {
+  const ixs = [...(tx?.transaction?.message?.instructions || []), ...(tx?.meta?.innerInstructions || []).flatMap((g) => g?.instructions || [])];
+  return ixs.flatMap((ix) => {
+    if (!ix || !MEMO_PROGRAMS.has(ix.programId)) return [];
+    if (typeof ix.parsed === 'string') return [ix.parsed];
+    try { return typeof ix.data === 'string' ? [base58Decode(ix.data).toString('utf8')] : []; } catch { return []; }
+  });
+}
+
 /**
  * Check a parsed transaction (getTransaction, jsonParsed) pays `priceTokens` whole tokens
  * of `mint` from `wallet` to `treasury`. Returns { ok, received, paid, preBalance, decimals } or { ok: false, reason, paid?, decimals? }.
  */
-export function checkPayment(tx, { wallet, mint, treasury, priceTokens, maxAgeSec = 3600, nowSec = Date.now() / 1000 }) {
+export function checkPayment(tx, { wallet, mint, treasury, priceTokens, memo, maxAgeSec = 3600, nowSec = Date.now() / 1000 }) {
   if (!tx) return { ok: false, reason: 'not_found' };
   if (!tx.meta || tx.meta.err !== null) return { ok: false, reason: 'tx_failed' };
   if (tx.blockTime && nowSec - tx.blockTime > maxAgeSec) return { ok: false, reason: 'too_old' };
   const keys = tx.transaction?.message?.accountKeys || [];
   const signed = keys.some((k) => (k.pubkey ?? k) === wallet && k.signer);
   if (!signed) return { ok: false, reason: 'wallet_not_signer' };
+  // `memo`: the payment must carry a memo starting with it, so a transfer to the treasury made for any other reason never counts
+  if (memo !== undefined && !memosOf(tx).some((m) => m.startsWith(memo))) return { ok: false, reason: 'no_memo' };
 
   const preT = sumRaw(tx.meta.preTokenBalances, mint, treasury);
   const postT = sumRaw(tx.meta.postTokenBalances, mint, treasury);

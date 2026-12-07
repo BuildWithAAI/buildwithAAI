@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { base58Decode, isPubkey, isSmallOrderKey, verifyWalletSignature, checkPayment, tierFor, gemMultiplier, ipKey } from '../server/lib.js';
+import { base58Decode, isPubkey, isSmallOrderKey, verifyWalletSignature, checkPayment, memosOf, tierFor, gemMultiplier, ipKey } from '../server/lib.js';
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58(buf) {
@@ -97,6 +97,17 @@ test('rejects underpayment, reporting what this wallet really paid (for a prorat
 test('rejects payment from someone else to the treasury', () => {
   const t = tx({ meta: { err: null, preTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 0)], postTokenBalances: [bal(WALLET, 50_000e6), bal(TREASURY, 10_000e6)] } });
   assert.equal(checkPayment(t, args).reason, 'payer_mismatch');
+});
+test('memos: parsed or raw (base58) data, top-level or called by another program, memo programs only', () => {
+  const M2 = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', M1 = 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo';
+  const t = tx({ transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }], instructions: [
+    { programId: M2, parsed: 'BitKing pack: a' }, { programId: M1, accounts: [], data: b58(Buffer.from('BitKing pack: b')) },
+    { programId: TREASURY, parsed: 'BitKing pack: not a memo' }, { programId: M2, data: '0OIl' }] } } });
+  t.meta = { ...t.meta, innerInstructions: [{ index: 0, instructions: [{ programId: M2, parsed: 'BitKing pack: c' }] }] };
+  assert.deepEqual(memosOf(t), ['BitKing pack: a', 'BitKing pack: b', 'BitKing pack: c']);
+  assert.equal(checkPayment(t, { ...args, memo: 'BitKing pack:' }).ok, true);
+  assert.equal(checkPayment(tx(), { ...args, memo: 'BitKing pack:' }).reason, 'no_memo');
+  assert.deepEqual(memosOf(null), []);
 });
 test('rejects other mints', () => assert.equal(checkPayment(tx(), { ...args, mint: TREASURY }).reason, 'no_token_movement'));
 

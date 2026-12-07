@@ -39,7 +39,7 @@ function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   if (id === 'menu') renderMenu();
   if (id === 'deck') renderDeck();
-  if (id === 'store') renderStore();
+  if (id === 'store') { renderStore(); refreshProfile(); } // gems, offers and tier as they are now (another tab or device may have changed them)
   if (id === 'lore') renderLore();
 }
 document.querySelectorAll('.back').forEach((b) => (b.onclick = () => show('menu')));
@@ -301,7 +301,7 @@ const TRIBES = [
     cannon: ['Building', 'A cannon built from humming crystal engines. Loud, hot, and powered entirely by Bits.', null],
     champion: ['Legendary', 'The BitKing\'s personal guard. He answers only to tokens burned in the royal forge.', 'For the Genesis!'] } },
   { name: '🐸 Marsh Clans', note: 'frogs of the Liquidity Swamp', cards: {
-    oracle: ['Healer', 'A tree-frog shaman who heals allies with glowing swamp water. Speaks only in riddles.', 'The pond remembers.'],
+    oracle: ['Healer', 'A tree-frog shaman who heals allied troops with glowing swamp water. Speaks only in riddles.', 'The pond remembers.'],
     sniper: ['Long range', 'A poison-dart frog who never misses and never explains. She has been aiming at the same target for three seasons.', '...'],
     pond: ['Spawner', 'A sacred pond where the Clans raise their young. Every few breaths, another Froglet hops out ready to fight.', 'Ribbit. Ribbit. Ribbit.'],
     shogun: ['Legendary', 'Warlord of the Liquidity Swamp. His tongue has pulled whales out of the deep and bears off the bridge. Only those who burn an offering at the pond may call him.', 'Come here.'] } },

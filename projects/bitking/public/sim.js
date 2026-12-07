@@ -29,7 +29,7 @@ export const CARDS = {
   pups: { name: 'Moon Pups', role: 'Air swarm', size: 32, cost: 3, type: 'unit', count: 3, hp: 150, dmg: 50, hit: 0.8, range: 10, speed: SPEED.fast, r: 7, sight: 110, air: true,
     ability: 'Flying: crosses the river anywhere. Only units that hit air, towers, spells and Tongue Lash can hit them.' },
   oracle: { name: 'Ribbit Oracle', role: 'Healer', size: 44, cost: 3, type: 'unit', hp: 360, dmg: 50, hit: 1.2, range: 70, speed: SPEED.medium, r: 9, sight: 110, ranged: true, hitsAir: true,
-    heal: { amount: 40, radius: 60, every: 1.5 }, ability: 'Swamp Water: heals nearby allies 40 HP every 1.5s (not itself; heals don\'t stack). Hits air.' },
+    heal: { amount: 40, radius: 60, every: 1.5 }, ability: 'Swamp Water: heals nearby allied troops 40 HP every 1.5s (not itself, towers or buildings; heals don\'t stack). Hits air.' },
   sniper: { name: 'Swamp Sniper', role: 'Ranged control', size: 42, cost: 4, type: 'unit', hp: 300, dmg: 150, hit: 1.8, range: 100, speed: SPEED.medium, r: 9, sight: 130, ranged: true, hitsAir: true,
     slow: { mult: 0.65, time: 2 }, ability: 'Poison Dart: slows the target\'s movement and attacks by 35% for 2s (not towers). Hits air.' },
   champion: { name: 'Bull Champion', role: 'Champion', size: 58, cost: 5, type: 'unit', hp: 780, dmg: 122, hit: 1.5, range: 16, speed: SPEED.medium, r: 12, sight: 120, splash: 24, exclusive: true,

@@ -514,7 +514,7 @@ const routes = {
       // on its own and the best result is used, so one transaction paying two of them is never counted twice.
       const treasuries = [...(TOKEN_ENABLED ? [TREASURY] : []), ...PREVIOUS_TREASURIES.filter((t) => tx.blockTime < t.until + CHANGE_GRACE_SEC).map((t) => t.address)];
       if (!treasuries.length) return [402, { error: 'underpaid' }]; // packs not on sale, and no listed treasury took payments then
-      const checks = treasuries.map((treasury) => checkPayment(tx, { wallet: w, mint: MINT, treasury, priceTokens: price, maxAgeSec: CLAIM_WINDOW_SEC }));
+      const checks = treasuries.map((treasury) => checkPayment(tx, { wallet: w, mint: MINT, treasury, priceTokens: price, memo: 'BitKing pack:', maxAgeSec: CLAIM_WINDOW_SEC }));
       const check = checks.find((c) => c.ok) ?? checks.reduce((a, c) => (BigInt(c.paid ?? '0') > BigInt(a.paid ?? '0') ? c : a));
       const credit = async (result) => {
         const p = player(w);

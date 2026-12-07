@@ -23,19 +23,24 @@ function b58(buf) {
 const fakeSig = (i) => b58(crypto.createHash('sha512').update('pay' + i).digest());
 const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 const WALLET = b58(publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
+const keys2 = crypto.generateKeyPairSync('ed25519'); // a second player (its own claim rate limit)
+const WALLET2 = b58(keys2.publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
 const MINT = 'Tokena1kQ2NyHt9yv7eFiZrGrL8U9RVW7wq8m5zjjR6';
 const TREASURY = 'Feed8SdBBh7NqD3gfnE8uzUan792SYihPpBVWHyYB69e';
 const OLD_TREASURY = b58(crypto.createHash('sha256').update('old treasury').digest());
 const SWITCH = Math.floor(Date.now() / 1000) - 86400; // the treasury moved yesterday (BITKING_PREVIOUS_TREASURIES)
 const raw = (whole) => String(BigInt(whole) * 10n ** 6n);
-function payTx(whole, from = 2_000_000, treasury = TREASURY) { // `from`: the paying account's balance before the payment
+const MEMO = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+const memoIx = (text, programId = MEMO) => ({ program: 'spl-memo', programId, parsed: text, stackHeight: null });
+function payTx(whole, from = 2_000_000, treasury = TREASURY, memos = [memoIx('BitKing pack: gems_small')]) { // `from`: the paying account's balance before the payment
   const bal = (idx, owner, w) => ({ accountIndex: idx, mint: MINT, owner, uiTokenAmount: { amount: raw(w), decimals: 6 } });
   return {
     blockTime: Math.floor(Date.now() / 1000) - 5, slot: 777, version: 'legacy',
-    transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: 'Vote111111111111111111111111111111111111111', signer: false }, { pubkey: 'Stake11111111111111111111111111111111111111', signer: false }], instructions: [] } },
+    transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: 'Vote111111111111111111111111111111111111111', signer: false }, { pubkey: 'Stake11111111111111111111111111111111111111', signer: false }], instructions: memos } },
     meta: { err: null, innerInstructions: [], preTokenBalances: [bal(1, WALLET, from), bal(2, treasury, 0)], postTokenBalances: [bal(1, WALLET, from - whole), bal(2, treasury, whole)] },
   };
 }
+const as2 = (t) => JSON.parse(JSON.stringify(t).replaceAll(WALLET, WALLET2));
 const aged = (t, days) => ({ ...t, blockTime: Math.floor(Date.now() / 1000) - Math.round(days * 86400) });
 const TXS = {
   [fakeSig(1)]: payTx(50_000), [fakeSig(2)]: payTx(50_000), [fakeSig('half')]: payTx(5_000), [fakeSig('dust')]: payTx(50), [fakeSig('old')]: aged(payTx(10_000), 31),
@@ -58,6 +63,12 @@ const TXS = {
   [fakeSig('oldTreasuryLate')]: payTx(50_000, 2_000_000, OLD_TREASURY), // paid the old treasury a day after the move
   [fakeSig('mixOld')]: aged(payTx(40_000), 7 - 300 / 86400), // the old price, 5 min after gems_mix and the tier table changed
   [fakeSig('mixNew')]: aged(payTx(50_000), 7 - 300 / 86400), // the new price at the same time
+  // paid by WALLET2:
+  [fakeSig('noMemo')]: as2(payTx(50_000, 2_000_000, TREASURY, [])), // a plain transfer to the treasury (not a pack payment)
+  [fakeSig('otherMemo')]: as2(payTx(50_000, 2_000_000, TREASURY, [memoIx('rent for March'), memoIx('BitKing burn: excl_astro')])),
+  [fakeSig('memoV1')]: as2(payTx(10_000, 2_000_000, TREASURY, [memoIx('BitKing pack: gems_small', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo')])),
+  [fakeSig('memoInner')]: as2((() => { const t = payTx(10_000, 2_000_000, TREASURY, []); t.meta.innerInstructions = [{ index: 0, instructions: [memoIx('BitKing pack: gems_small')] }]; return t; })()),
+  [fakeSig('memoFake')]: as2(payTx(50_000, 2_000_000, TREASURY, [memoIx('BitKing pack: gems_small', 'Vote111111111111111111111111111111111111111')])), // the text, but not from the memo program
 };
 let liveBalance = 6_000_000; // Lord
 let balanceDown = false, slowTx = false;
@@ -142,6 +153,22 @@ test('an underpaid gem pack credits gems in proportion to what arrived (no bonus
   assert.deepEqual([dust.status, dust.body.error], [402, 'underpaid']); // 50 tokens = 0.5 gem
   const old = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig('old') }, { token });
   assert.deepEqual([old.status, old.body.error], [402, 'too_old']);
+});
+
+test('only a transfer that carries a `BitKing pack:` memo is a pack payment: other transfers to the treasury are refused', async () => {
+  const { nonce, message } = (await api('POST', '/api/nonce', { wallet: WALLET2 }, { xff: '198.51.100.8' })).body;
+  const login = await api('POST', '/api/login', { wallet: WALLET2, nonce, signature: crypto.sign(null, Buffer.from(message), keys2.privateKey).toString('base64') }, { xff: '198.51.100.8' });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const token2 = login.body.token, opts = { token: token2, xff: '198.51.100.8' };
+  for (const name of ['noMemo', 'otherMemo', 'memoFake']) {
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig(name) }, opts);
+    assert.deepEqual([name, r.status, r.body.error], [name, 402, 'no_memo']);
+  }
+  for (const name of ['memoV1', 'memoInner']) { // the older memo program, or a memo another program wrote for the payment
+    const r = await api('POST', '/api/purchase', { itemId: 'gems_small', signature: fakeSig(name) }, opts);
+    assert.equal(r.status, 200, `${name} ${JSON.stringify(r.body)}`);
+    assert.ok(r.body.credited >= 100, name);
+  }
 });
 
 test('config: gem packs show the price in effect now, and hide retired packs', async () => {
