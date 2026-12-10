@@ -128,10 +128,8 @@ This comes from a web-search scan only; the official registers were not checked.
 
 **Clear before launch:**
 1. **Attorney search and filing.** A knockout and full search on SOLKING, SOL KING, SOUL KING, SOULKING and KING SOL in Classes 9, 41 and 28 (plus 35/36 if the token is branded). Use USPTO TSDR (confirm 87086667 is dead, check 87149471), EUIPO, WIPO, UK IPO, KIPRIS (Netmarble) and J-PlatPat (ソウルキング, Shueisha/Toei/Bandai). Then file SOLKING.
-2. **Name searches.** Search Emberhorn, Howlstar, Whalegeist, Ferrytoad, Hauntlings, Old Ursk and Holdfast Knight. Do not use "Pyre" or "Gloam" as a subtitle.
-3. **Ticker.** Not $SOLKING, $SKING or anything with SOUL; micro-cap pump.fun tokens already use these (dexrabbit.bitquery.io/solana/token/9jjtZD5thvtNtBciwZ4yyS7dVM2o6LWjVEzW3XZ3pump; coinmarketcap.com/currencies/solo-king/). On launch day search pump.fun, DexScreener, Jupiter, Birdeye and Solscan. Pin the contract address in every bio and prepare a clone and scam warning.
 2. **Character names.** Search every new card and character name (Grumbo, Pew Twins, Planetoid, Zipmites, Orbo, Blastpod, Comet, Static Snap, Queen Noxa) before final art.
-3. **Ticker.** Not $SOLKING, $SKING or anything with SOUL; micro-cap pump.fun tokens already use these. On launch day search pump.fun, DexScreener, Jupiter, Birdeye and Solscan. Pin the contract address in every bio.
+3. **Ticker.** Not $SOLKING, $SKING or anything with SOUL; micro-cap pump.fun tokens already use these (dexrabbit.bitquery.io/solana/token/9jjtZD5thvtNtBciwZ4yyS7dVM2o6LWjVEzW3XZ3pump; coinmarketcap.com/currencies/solo-king/). On launch day search pump.fun, DexScreener, Jupiter, Birdeye and Solscan. Pin the contract address in every bio.
 4. **Domains and handles.** These were not checked. Cover solking.com/.gg/.io/.fun/.xyz, playsolking.com, and X, TikTok, Telegram, Discord, YouTube, Instagram and the store developer name.
 5. **Solana brand** (solana.com/branding): no Solana logo or gradient, no "official Solana game". The energy is "Souls", never "Sol".
 6. **App stores.** App Store and Google Play rules on crypto and token features have not been researched yet.
