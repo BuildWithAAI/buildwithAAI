@@ -123,7 +123,8 @@ Always pass the composition ID; without it Remotion opens an interactive picker.
 | huggingface.co | **No** | Piper voices, `kokoro` (PyTorch) package. Not needed: use kokoro-onnx below |
 | github.com `/<owner>/<repo>/releases/download/...` | **Yes** (302 → release-assets.githubusercontent.com) | Kokoro ONNX model + voices |
 | github.com web pages / api.github.com for repos outside this org | **No (403)** | Nothing required |
-| support.google.com, developers.google.com, youtube.com, elevenlabs.io, sec.gov, ftc.gov | **No** | Policy re-checks: do them in a browser (see `docs/research/`) |
+| support.google.com, developers.google.com, www.youtube.com, blog.youtube | **Yes** (allowed after this probe; the live list is the environment's allowed hosts) | YouTube policy re-checks: read the page itself |
+| elevenlabs.io, sec.gov, ftc.gov | **No** | Policy re-checks: do them in a browser (see `docs/research/`) |
 | fonts.googleapis.com | Yes, but don't rely on it | Use `@fontsource/*` from npm so renders never fetch fonts |
 
 Never widen network access silently: propose the exact host through the environment tools and let the owner approve. Never put API keys in files, env vars committed to git, or chat — use the secure credential form.
@@ -171,12 +172,17 @@ Full evidence, sources and dates: `docs/research/platform-facts-2026-11-23.md`. 
 
 **Fonts ✅.** Use `@fontsource/*` npm packages (OFL-1.1, files bundled) loaded with `@remotion/fonts` + `staticFile`, or the package CSS. Do **not** use `@remotion/google-fonts`: it fetches from fonts.gstatic.com at render time. Candidates: Anton (thumbnail headlines), Montserrat, Inter (captions). All three are OFL with no Reserved Font Name.
 
-**Monetisation ⚠️.**
-- Ads today: 1,000 subscribers + 4,000 valid public watch hours in 12 months, or 1,000 subscribers + 10M Shorts views in 90 days.
-- Reported change for new applicants from **2027-02-01**: 1,000 subscribers + 8,000 watch hours in 365 days, or 20M Shorts views in 90 days (YouTube blog 2026-08-10, read via secondary outlets only).
-- Expanded tier (fan funding, Shopping): 500 subscribers + 3 uploads in 90 days + 3,000 watch hours, or 3M Shorts views.
+**Monetisation ✅** (YouTube Help, read 2026-12-15: "YouTube Partner Program overview & eligibility", answer 72851, and "Changes to the YouTube Partner Program", answer 12843009).
+- Ads today: 1,000 subscribers + 4,000 qualified watch hours in the last 12 months, or 1,000 subscribers + 10M qualified Shorts views in the last 90 days. Watch hours from the Shorts feed do not count towards the 4,000.
+- From **2027-02-01**, entry for new creators: 1,000 subscribers + 8,000 qualified watch hours in the last 365 days, or 20M qualified Shorts views in the last 90 days. "If you are already in YPP, your status is not impacted by this update."
+- From 2027-02-01, earning each month from the Shorts pool needs 10M qualified Shorts views over the last 90 days. Missing it does not remove a channel from the programme and does not touch long-form earnings.
+- Fan funding and Shopping, unchanged: 500 subscribers and either 3,000 qualified watch hours in the last year or 3M qualified Shorts views in the last 90 days. ⚠️ The older "3 uploads in 90 days" condition was not on the pages read.
 
-**Inauthentic content ⚠️** (renamed from "repetitious" on 2025-07-15). These cannot be monetised: templated storylines, image slideshows, scrolling text with little narrative, and the same situation with the same outcome. Every video needs its own structure, real commentary, and owner review.
+**Inauthentic content ✅** ("YouTube channel monetization policies", answer 1311392, read 2026-12-15; renamed from "repetitious" on 2025-07-15). These cannot be monetised: content that "looks like it’s made with a template" or feels repetitive across a channel's videos; "Image slideshows, templated storylines, or scrolling text with minimal or no narrative, commentary, or educational value"; and "AI-generated content made with generic or unoriginal templates giving the impression of mass production without adding the creator’s original, authentic insights or perspective". The same intro and outro are fine when "the bulk of your content is different". Every video needs its own structure, real commentary, and owner review.
+
+**AI personas on sensitive topics ✅** (same page, read 2026-12-15). The section in full: "This policy refers to channels that use AI-generated personas to deliver information on sensitive topics. This includes any content that presents itself as a human expert providing advice to viewers on topics such as health, legal issues, finances, or politics. To protect viewers who may be confused or otherwise negatively impacted by this content, channels uploading this content will not be allowed to monetize." A listed example: "AI-generated podcast hosts offering financial guidance, investment tips, or wealth management advice". The page does not define "AI-generated persona", and no official definition was found. A violation of these policies "may result in monetization being suspended or permanently disabled on all or any of your accounts". Open question, put to the owner on 2026-12-15: whether an animated host with a synthetic voice counts, for crypto news and for the proposed markets channel.
+
+**Automatic dubbing ✅** (answer 15569972, read 2026-12-15). It is "enabled by default for eligible creators", covers 20 languages from English, and YouTube "may also generate dubs for previously published videos". The channel setting turns it off or sets "Publish manually". A YouTube machine dub is not one of our reviewed dubs: choose the setting for each channel with the owner.
 
 **Format specs ⚠️.**
 - Shorts: ≤3 min, vertical or square.
