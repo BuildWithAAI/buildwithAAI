@@ -124,7 +124,9 @@ Always pass the composition ID; without it Remotion opens an interactive picker.
 | github.com `/<owner>/<repo>/releases/download/...` | **Yes** (302 → release-assets.githubusercontent.com) | Kokoro ONNX model + voices |
 | github.com web pages / api.github.com for repos outside this org | **No (403)** | Nothing required |
 | support.google.com, developers.google.com, www.youtube.com, blog.youtube | **Yes** (allowed after this probe; the live list is the environment's allowed hosts) | YouTube policy re-checks: read the page itself |
-| elevenlabs.io, sec.gov, ftc.gov | **No** | Policy re-checks: do them in a browser (see `docs/research/`) |
+| www.sec.gov, www.law.cornell.edu | **Yes** (allowed 2026-12-15) | SEC releases and website terms; US statutes, rules and court opinions: read the page itself |
+| www.tradingview.com, twelvedata.com, support.twelvedata.com, www.tiingo.com | **Yes** (allowed 2026-12-15) | Chart and market-data licence terms (Tiingo's documentation and pricing pages load their text by script from another host, so they cannot be read here) |
+| elevenlabs.io, data.sec.gov, ftc.gov | **No** | Policy re-checks: do them in a browser (see `docs/research/`) |
 | fonts.googleapis.com | Yes, but don't rely on it | Use `@fontsource/*` from npm so renders never fetch fonts |
 
 Never widen network access silently: propose the exact host through the environment tools and let the owner approve. Never put API keys in files, env vars committed to git, or chat — use the secure credential form.
