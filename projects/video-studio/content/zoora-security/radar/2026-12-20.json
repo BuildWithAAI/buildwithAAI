@@ -1,0 +1,2856 @@
+{
+  "schema": "zoora-security/radar-public@1",
+  "fullSchema": "zoora-security/radar@1",
+  "radarVersion": "0.1",
+  "parserVersion": "2026-11-29.1",
+  "runDate": "2026-12-20",
+  "generatedUtc": "2026-12-20T10:44:23Z",
+  "mode": "live",
+  "httpRequests": 27,
+  "historyEligible": true,
+  "window": {
+    "freshFrom": "2026-12-18T00:00:00Z",
+    "freshTo": "2026-12-21T00:00:00Z",
+    "days": 3,
+    "lookbackDays": 14,
+    "clusterLookbackDays": 120
+  },
+  "scoring": {
+    "weights": {
+      "loss": 25,
+      "recency": 20,
+      "sources": 20,
+      "novelty": 15,
+      "evergreen": 10,
+      "audience": 10
+    }
+  },
+  "top": [
+    {
+      "id": "2026-12-18-w20261219-1",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "bridge",
+      "status": "developing",
+      "dateUtc": "2026-12-18",
+      "firstSeenUtc": "2026-12-18",
+      "evergreenTopic": "bridge-security",
+      "mechanismStatus": "unknown",
+      "mechanismKnown": false,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [
+        "Ethereum"
+      ],
+      "mechanismBy": "slowmist-hacked",
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "mechanism not stated by any source"
+        ]
+      },
+      "score": {
+        "total": 69.8,
+        "factors": {
+          "loss": {
+            "points": 13.3,
+            "value": 0.533,
+            "weight": 25
+          },
+          "recency": {
+            "points": 18.5,
+            "value": 0.924,
+            "weight": 20
+          },
+          "sources": {
+            "points": 20.0,
+            "value": 1.0,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 7.5,
+            "value": 0.5,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 7.0,
+            "value": 0.7,
+            "weight": 10
+          },
+          "audience": {
+            "points": 3.5,
+            "value": 0.35,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [
+        {
+          "amountUsd": 4630000.0,
+          "by": "defillama-hacks",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "defillama-hacks@2026-12-18$4630000"
+        },
+        {
+          "amountUsd": 4640000.0,
+          "by": "slowmist-hacked",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "slowmist-hacked@2026-12-18$4640000"
+        }
+      ],
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "ref": "defillama-hacks@2026-12-18$4630000",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "DefiLlama",
+          "publishedUtc": null,
+          "eventDate": "2026-12-18",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        },
+        {
+          "id": "slowmist-hacked",
+          "ref": "slowmist-hacked@2026-12-18$4640000",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "SlowMist Hacked",
+          "publishedUtc": null,
+          "eventDate": "2026-12-18",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        },
+        {
+          "id": "theblock",
+          "ref": "theblock@2026-12-19T18:32:21Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Block",
+          "publishedUtc": "2026-12-19T18:32:21Z",
+          "vote": "hedged",
+          "hedged": true
+        },
+        {
+          "id": "cryptonews",
+          "ref": "cryptonews@2026-12-18T19:45:50Z",
+          "tier": "C",
+          "kind": "news",
+          "publisher": "crypto.news",
+          "publishedUtc": "2026-12-18T19:45:50Z",
+          "vote": "hedged",
+          "hedged": true
+        }
+      ]
+    },
+    {
+      "id": "2026-12-19-w20261220-1",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "exploit",
+      "status": "confirmed",
+      "dateUtc": "2026-12-19",
+      "firstSeenUtc": "2026-12-19",
+      "evergreenTopic": null,
+      "mechanismStatus": "unknown",
+      "mechanismKnown": false,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [
+        "TON"
+      ],
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "mechanism not stated by any source",
+          "no strong 'one fix' explainer link"
+        ]
+      },
+      "score": {
+        "total": 68.8,
+        "factors": {
+          "loss": {
+            "points": 10.3,
+            "value": 0.414,
+            "weight": 25
+          },
+          "recency": {
+            "points": 20.0,
+            "value": 1.0,
+            "weight": 20
+          },
+          "sources": {
+            "points": 20.0,
+            "value": 1.0,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 15.0,
+            "value": 1.0,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 10
+          },
+          "audience": {
+            "points": 3.5,
+            "value": 0.35,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [
+        {
+          "amountUsd": 1171793.0,
+          "by": "defillama-hacks",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "defillama-hacks@2026-12-19$1171793"
+        },
+        {
+          "amountUsd": 1200000.0,
+          "by": "slowmist-hacked",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "slowmist-hacked@2026-12-19$1200000"
+        },
+        {
+          "amountUsd": 1500000.0,
+          "by": "theblock",
+          "tier": "B",
+          "field": "title",
+          "ref": "theblock@2026-12-19T21:47:34Z"
+        }
+      ],
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "ref": "defillama-hacks@2026-12-19$1171793",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "DefiLlama",
+          "publishedUtc": null,
+          "eventDate": "2026-12-19",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        },
+        {
+          "id": "slowmist-hacked",
+          "ref": "slowmist-hacked@2026-12-19$1200000",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "SlowMist Hacked",
+          "publishedUtc": null,
+          "eventDate": "2026-12-19",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        },
+        {
+          "id": "theblock",
+          "ref": "theblock@2026-12-19T21:47:34Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Block",
+          "publishedUtc": "2026-12-19T21:47:34Z",
+          "vote": "own-reporting",
+          "hedged": false
+        },
+        {
+          "id": "thedefiant",
+          "ref": "thedefiant@2026-12-20T00:42:43Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Defiant",
+          "publishedUtc": "2026-12-20T00:42:43Z",
+          "vote": "own-reporting",
+          "hedged": false
+        }
+      ]
+    }
+  ],
+  "alsoSeen": [
+    {
+      "id": "2026-12-03-w20261203-1",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "social-engineering",
+      "status": "developing",
+      "dateUtc": "2026-12-03",
+      "firstSeenUtc": "2026-12-03",
+      "evergreenTopic": "social-engineering",
+      "mechanismStatus": "stated",
+      "mechanismKnown": true,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [],
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed"
+        ]
+      },
+      "score": {
+        "total": 61.0,
+        "factors": {
+          "loss": {
+            "points": 11.7,
+            "value": 0.47,
+            "weight": 25
+          },
+          "recency": {
+            "points": 11.5,
+            "value": 0.574,
+            "weight": 20
+          },
+          "sources": {
+            "points": 16.8,
+            "value": 0.84,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 1.5,
+            "value": 0.1,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 10.0,
+            "value": 1.0,
+            "weight": 10
+          },
+          "audience": {
+            "points": 9.5,
+            "value": 0.95,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [
+        {
+          "amountUsd": 2230000.0,
+          "by": "defillama-hacks",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "defillama-hacks@2026-12-03$2230000"
+        },
+        {
+          "amountUsd": 2230000.0,
+          "by": "web3isgoinggreat",
+          "tier": "C",
+          "field": "title",
+          "ref": "web3isgoinggreat@2026-12-04T15:32:25Z"
+        },
+        {
+          "amountUsd": 2230000.0,
+          "by": "slowmist-hacked",
+          "tier": "A",
+          "field": "excerpt",
+          "ref": "slowmist-hacked@2026-12-03$2230000",
+          "carried": true
+        },
+        {
+          "amountUsd": 2230000.0,
+          "by": "thedefiant",
+          "tier": "B",
+          "field": "title",
+          "ref": "thedefiant@2026-12-03T08:10:29Z",
+          "carried": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "ref": "defillama-hacks@2026-12-03$2230000",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "DefiLlama",
+          "publishedUtc": null,
+          "eventDate": "2026-12-03",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        },
+        {
+          "id": "thedefiant",
+          "ref": "thedefiant@2026-12-18T17:18:37Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Defiant",
+          "publishedUtc": "2026-12-18T17:18:37Z",
+          "eventDate": "2026-12-03",
+          "eventDateFrom": "text",
+          "vote": "relays-origin",
+          "hedged": false
+        },
+        {
+          "id": "web3isgoinggreat",
+          "ref": "web3isgoinggreat@2026-12-04T15:32:25Z",
+          "tier": "C",
+          "kind": "news",
+          "publisher": "Web3 is Going Just Great",
+          "publishedUtc": "2026-12-04T15:32:25Z",
+          "vote": "none",
+          "hedged": false
+        },
+        {
+          "id": "cryptonews",
+          "ref": "cryptonews@2026-12-18T18:59:02Z",
+          "tier": "C",
+          "kind": "news",
+          "publisher": "crypto.news",
+          "publishedUtc": "2026-12-18T18:59:02Z",
+          "eventDate": "2026-12-18",
+          "eventDateFrom": "text",
+          "vote": "none",
+          "hedged": false
+        },
+        {
+          "id": "slowmist-hacked",
+          "ref": "slowmist-hacked@2026-12-03$2230000",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "SlowMist Hacked",
+          "publishedUtc": null,
+          "eventDate": "2026-12-03",
+          "eventDateFrom": "structured",
+          "carriedFrom": "2026-12-05",
+          "vote": "tracker",
+          "tracker": true,
+          "carried": true,
+          "hedged": false
+        },
+        {
+          "id": "thedefiant",
+          "ref": "thedefiant@2026-12-03T08:10:29Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Defiant",
+          "publishedUtc": "2026-12-03T08:10:29Z",
+          "carriedFrom": "2026-12-04",
+          "vote": "relays-origin",
+          "carried": true,
+          "hedged": false
+        }
+      ]
+    },
+    {
+      "id": "2026-12-18-w20261219-2",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "exploit",
+      "status": "developing",
+      "dateUtc": null,
+      "firstSeenUtc": "2026-12-18",
+      "evergreenTopic": null,
+      "mechanismStatus": "unknown",
+      "mechanismKnown": false,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [],
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "mechanism not stated by any source",
+          "no strong 'one fix' explainer link"
+        ]
+      },
+      "score": {
+        "total": 26.8,
+        "factors": {
+          "loss": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 25
+          },
+          "recency": {
+            "points": 12.5,
+            "value": 0.624,
+            "weight": 20
+          },
+          "sources": {
+            "points": 6.8,
+            "value": 0.34,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 1.5,
+            "value": 0.1,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 10
+          },
+          "audience": {
+            "points": 6.0,
+            "value": 0.6,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [],
+      "sources": [
+        {
+          "id": "thedefiant",
+          "ref": "thedefiant@2026-12-18T20:56:57Z",
+          "tier": "B",
+          "kind": "news",
+          "publisher": "The Defiant",
+          "publishedUtc": "2026-12-18T20:56:57Z",
+          "vote": "relays-origin",
+          "hedged": false
+        },
+        {
+          "id": "cryptonews",
+          "ref": "cryptonews@2026-12-19T09:00:00Z",
+          "tier": "C",
+          "kind": "news",
+          "publisher": "crypto.news",
+          "publishedUtc": "2026-12-19T09:00:00Z",
+          "vote": "none",
+          "hedged": false
+        }
+      ]
+    },
+    {
+      "id": "2026-12-18-w20261219-3",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "exploit",
+      "status": "developing",
+      "dateUtc": "2026-12-18",
+      "firstSeenUtc": "2026-12-18",
+      "evergreenTopic": null,
+      "mechanismStatus": "stated",
+      "mechanismKnown": true,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [
+        "Ethereum"
+      ],
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "fewer than 2 independent sources",
+          "no strong 'one fix' explainer link"
+        ]
+      },
+      "score": {
+        "total": 19.7,
+        "factors": {
+          "loss": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 25
+          },
+          "recency": {
+            "points": 6.7,
+            "value": 0.333,
+            "weight": 20
+          },
+          "sources": {
+            "points": 8.0,
+            "value": 0.4,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 1.5,
+            "value": 0.1,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 10
+          },
+          "audience": {
+            "points": 3.5,
+            "value": 0.35,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [],
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "ref": "defillama-hacks@2026-12-18$na",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "DefiLlama",
+          "publishedUtc": null,
+          "eventDate": "2026-12-18",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        }
+      ]
+    },
+    {
+      "id": "2026-12-18-w20261219-4",
+      "subjectWithheld": true,
+      "lane": "crypto",
+      "type": "exploit",
+      "status": "developing",
+      "dateUtc": "2026-12-18",
+      "firstSeenUtc": "2026-12-18",
+      "evergreenTopic": null,
+      "mechanismStatus": "stated",
+      "mechanismKnown": true,
+      "userSide": false,
+      "subjectKnown": true,
+      "chains": [
+        "Ethereum"
+      ],
+      "shortReady": {
+        "ready": false,
+        "missing": [
+          "not confirmed",
+          "fewer than 2 independent sources",
+          "no strong 'one fix' explainer link"
+        ]
+      },
+      "score": {
+        "total": 19.7,
+        "factors": {
+          "loss": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 25
+          },
+          "recency": {
+            "points": 6.7,
+            "value": 0.333,
+            "weight": 20
+          },
+          "sources": {
+            "points": 8.0,
+            "value": 0.4,
+            "weight": 20
+          },
+          "novelty": {
+            "points": 1.5,
+            "value": 0.1,
+            "weight": 15
+          },
+          "evergreen": {
+            "points": 0.0,
+            "value": 0.0,
+            "weight": 10
+          },
+          "audience": {
+            "points": 3.5,
+            "value": 0.35,
+            "weight": 10
+          }
+        }
+      },
+      "reportedLosses": [],
+      "sources": [
+        {
+          "id": "defillama-hacks",
+          "ref": "defillama-hacks@2026-12-18$na",
+          "tier": "A",
+          "kind": "structured",
+          "publisher": "DefiLlama",
+          "publishedUtc": null,
+          "eventDate": "2026-12-18",
+          "eventDateFrom": "structured",
+          "vote": "tracker",
+          "tracker": true,
+          "hedged": false
+        }
+      ]
+    }
+  ],
+  "listedOnly": [],
+  "laneTop": {
+    "crypto": [
+      "2026-12-18-w20261219-1",
+      "2026-12-19-w20261220-1"
+    ],
+    "ai": []
+  },
+  "corrections": [],
+  "seenRecordRefs": [
+    "defillama-hacks@2026-12-07$1185474",
+    "defillama-hacks@2026-12-07$9250",
+    "defillama-hacks@2026-12-08$6850",
+    "defillama-hacks@2026-12-08$na",
+    "defillama-hacks@2026-12-13$36800",
+    "defillama-hacks@2026-12-14$12900",
+    "defillama-hacks@2026-12-14$165000",
+    "defillama-hacks@2026-12-14$262000",
+    "defillama-hacks@2026-12-15$157000",
+    "defillama-hacks@2026-12-15$69122",
+    "defillama-hacks@2026-12-16$13000",
+    "defillama-hacks@2026-12-16$3500000",
+    "defillama-hacks@2026-12-18$4630000",
+    "defillama-hacks@2026-12-19$1171793",
+    "slowmist-hacked@2026-12-10$na",
+    "slowmist-hacked@2026-12-11$54000",
+    "slowmist-hacked@2026-12-13$36800",
+    "slowmist-hacked@2026-12-14$12900",
+    "slowmist-hacked@2026-12-14$165000",
+    "slowmist-hacked@2026-12-14$na",
+    "slowmist-hacked@2026-12-15$165000",
+    "slowmist-hacked@2026-12-15$24300",
+    "slowmist-hacked@2026-12-15$69100",
+    "slowmist-hacked@2026-12-16$13000",
+    "slowmist-hacked@2026-12-16$3500000",
+    "slowmist-hacked@2026-12-17$na",
+    "slowmist-hacked@2026-12-18$4640000",
+    "slowmist-hacked@2026-12-19$1200000"
+  ],
+  "sources": [
+    {
+      "id": "defillama-hacks",
+      "name": "DefiLlama",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "json-api",
+      "status": "ok",
+      "items": 192,
+      "relevant": 192,
+      "incidentItems": 192,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 192
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "slowmist-hacked",
+      "name": "SlowMist Hacked",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "html",
+      "status": "ok",
+      "items": 20,
+      "relevant": 20,
+      "incidentItems": 20,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 20
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "rekt-news",
+      "name": "rekt.news",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "html",
+      "status": "not-modified",
+      "items": 12,
+      "relevant": 9,
+      "incidentItems": 9,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 9
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "chainalysis-blog",
+      "name": "Chainalysis",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 10,
+      "relevant": 2,
+      "incidentItems": 2,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 2
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "certik-blog",
+      "name": "CertiK",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "html",
+      "status": "ok",
+      "items": 9,
+      "relevant": 2,
+      "incidentItems": 2,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 2
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "trm-blog",
+      "name": "TRM Labs",
+      "tier": "A",
+      "lane": "crypto",
+      "kind": "html",
+      "status": "ok",
+      "items": 6,
+      "relevant": 1,
+      "incidentItems": 1,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "coindesk",
+      "name": "CoinDesk",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 15,
+      "relevant": 1,
+      "incidentItems": 1,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "decrypt",
+      "name": "Decrypt",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 37,
+      "relevant": 7,
+      "incidentItems": 7,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 7
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "cointelegraph",
+      "name": "Cointelegraph",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 30,
+      "relevant": 4,
+      "incidentItems": 4,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "both": 1,
+        "crypto": 3
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "theblock",
+      "name": "The Block",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 20,
+      "relevant": 4,
+      "incidentItems": 3,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 4
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "thedefiant",
+      "name": "The Defiant",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 100,
+      "relevant": 21,
+      "incidentItems": 9,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 21
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "dlnews",
+      "name": "DL News",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 40,
+      "relevant": 7,
+      "incidentItems": 7,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 7
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "blockworks",
+      "name": "Blockworks",
+      "tier": "B",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "skipped",
+      "items": 0,
+      "relevant": 0,
+      "incidentItems": 0,
+      "heldForOwner": 0,
+      "relevantByLane": {},
+      "warningCount": 1
+    },
+    {
+      "id": "web3isgoinggreat",
+      "name": "Web3 is Going Just Great",
+      "tier": "C",
+      "lane": "crypto",
+      "kind": "atom",
+      "status": "ok",
+      "items": 20,
+      "relevant": 16,
+      "incidentItems": 16,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 16
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "cryptonews",
+      "name": "crypto.news",
+      "tier": "C",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 50,
+      "relevant": 7,
+      "incidentItems": 7,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 7
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "coinedition",
+      "name": "Coin Edition",
+      "tier": "C",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "ok",
+      "items": 10,
+      "relevant": 2,
+      "incidentItems": 2,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 2
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "protos",
+      "name": "Protos",
+      "tier": "C",
+      "lane": "crypto",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 10,
+      "relevant": 0,
+      "incidentItems": 0,
+      "heldForOwner": 0,
+      "relevantByLane": {},
+      "warningCount": 0
+    },
+    {
+      "id": "unit42-blog",
+      "name": "Unit 42",
+      "tier": "A",
+      "lane": "both",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 15,
+      "relevant": 4,
+      "incidentItems": 3,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 3,
+        "crypto": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "msft-security-blog",
+      "name": "Microsoft Security Blog",
+      "tier": "A",
+      "lane": "both",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 10,
+      "relevant": 3,
+      "incidentItems": 2,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 2,
+        "both": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "embracethered-blog",
+      "name": "Embrace The Red",
+      "tier": "A",
+      "lane": "ai",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 200,
+      "relevant": 98,
+      "incidentItems": 74,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 98
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "bleepingcomputer",
+      "name": "BleepingComputer",
+      "tier": "B",
+      "lane": "both",
+      "kind": "rss",
+      "status": "ok",
+      "items": 15,
+      "relevant": 0,
+      "incidentItems": 0,
+      "heldForOwner": 0,
+      "relevantByLane": {},
+      "warningCount": 0
+    },
+    {
+      "id": "therecord",
+      "name": "The Record",
+      "tier": "B",
+      "lane": "both",
+      "kind": "rss",
+      "status": "ok",
+      "items": 5,
+      "relevant": 1,
+      "incidentItems": 1,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "crypto": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "securityweek",
+      "name": "SecurityWeek",
+      "tier": "B",
+      "lane": "both",
+      "kind": "rss",
+      "status": "ok",
+      "items": 10,
+      "relevant": 0,
+      "incidentItems": 0,
+      "heldForOwner": 0,
+      "relevantByLane": {},
+      "warningCount": 0
+    },
+    {
+      "id": "darkreading",
+      "name": "Dark Reading",
+      "tier": "B",
+      "lane": "both",
+      "kind": "rss",
+      "status": "ok",
+      "items": 50,
+      "relevant": 6,
+      "incidentItems": 4,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 6
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "krebsonsecurity",
+      "name": "KrebsOnSecurity",
+      "tier": "B",
+      "lane": "both",
+      "kind": "rss",
+      "status": "not-modified",
+      "items": 10,
+      "relevant": 1,
+      "incidentItems": 1,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 1
+      },
+      "warningCount": 0
+    },
+    {
+      "id": "aiid",
+      "name": "AI Incident Database",
+      "tier": "C",
+      "lane": "ai",
+      "kind": "rss",
+      "status": "ok",
+      "items": 100,
+      "relevant": 42,
+      "incidentItems": 42,
+      "heldForOwner": 0,
+      "relevantByLane": {
+        "ai": 42
+      },
+      "warningCount": 0
+    }
+  ],
+  "history": {
+    "files": [
+      "2026-12-19.json",
+      "2026-12-18.json",
+      "2026-12-17.json",
+      "2026-12-16.json",
+      "2026-12-15.json",
+      "2026-12-14.json",
+      "2026-12-13.json",
+      "2026-12-12.json",
+      "2026-12-11.json",
+      "2026-12-10.json",
+      "2026-12-09.json",
+      "2026-12-08.json",
+      "2026-12-07.json",
+      "2026-12-06.json"
+    ],
+    "previousIncidents": 164
+  },
+  "warningCount": 2,
+  "general": {
+    "schema": "zoora-security/radar-general@1",
+    "lane": "general",
+    "window": {
+      "freshFrom": "2026-12-18T00:00:00Z",
+      "freshTo": "2026-12-21T00:00:00Z",
+      "days": 3,
+      "lookbackDays": 14
+    },
+    "counts": {
+      "sources": 10,
+      "items": 312,
+      "kept": 73,
+      "stories": 68,
+      "candidates": 20,
+      "confirmed": 1,
+      "developing": 19,
+      "held": 29,
+      "outsideWindow": 19,
+      "singles": 0,
+      "wordingWithheld": 1,
+      "byCategory": {
+        "regulation": 4,
+        "enforcement": 0,
+        "launch": 9,
+        "company": 7
+      },
+      "heldByReason": {
+        "no-known-organisation": 3,
+        "person-subject": 3,
+        "person-target": 4,
+        "rumour-only": 2,
+        "tier-c-only": 17
+      },
+      "excluded": {
+        "source-rule": 42,
+        "sponsored": 0,
+        "opinion": 4,
+        "roundup": 4,
+        "explainer": 4,
+        "off-topic": 12,
+        "out-of-scope": 4,
+        "retrospective": 1,
+        "price": 69,
+        "holdings": 2,
+        "financial-results": 3,
+        "question": 4,
+        "no-action": 71,
+        "security-incident": 6,
+        "promotion": 0,
+        "security-item": 13,
+        "undated": 0
+      }
+    },
+    "history": {
+      "files": [
+        "2026-12-19.json",
+        "2026-12-18.json",
+        "2026-12-17.json",
+        "2026-12-16.json",
+        "2026-12-15.json",
+        "2026-12-14.json",
+        "2026-12-13.json",
+        "2026-12-12.json",
+        "2026-12-11.json",
+        "2026-12-10.json",
+        "2026-12-09.json",
+        "2026-12-08.json",
+        "2026-12-07.json",
+        "2026-12-06.json"
+      ],
+      "previousStories": 316
+    },
+    "sources": [
+      {
+        "id": "coindesk",
+        "items": 15,
+        "kept": 4,
+        "excluded": 11
+      },
+      {
+        "id": "decrypt",
+        "items": 37,
+        "kept": 4,
+        "excluded": 33
+      },
+      {
+        "id": "cointelegraph",
+        "items": 30,
+        "kept": 10,
+        "excluded": 20
+      },
+      {
+        "id": "theblock",
+        "items": 20,
+        "kept": 7,
+        "excluded": 13
+      },
+      {
+        "id": "thedefiant",
+        "items": 100,
+        "kept": 20,
+        "excluded": 80
+      },
+      {
+        "id": "dlnews",
+        "items": 40,
+        "kept": 9,
+        "excluded": 31
+      },
+      {
+        "id": "blockworks",
+        "items": 0,
+        "kept": 0,
+        "excluded": 0
+      },
+      {
+        "id": "cryptonews",
+        "items": 50,
+        "kept": 17,
+        "excluded": 33
+      },
+      {
+        "id": "coinedition",
+        "items": 10,
+        "kept": 2,
+        "excluded": 8
+      },
+      {
+        "id": "protos",
+        "items": 10,
+        "kept": 0,
+        "excluded": 10
+      }
+    ],
+    "stories": [
+      {
+        "id": "g-2026-12-19-launch-w20261220-1",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "live",
+        "stageLabel": "live",
+        "stageClass": "final",
+        "status": "confirmed",
+        "dateUtc": "2026-12-19",
+        "firstRadarDate": "2026-12-20",
+        "docRef": null,
+        "followUp": false,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "theblock",
+            "stage": "live"
+          },
+          {
+            "sourceId": "thedefiant",
+            "stage": "live"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 66.3,
+          "factors": {
+            "importance": {
+              "points": 13.5,
+              "value": 0.45,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 12.5,
+              "value": 0.5,
+              "weight": 25
+            },
+            "recency": {
+              "points": 19.8,
+              "value": 0.988,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 10.0,
+              "value": 1.0,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "an actor is not a known organisation"
+          ]
+        },
+        "sources": [
+          {
+            "id": "theblock",
+            "ref": "theblock@2026-12-19T23:08:53Z",
+            "publisher": "The Block",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "live",
+            "publishedUtc": "2026-12-19T23:08:53Z",
+            "votes": true,
+            "independent": true
+          },
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-19T20:43:42Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "live",
+            "publishedUtc": "2026-12-19T20:43:42Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-regulation-w20261219-10",
+        "lane": "general",
+        "category": "regulation",
+        "categoryLabel": "regulation and policy",
+        "stage": "passed",
+        "stageLabel": "passed or issued",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "cointelegraph",
+            "stage": "passed"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 54.6,
+          "factors": {
+            "importance": {
+              "points": 24.3,
+              "value": 0.81,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 12.5,
+              "value": 0.627,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "cointelegraph",
+            "ref": "cointelegraph@2026-12-18T21:09:22Z",
+            "publisher": "Cointelegraph",
+            "tier": "B",
+            "kind": "news",
+            "category": "regulation",
+            "stage": "passed",
+            "publishedUtc": "2026-12-18T21:09:22Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-regulation-w20261219-11",
+        "lane": "general",
+        "category": "regulation",
+        "categoryLabel": "regulation and policy",
+        "stage": "passed",
+        "stageLabel": "passed or issued",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "passed"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 51.3,
+          "factors": {
+            "importance": {
+              "points": 27.0,
+              "value": 0.9,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 13.3,
+              "value": 0.664,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T23:46:53Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "regulation",
+            "stage": "passed",
+            "publishedUtc": "2026-12-18T23:46:53Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-20-launch-w20261220-2",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-20",
+        "firstRadarDate": "2026-12-20",
+        "docRef": null,
+        "followUp": false,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 49.5,
+          "factors": {
+            "importance": {
+              "points": 9.4,
+              "value": 0.315,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 20.0,
+              "value": 1.0,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 10.0,
+              "value": 1.0,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-20T00:39:45Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "announced",
+            "publishedUtc": "2026-12-20T00:39:45Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-regulation-w20261219-9",
+        "lane": "general",
+        "category": "regulation",
+        "categoryLabel": "regulation and policy",
+        "stage": "advanced",
+        "stageLabel": "advanced (one step of several: not law yet)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "cointelegraph",
+            "stage": "advanced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 48.2,
+          "factors": {
+            "importance": {
+              "points": 18.0,
+              "value": 0.6,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 12.4,
+              "value": 0.622,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "cointelegraph",
+            "ref": "cointelegraph@2026-12-18T20:49:01Z",
+            "publisher": "Cointelegraph",
+            "tier": "B",
+            "kind": "news",
+            "category": "regulation",
+            "stage": "advanced",
+            "publishedUtc": "2026-12-18T20:49:01Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-launch-w20261219-8",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "live",
+        "stageLabel": "live",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "live"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 45.3,
+          "factors": {
+            "importance": {
+              "points": 16.2,
+              "value": 0.54,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 11.3,
+              "value": 0.566,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T16:43:11Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "live",
+            "publishedUtc": "2026-12-18T16:43:11Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-regulation-w20261218-13",
+        "lane": "general",
+        "category": "regulation",
+        "categoryLabel": "regulation and policy",
+        "stage": "proposed",
+        "stageLabel": "proposed (not passed)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-18",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "proposed"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 42.3,
+          "factors": {
+            "importance": {
+              "points": 15.0,
+              "value": 0.5,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 9.6,
+              "value": 0.479,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T10:29:51Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "regulation",
+            "stage": "proposed",
+            "publishedUtc": "2026-12-18T10:29:51Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261218-10",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "completed",
+        "stageLabel": "completed",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-18",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "cointelegraph",
+            "stage": "completed"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 39.8,
+          "factors": {
+            "importance": {
+              "points": 14.9,
+              "value": 0.495,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 7.2,
+              "value": 0.358,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "cointelegraph",
+            "ref": "cointelegraph@2026-12-18T01:45:14Z",
+            "publisher": "Cointelegraph",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "completed",
+            "publishedUtc": "2026-12-18T01:45:14Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261219-3",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 39.5,
+          "factors": {
+            "importance": {
+              "points": 9.4,
+              "value": 0.315,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 12.3,
+              "value": 0.617,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T20:26:42Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T20:26:42Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-launch-w20261219-7",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "live",
+        "stageLabel": "live",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "live"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.4
+        },
+        "score": {
+          "total": 37.6,
+          "factors": {
+            "importance": {
+              "points": 13.5,
+              "value": 0.45,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 10.9,
+              "value": 0.543,
+              "weight": 20
+            },
+            "reach": {
+              "points": 6.0,
+              "value": 0.4,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T15:05:27Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "live",
+            "publishedUtc": "2026-12-18T15:05:27Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261219-2",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 37.1,
+          "factors": {
+            "importance": {
+              "points": 7.9,
+              "value": 0.262,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 11.5,
+              "value": 0.574,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T17:21:32Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T17:21:32Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261218-11",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "completed",
+        "stageLabel": "completed",
+        "stageClass": "final",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-18",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "completed"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 36.5,
+          "factors": {
+            "importance": {
+              "points": 16.5,
+              "value": 0.55,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 9.0,
+              "value": 0.451,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T08:28:02Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "completed",
+            "publishedUtc": "2026-12-18T08:28:02Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-launch-w20261219-5",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "theblock",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.7
+        },
+        "score": {
+          "total": 35.4,
+          "factors": {
+            "importance": {
+              "points": 7.9,
+              "value": 0.262,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 9.8,
+              "value": 0.49,
+              "weight": 20
+            },
+            "reach": {
+              "points": 10.5,
+              "value": 0.7,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation"
+          ]
+        },
+        "sources": [
+          {
+            "id": "theblock",
+            "ref": "theblock@2026-12-18T11:17:06Z",
+            "publisher": "The Block",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T11:17:06Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-launch-w20261219-6",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.4
+        },
+        "score": {
+          "total": 33.8,
+          "factors": {
+            "importance": {
+              "points": 7.9,
+              "value": 0.262,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 12.7,
+              "value": 0.635,
+              "weight": 20
+            },
+            "reach": {
+              "points": 6.0,
+              "value": 0.4,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T21:44:43Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T21:44:43Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261219-4",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": true,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 32.9,
+          "factors": {
+            "importance": {
+              "points": 9.4,
+              "value": 0.315,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 12.4,
+              "value": 0.62,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T20:39:07Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T20:39:07Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-company-w20261219-1",
+        "lane": "general",
+        "category": "company",
+        "categoryLabel": "company and industry",
+        "stage": "announced",
+        "stageLabel": "announced (not done)",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "announced"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.4
+        },
+        "score": {
+          "total": 31.4,
+          "factors": {
+            "importance": {
+              "points": 7.9,
+              "value": 0.262,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 10.3,
+              "value": 0.514,
+              "weight": 20
+            },
+            "reach": {
+              "points": 6.0,
+              "value": 0.4,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-18T13:00:20Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "company",
+            "stage": "announced",
+            "publishedUtc": "2026-12-18T13:00:20Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-19-launch-w20261219-12",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "unstated",
+        "stageLabel": "stage not stated",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-19",
+        "firstRadarDate": "2026-12-19",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "thedefiant",
+            "stage": "unstated"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 31.3,
+          "factors": {
+            "importance": {
+              "points": 6.7,
+              "value": 0.225,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 13.6,
+              "value": 0.678,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "thedefiant",
+            "ref": "thedefiant@2026-12-19T00:48:48Z",
+            "publisher": "The Defiant",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "unstated",
+            "publishedUtc": "2026-12-19T00:48:48Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      },
+      {
+        "id": "g-2026-12-18-launch-w20261218-12",
+        "lane": "general",
+        "category": "launch",
+        "categoryLabel": "launches and upgrades",
+        "stage": "unstated",
+        "stageLabel": "stage not stated",
+        "stageClass": "provisional",
+        "status": "developing",
+        "dateUtc": "2026-12-18",
+        "firstRadarDate": "2026-12-18",
+        "docRef": null,
+        "followUp": true,
+        "actorsKnown": false,
+        "actors": [],
+        "actorsWithheld": true,
+        "relatedIds": [],
+        "relatedIncidentIds": [],
+        "stageHistory": [],
+        "stageBySource": [
+          {
+            "sourceId": "cointelegraph",
+            "stage": "unstated"
+          }
+        ],
+        "timing": {
+          "stated": false
+        },
+        "reach": {
+          "value": 0.25
+        },
+        "score": {
+          "total": 25.7,
+          "factors": {
+            "importance": {
+              "points": 6.7,
+              "value": 0.225,
+              "weight": 30
+            },
+            "outlets": {
+              "points": 6.2,
+              "value": 0.25,
+              "weight": 25
+            },
+            "recency": {
+              "points": 8.0,
+              "value": 0.399,
+              "weight": 20
+            },
+            "reach": {
+              "points": 3.8,
+              "value": 0.25,
+              "weight": 15
+            },
+            "novelty": {
+              "points": 1.0,
+              "value": 0.1,
+              "weight": 10
+            }
+          }
+        },
+        "shortReady": {
+          "ready": false,
+          "missing": [
+            "not confirmed",
+            "fewer than 2 independent outlets",
+            "an actor is not a known organisation",
+            "no source says who it affects"
+          ]
+        },
+        "sources": [
+          {
+            "id": "cointelegraph",
+            "ref": "cointelegraph@2026-12-18T04:43:46Z",
+            "publisher": "Cointelegraph",
+            "tier": "B",
+            "kind": "news",
+            "category": "launch",
+            "stage": "unstated",
+            "publishedUtc": "2026-12-18T04:43:46Z",
+            "votes": true,
+            "independent": true
+          }
+        ]
+      }
+    ],
+    "singles": [],
+    "top": [
+      "g-2026-12-19-launch-w20261220-1",
+      "g-2026-12-18-regulation-w20261219-10",
+      "g-2026-12-18-regulation-w20261219-11",
+      "g-2026-12-20-launch-w20261220-2",
+      "g-2026-12-18-regulation-w20261219-9",
+      "g-2026-12-18-launch-w20261219-8",
+      "g-2026-12-18-regulation-w20261218-13"
+    ],
+    "corrections": []
+  },
+  "counts": {
+    "sourcesTotal": 26,
+    "sourcesOk": 25,
+    "items": 996,
+    "securityRelevant": 450,
+    "incidentsBuilt": 268,
+    "candidates": 13,
+    "unclustered": 14,
+    "listedOnly": 1,
+    "ownerReview": 4,
+    "candidatesByLane": {
+      "crypto": 13,
+      "ai": 0,
+      "both": 0
+    },
+    "unclusteredByReason": {
+      "topic": 7,
+      "no-subject": 7
+    },
+    "ownerReviewByHeld": {
+      "person-subject": 3,
+      "routed-name": 1
+    },
+    "publicOmitted": {
+      "personRisk": 1,
+      "personRecord": 9,
+      "personHeld": 10
+    }
+  }
+}
