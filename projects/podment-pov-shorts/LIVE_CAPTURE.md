@@ -1,6 +1,33 @@
-# Live Podment mixer: sync core and hardware test
+# Local live mixer
 
-The JavaScript module is a tested frame selector, not a live encoder or a connected camera. It accepts frames from separately clocked sources, maps their presentation times onto a host timeline using two measured anchors, buffers frames to absorb delivery jitter, and yields output slots. Defaults: 30 fps, 250 ms configurable delay, 100 ms max frame age, 50 ms allowed inter-source skew. These figures are initial policy settings, not measured real-device performance. Each input needs clock anchors from a real synchronization exchange or a shared capture event. Arrival time alone is not capture time. Rebind on discontinuity/reconnect; do not conceal drift by retimestamping every arrival. The scheduler falls back to game-only when POV is stale and to a slate if gameplay is missing. This core does not encode, align audio, livestream, or pair. Run the four deterministic tests with Node 20+: `node --test frame-sync.test.mjs`.
+From `projects/podment-pov-shorts` on Linux with Node 20+, FFmpeg/ffprobe (libx264 and AAC), Python 3 and Pillow for the test:
+
+```sh
+node --test frame-sync.test.mjs
+python3 live_test.py --keep "$HOME/podment-demo.mp4"
+```
+
+Use a new filename. Omit --keep to delete the temporary recording automatically. The test runs the real receiver with two paced TCP senders on loopback ports 49320–49321. It decodes the six-second file, checks colored frames, moving markers and all gameplay corners, and tests master audio and silence. Expect blue gameplay, green POV (125 ms delivery delay), a connected stall at 1.5 s, recovery, a disconnect at 3.5 s and red POV after 4.5 s. A game interruption at 5.1 s leaves a dark slate until recovery. These are simulated capture times, not device measurements.
+
+## Connecting local producers
+
+Run `node live.mjs "$HOME/session.mp4" 600` for ten minutes starting at the first valid game packet. Ctrl-C finalizes early. The optional third argument changes the base port. Use a trusted single-user computer. The sockets are unauthenticated, IPv4 loopback only. Never expose them to a network. Keep recordings outside Git.
+
+Each connection starts a fresh session. Send consecutive fixed-size packets, each starting with an 8-byte big-endian float64 capture timestamp in milliseconds on the receiver's Unix epoch timeline (performance.timeOrigin + performance.now()). Follow with top-down packed RGB24, no stride padding. Scale to fit with padding before sending. See produce() in live_test.py.
+
+| Port | Picture | Audio after pixels |
+| --- | --- | --- |
+| 49160 | Game 576×1024 at 30 fps | 1600 signed little-endian 16-bit mono samples at 48 kHz starting at frame PTS |
+| 49161 | POV 448×252 | None |
+
+Use one pre-mixed game audio master. Maintain a stable 30 Hz game cadence. Map device PTS using measured clock anchors (see calibrate in frame-sync.mjs) before sending, and reconnect on clock discontinuity. Arrival timestamps cannot compensate for capture delay. Send strictly increasing timestamps. Packets over 350 ms old or more than 20 ms ahead are rejected.
+
+The receiver buffers about 250 ms, expires frames after 100 ms of target age and omits POV above one frame of skew. Output is 720×1280 at 30 fps. The upper band stays reserved, including during fallback. Held game frames are muted to avoid repeated audio. Irregular game cadence can cause audio gaps. Missed slots become silent slates and sustained encoder backlog stops the session. Final JSON reports mode counts, held game frames, missed ticks, session counts, maximum paired timestamp skew and maximum game age at composition in ms. elapsedMs measures scheduled start through encoder close. No preview or broadcast.
+
+## Device adapter gate
+
+The raw receiver is ready for local producers. A signed iOS sender, authenticated transport to a PC-side decoder and a gameplay capture adapter are still required. Do not send raw RGB over the glasses link. Validate the official sample on a Mac with Xcode, signing, a supported paired iPhone and glasses, developer access and explicit camera consent first. Next use a separate gameplay device with a documented HDMI capture interface and embedded audio. Fit its complete image into the game rectangle. Measure both clock mappings before enabling combined recording.
+
 
 ## Supported first route
 
